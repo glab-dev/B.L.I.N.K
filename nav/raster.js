@@ -721,9 +721,25 @@ function openRasterCustomPanelModal(returnScreenId) {
   document.getElementById('rasterCpModel').value = '';
   document.getElementById('rasterCpResX').value = '';
   document.getElementById('rasterCpResY').value = '';
+  document.getElementById('rasterCpHasHalf').checked = false;
+  document.getElementById('rasterCpHalfResX').value = '';
+  document.getElementById('rasterCpHalfResY').value = '';
+  setRasterCustomPanelHalf(false);
 
   modal.classList.add('active');
   document.body.style.overflow = 'hidden';
+}
+
+// Half panel pixels start at half the full panel's; anything already typed is kept.
+function setRasterCustomPanelHalf(hasHalf) {
+  document.getElementById('rasterCpHalfField').style.display = hasHalf ? '' : 'none';
+  if(!hasHalf) return;
+  var halfXEl = document.getElementById('rasterCpHalfResX');
+  var resX = parseInt(document.getElementById('rasterCpResX').value);
+  if(halfXEl.value === '' && resX) halfXEl.value = resX;
+  var halfEl = document.getElementById('rasterCpHalfResY');
+  var resY = parseInt(document.getElementById('rasterCpResY').value);
+  if(halfEl.value === '' && resY) halfEl.value = Math.round(resY / 2);
 }
 
 function closeRasterCustomPanelModal() {
@@ -746,6 +762,13 @@ async function saveRasterCustomPanel() {
   }
   if(!resX || !resY || resX <= 0 || resY <= 0) {
     await showAlert('Please enter valid pixel dimensions.');
+    return;
+  }
+  var hasHalf = document.getElementById('rasterCpHasHalf').checked;
+  var halfResX = parseInt(document.getElementById('rasterCpHalfResX').value);
+  var halfResY = parseInt(document.getElementById('rasterCpHalfResY').value);
+  if(hasHalf && (!halfResX || halfResX <= 0 || !halfResY || halfResY <= 0)) {
+    await showAlert('Please enter the half panel pixels wide and high.');
     return;
   }
 
@@ -784,7 +807,9 @@ async function saveRasterCustomPanel() {
     uses_bumpers: true,
     is_floor_panel: false,
     raster_created: true,
-    custom: true
+    custom: true,
+    // Raster panels carry pixels only; sizes, power and weight are added later in Complex
+    half_spec: hasHalf ? { height_m: null, res_x: halfResX, res_y: halfResY, weight_kg: null, power_max_w: null, power_avg_w: null } : null
   };
 
   // Save to localStorage

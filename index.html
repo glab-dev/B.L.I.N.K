@@ -614,8 +614,8 @@
       </div>
 
       <div class="tp-slider-row">
-        <label class="tp-label">Grid line width: <span id="tpGridWidthVal">50%</span></label>
-        <input type="range" id="tpGridWidth" class="tp-range" min="0" max="100" value="50">
+        <label class="tp-label">Grid line width: <span id="tpGridWidthVal">3 px</span></label>
+        <input type="range" id="tpGridWidth" class="tp-range" min="0" max="20" value="3">
       </div>
 
       <div class="tp-section-header">
@@ -1530,6 +1530,14 @@
           <input type="number" id="customPanelPixelPitch" step="0.01" placeholder="e.g., 2.84">
         </div>
 
+        <div class="modal-input-group">
+          <label>Size Units</label>
+          <div class="slider-toggle">
+            <button type="button" class="slider-toggle-btn active" id="cpUnitMmBtn" onclick="setCustomPanelLengthUnit('mm')">MM</button>
+            <button type="button" class="slider-toggle-btn" id="cpUnitInBtn" onclick="setCustomPanelLengthUnit('in')">IN</button>
+          </div>
+        </div>
+
         <div class="modal-input-row">
           <div class="modal-input-group">
             <label id="labelPanelWidth">Panel Width (mm)</label>
@@ -1607,12 +1615,22 @@
         <div id="cpHalfPanelFields" style="display: none;">
           <div class="modal-input-row">
             <div class="modal-input-group">
-              <label id="labelHalfPanelHeight">Half Panel Height (mm)</label>
-              <input type="number" id="customPanelHalfHeight" step="0.1" placeholder="e.g., 250">
+              <label>Half Resolution Width (px)</label>
+              <input type="number" id="customPanelHalfResX" placeholder="e.g., 176">
             </div>
             <div class="modal-input-group">
               <label>Half Resolution Height (px)</label>
               <input type="number" id="customPanelHalfResY" placeholder="e.g., 88">
+            </div>
+          </div>
+          <div class="modal-input-row">
+            <div class="modal-input-group">
+              <label id="labelHalfPanelHeight">Half Panel Height (mm)</label>
+              <input type="number" id="customPanelHalfHeight" step="0.1" placeholder="e.g., 250">
+            </div>
+            <div class="modal-input-group">
+              <label id="labelHalfPanelWeight">Half Panel Weight (kg)</label>
+              <input type="number" id="customPanelHalfWeight" step="0.1" placeholder="e.g., 4.3">
             </div>
           </div>
           <div class="modal-input-row">
@@ -1624,10 +1642,6 @@
               <label>Half Avg Power (W)</label>
               <input type="number" id="customPanelHalfPowerAvg" step="1" placeholder="e.g., 63">
             </div>
-          </div>
-          <div class="modal-input-group">
-            <label id="labelHalfPanelWeight">Half Panel Weight (kg)</label>
-            <input type="number" id="customPanelHalfWeight" step="0.1" placeholder="e.g., 4.3">
           </div>
         </div>
 
@@ -3986,6 +4000,23 @@
           <span>Pixels High (res_y)</span>
           <input type="number" id="rasterCpResY" placeholder="e.g., 176" min="1">
         </label>
+        <div class="cp-toggle-row">
+          <label class="cp-toggle-label">Has Half Panel</label>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="rasterCpHasHalf" onchange="setRasterCustomPanelHalf(this.checked)">
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+        <div id="rasterCpHalfField" style="display: none;">
+          <label class="mb-12">
+            <span>Half Panel Pixels Wide</span>
+            <input type="number" id="rasterCpHalfResX" placeholder="e.g., 176" min="1">
+          </label>
+          <label class="mb-12">
+            <span>Half Panel Pixels High</span>
+            <input type="number" id="rasterCpHalfResY" placeholder="e.g., 88" min="1">
+          </label>
+        </div>
         <button class="raster-save-panel-btn" onclick="saveRasterCustomPanel()">Save Panel</button>
       </div>
     </div>
@@ -4079,8 +4110,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.259';
-const APP_CHANGELOG = 'Add Match LED tile to fit the test pattern checker and grid to panels';
+const APP_VERSION = '2.11.260';
+const APP_CHANGELOG = 'Add half panel pixel width, panel MM/IN switch, pixel grid lines; fix raster canvas and panel refresh';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

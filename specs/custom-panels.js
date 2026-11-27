@@ -212,6 +212,11 @@ function updatePanelDropdowns() {
   if(currentValue && allPanels[currentValue]) {
     panelSelect.value = currentValue;
   }
+
+  // The Raster table's panel dropdowns are built when the table renders
+  if(currentAppMode === 'raster' && typeof renderRasterScreenTable === 'function') {
+    renderRasterScreenTable();
+  }
 }
 
 // Custom Panel Modal — Tab Switching
@@ -244,10 +249,39 @@ function setCustomPanelShackleMode(needsShackles) {
   document.getElementById('cpShackleFields').style.display = needsShackles ? 'block' : 'none';
 }
 
+// Size unit for this window's length fields ('mm' | 'in'). Starts from the app's unit each
+// time the window opens; switching it here converts what's typed and leaves the app's unit alone.
+let cpLengthUnit = 'mm';
+const CP_LENGTH_FIELDS = ['customPanelWidth', 'customPanelHeight', 'customPanelDepth', 'customPanelHalfHeight'];
+
+function syncCustomPanelLengthUnitUI() {
+  document.getElementById('cpUnitMmBtn').classList.toggle('active', cpLengthUnit === 'mm');
+  document.getElementById('cpUnitInBtn').classList.toggle('active', cpLengthUnit === 'in');
+  document.getElementById('labelPanelWidth').textContent = `Panel Width (${cpLengthUnit})`;
+  document.getElementById('labelPanelHeight').textContent = `Panel Height (${cpLengthUnit})`;
+  document.getElementById('labelPanelDepth').textContent = `Panel Depth (${cpLengthUnit})`;
+  document.getElementById('labelHalfPanelHeight').textContent = `Half Panel Height (${cpLengthUnit})`;
+}
+
+function setCustomPanelLengthUnit(unit) {
+  if(unit === cpLengthUnit || (unit !== 'mm' && unit !== 'in')) return;
+  const factor = unit === 'mm' ? 25.4 : 1 / 25.4;
+  CP_LENGTH_FIELDS.forEach(id => {
+    const el = document.getElementById(id);
+    const v = parseFloat(el.value);
+    if(v) el.value = parseFloat((v * factor).toFixed(unit === 'mm' ? 1 : 3));
+  });
+  cpLengthUnit = unit;
+  syncCustomPanelLengthUnitUI();
+}
+
 // Half panel fields start at half the full panel's values; anything already typed is kept.
 function setCustomPanelHalf(hasHalf) {
   document.getElementById('cpHalfPanelFields').style.display = hasHalf ? 'block' : 'none';
   if(!hasHalf) return;
+  const halfXEl = document.getElementById('customPanelHalfResX');
+  const fullResX = parseInt(document.getElementById('customPanelResX').value);
+  if(halfXEl.value === '' && fullResX) halfXEl.value = fullResX;
   [['customPanelHeight', 'customPanelHalfHeight'], ['customPanelResY', 'customPanelHalfResY'],
    ['customPanelPowerMax', 'customPanelHalfPowerMax'], ['customPanelPowerAvg', 'customPanelHalfPowerAvg'],
    ['customPanelWeight', 'customPanelHalfWeight']].forEach(([fullId, halfId]) => {
@@ -269,9 +303,8 @@ function openCustomPanelModal(editKey = null) {
 
   // Update dimension labels
   document.getElementById('labelPixelPitch').textContent = 'Pixel Pitch (mm)'; // Always mm
-  document.getElementById('labelPanelWidth').textContent = `Panel Width (${lengthUnit})`;
-  document.getElementById('labelPanelHeight').textContent = `Panel Height (${lengthUnit})`;
-  document.getElementById('labelPanelDepth').textContent = `Panel Depth (${lengthUnit})`;
+  cpLengthUnit = lengthUnit;
+  syncCustomPanelLengthUnitUI();
 
   // Update weight labels
   document.getElementById('labelPanelWeight').textContent = `Panel Weight (${weightUnit})`;
@@ -287,7 +320,6 @@ function openCustomPanelModal(editKey = null) {
   document.getElementById('labelFrame2x2').textContent = `2x2 Frame Weight (${weightUnit})`;
   document.getElementById('labelFrame3x2').textContent = `3x2 Frame Weight (${weightUnit})`;
   document.getElementById('labelFrameCustom').textContent = `Custom Frame Weight (${weightUnit})`;
-  document.getElementById('labelHalfPanelHeight').textContent = `Half Panel Height (${lengthUnit})`;
   document.getElementById('labelHalfPanelWeight').textContent = `Half Panel Weight (${weightUnit})`;
 
   // Conversion constants
@@ -351,6 +383,7 @@ function openCustomPanelModal(editKey = null) {
     document.getElementById('cpHasHalfPanel').checked = !!hs;
     const halfHeightMm = hs && hs.height_m ? hs.height_m * 1000 : null;
     document.getElementById('customPanelHalfHeight').value = halfHeightMm ? (isMetric ? halfHeightMm : (halfHeightMm * MM_TO_IN).toFixed(2)) : '';
+    document.getElementById('customPanelHalfResX').value = hs ? (hs.res_x || panel.res_x || '') : '';
     document.getElementById('customPanelHalfResY').value = (hs && hs.res_y) || '';
     document.getElementById('customPanelHalfPowerMax').value = (hs && hs.power_max_w) || '';
     document.getElementById('customPanelHalfPowerAvg').value = (hs && hs.power_avg_w) || '';
@@ -433,7 +466,7 @@ function openCustomPanelModal(editKey = null) {
 
     // Half panel
     document.getElementById('cpHasHalfPanel').checked = false;
-    ['customPanelHalfHeight', 'customPanelHalfResY', 'customPanelHalfPowerMax', 'customPanelHalfPowerAvg', 'customPanelHalfWeight']
+    ['customPanelHalfHeight', 'customPanelHalfResX', 'customPanelHalfResY', 'customPanelHalfPowerMax', 'customPanelHalfPowerAvg', 'customPanelHalfWeight']
       .forEach(id => { document.getElementById(id).value = ''; });
     setCustomPanelHalf(false);
 
@@ -532,9 +565,9 @@ function saveCustomPanel() {
   const bumper2wInput = parseFloat(document.getElementById('customPanel2wBumper').value) || null;
   const bumper4wInput = parseFloat(document.getElementById('customPanel4wBumper').value) || null;
 
-  // Convert dimensions to mm (stored as meters for width/height)
+  // Convert dimensions to mm (stored as meters for width/height), in the window's own size unit
   let widthMm, heightMm, depthMm;
-  if(isMetric) {
+  if(cpLengthUnit === 'mm') {
     // Input is in mm
     widthMm = widthInput;
     heightMm = heightInput;
@@ -639,15 +672,17 @@ function saveCustomPanel() {
   // Half panel: stored on the full panel, listed as <key>_HALF by getAllPanels()
   if(document.getElementById('cpHasHalfPanel').checked) {
     const halfHeightInput = parseFloat(document.getElementById('customPanelHalfHeight').value) || null;
+    const halfResX = parseInt(document.getElementById('customPanelHalfResX').value) || null;
     const halfResY = parseInt(document.getElementById('customPanelHalfResY').value) || null;
     const halfWeightInput = parseFloat(document.getElementById('customPanelHalfWeight').value) || null;
-    if(!halfHeightInput || !halfResY) {
-      showAlert('Please enter the half panel height and resolution height');
+    if(!halfHeightInput || !halfResX || !halfResY) {
+      showAlert('Please enter the half panel height and resolution width and height');
       return;
     }
-    const halfHeightMm = isMetric ? halfHeightInput : halfHeightInput * IN_TO_MM;
+    const halfHeightMm = cpLengthUnit === 'mm' ? halfHeightInput : halfHeightInput * IN_TO_MM;
     panel.half_spec = {
       height_m: halfHeightMm / 1000,
+      res_x: halfResX,
       res_y: halfResY,
       weight_kg: halfWeightInput ? (isMetric ? halfWeightInput : halfWeightInput * LBS_TO_KG) : null,
       power_max_w: parseFloat(document.getElementById('customPanelHalfPowerMax').value) || null,

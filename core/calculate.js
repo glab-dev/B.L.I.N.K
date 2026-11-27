@@ -676,6 +676,10 @@ function calculate(){
   const pr=allProcessors[document.getElementById('processor').value];
   if(!p || !pr || !p.width_m || !p.height_m || !p.res_x || !p.res_y || !p.power_max_w){
     document.getElementById('results').innerText = "Please confirm specs for this model (dimensions, resolution, power, etc.) before running calculations.";
+    // Pixel-only panels (made on the Raster page) still need canvas size changes drawn
+    if(typeof currentMobileView !== 'undefined' && (currentMobileView === 'canvas' || currentMobileView === 'raster')) {
+      showCanvasView();
+    }
     return;
   }
   

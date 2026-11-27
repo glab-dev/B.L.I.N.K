@@ -96,13 +96,15 @@ function withHalfPanels(all) {
   return all;
 }
 
-// Get panel height ratio (for CB5_MKII full panels which are 2:1 aspect ratio)
+// Get panel height ratio (height ÷ width) for drawing a panel in its layout
 function getPanelHeightRatio(panelType) {
-  // CB5_MKII full panels are 0.6m x 1.2m (width x height), so height = 2x width
-  if(panelType === 'CB5_MKII') {
-    return 2;
+  // Every panel is drawn in its own proportion (CB5_MKII: 0.6m x 1.2m = 2, V4ST_H: 0.5):
+  // the real size, or the pixels for a panel made on the Raster page with no size yet
+  const p = panelType ? getAllPanels()[panelType] : null;
+  if(p) {
+    if(p.width_m && p.height_m) return p.height_m / p.width_m;
+    if(p.res_x && p.res_y) return p.res_y / p.res_x;
   }
-  // All other panels are square (1:1 aspect ratio)
   return 1;
 }
 

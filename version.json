@@ -1,5 +1,5 @@
 {
-  "version": "2.11.264",
+  "version": "2.11.265",
   "updated": "2026-11-27",
-  "changelog": "Give the iPhone status bar its own solid strip so the header isn't fogged"
+  "changelog": "Draw custom, V4ST-V and V4ST-H panels in their real shape in every layout"
 }

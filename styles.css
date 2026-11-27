@@ -234,10 +234,24 @@ body::after {
   color: #fff;
 }
 
-/* Home and Quick Save sit in the header on desktop only; a phone's header has no room */
+/* Phones: a smaller title and slightly narrower buttons so Home and Quick Save fit
+   beside undo/redo, with space kept between the title, undo/redo and the buttons */
 @media (max-width: 767px) {
-  .mobile-header-btn.header-desktop-only {
-    display: none;
+  .mobile-header {
+    padding-left: calc(var(--safe-area-left) + 12px);
+    padding-right: calc(var(--safe-area-right) + 12px);
+    gap: 8px;
+  }
+  .mobile-header h1 {
+    font-size: 20px;
+    letter-spacing: 1px;
+  }
+  .mobile-header-btn {
+    width: 32px;
+  }
+  .mobile-header-actions,
+  .header-history {
+    gap: 2px;
   }
 }
 

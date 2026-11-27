@@ -286,8 +286,7 @@ async function quickSaveToApp() {
   if(signedIn) {
     showAlert(`"${name}" saved to your account — available on all your devices. Open it from Recent.`, 'Saved');
   } else {
-    const wantsSignIn = await showConfirm(`"${name}" was saved on this device only. Sign in to sync it across all your devices?`, 'Saved Locally');
-    if(wantsSignIn && typeof openAuthModal === 'function') openAuthModal('signin');
+    showAlert(`"${name}" saved on this device. Open it from Recent.`, 'Saved');
   }
 }
 

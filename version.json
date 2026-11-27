@@ -1,5 +1,5 @@
 {
-  "version": "2.11.262",
+  "version": "2.11.263",
   "updated": "2026-11-27",
-  "changelog": "Split test pattern cross and outline with own px widths and outline colour"
+  "changelog": "Show Home and Quick Save in the phone header and drop Quick Save's sign-in prompt"
 }

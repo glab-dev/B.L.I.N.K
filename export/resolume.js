@@ -40,7 +40,8 @@ function buildScreenSliceRects(screenData, panel) {
   // CB5 half rows sit above and/or below the full rows, in the same grid of panel keys
   // (rows above come first), and have their own deleted panels. Honours addCB5HalfRow for
   // any panel type — callers pass the flag they actually drew.
-  const rowGeo = cb5RowGeometry(panelsHigh, getCB5HalfRows(screenData, 'CB5_MKII'), resY, Math.round(resY / 2));
+  const halfPanel = getAllPanels()[halfPanelTypeOf(screenData.panelType)];
+  const rowGeo = cb5RowGeometry(panelsHigh, getCB5HalfRows(screenData, 'CB5_MKII'), resY, halfPanel ? halfPanel.res_y : Math.round(resY / 2));
 
   // Signature per row so identical neighbouring rows of the same height can merge into one band
   const rowRuns = [];

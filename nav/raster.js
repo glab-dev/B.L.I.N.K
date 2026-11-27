@@ -771,6 +771,10 @@ async function saveRasterCustomPanel() {
     await showAlert('Please enter the half panel pixels wide and high.');
     return;
   }
+  if(hasHalf && halfResX !== resX &&
+     !(await showConfirm('The half panel is ' + halfResX + ' px wide but the full panel is ' + resX + ' px. A half panel is normally the same width as the full panel. Save anyway?', 'Check Half Panel Width'))) {
+    return;
+  }
 
   var key = 'CUSTOM_' + brand.replace(/\s+/g, '_') + '_' + name.replace(/\s+/g, '_');
 

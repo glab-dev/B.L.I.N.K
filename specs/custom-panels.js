@@ -537,7 +537,7 @@ function updateFrameWeightFields() {
   frameFields.style.display = hasFrame ? 'block' : 'none';
 }
 
-function saveCustomPanel() {
+async function saveCustomPanel() {
   const brand = document.getElementById('customPanelBrand').value.trim();
   const name = document.getElementById('customPanelName').value.trim();
 
@@ -677,6 +677,10 @@ function saveCustomPanel() {
     const halfWeightInput = parseFloat(document.getElementById('customPanelHalfWeight').value) || null;
     if(!halfHeightInput || !halfResX || !halfResY) {
       showAlert('Please enter the half panel height and resolution width and height');
+      return;
+    }
+    if(panel.res_x && halfResX !== panel.res_x &&
+       !(await showConfirm(`The half panel is ${halfResX} px wide but the full panel is ${panel.res_x} px. A half panel is normally the same width as the full panel. Save anyway?`, 'Check Half Panel Width'))) {
       return;
     }
     const halfHeightMm = cpLengthUnit === 'mm' ? halfHeightInput : halfHeightInput * IN_TO_MM;

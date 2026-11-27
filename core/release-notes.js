@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.261', date: '2026-11-27', notes: 'Warn when a half panel\'s pixel width differs from the full panel\'s' },
   { version: '2.11.260', date: '2026-11-27', notes: 'Add half panel pixel width, panel MM/IN switch, pixel grid lines; fix raster canvas and panel refresh' },
   { version: '2.11.259', date: '2026-11-27', notes: 'Add Match LED tile to fit the test pattern checker and grid to panels' },
   { version: '2.11.258', date: '2026-11-27', notes: 'Add a half panel option to custom panels for half-height rows' },

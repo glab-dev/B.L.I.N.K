@@ -1,5 +1,5 @@
 {
-  "version": "2.11.260",
+  "version": "2.11.261",
   "updated": "2026-11-27",
-  "changelog": "Add half panel pixel width, panel MM/IN switch, pixel grid lines; fix raster canvas and panel refresh"
+  "changelog": "Warn when a half panel's pixel width differs from the full panel's"
 }

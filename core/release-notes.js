@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.266', date: '2026-11-27', notes: 'Send full specs when sharing custom panels and processors to the community' },
   { version: '2.11.265', date: '2026-11-27', notes: 'Draw custom, V4ST-V and V4ST-H panels in their real shape in every layout' },
   { version: '2.11.264', date: '2026-11-27', notes: 'Give the iPhone status bar its own solid strip so the header isn\'t fogged' },
   { version: '2.11.263', date: '2026-11-27', notes: 'Show Home and Quick Save in the phone header and drop Quick Save\'s sign-in prompt' },

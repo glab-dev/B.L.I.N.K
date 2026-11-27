@@ -685,38 +685,16 @@ async function downloadCommunityProcessor(communityProcessor) {
 
 // ==================== COMMUNITY UPDATE FUNCTIONS ====================
 
-// Extract only specs for community sharing (filter out personal config)
+// Extract panel data for community sharing (everything except local bookkeeping)
 function extractPanelSpecsForCommunity(panel) {
-  return {
-    brand: panel.brand,
-    name: panel.name,
-    width: panel.width,
-    height: panel.height,
-    depth: panel.depth,
-    weight: panel.weight,
-    frameWeight: panel.frameWeight,
-    removableFrame: panel.removableFrame,
-    power: panel.power,
-    dataPort: panel.dataPort,
-    maxDataPorts: panel.maxDataPorts
-    // Explicitly NOT including: cables, structure, gear preferences
-  };
+  const { is_shared, updated_at, ...specs } = panel;
+  return specs;
 }
 
-// Extract only specs for processor community sharing
+// Extract processor data for community sharing (everything except local bookkeeping)
 function extractProcessorSpecsForCommunity(processor) {
-  return {
-    name: processor.name,
-    brand: processor.brand,
-    ports: processor.ports,
-    maxWidth: processor.maxWidth,
-    maxHeight: processor.maxHeight,
-    hasDistBox: processor.hasDistBox,
-    distBoxName: processor.distBoxName,
-    distBoxPorts: processor.distBoxPorts,
-    hasBackup: processor.hasBackup
-    // Explicitly NOT including any personal workflow preferences
-  };
+  const { is_shared, updated_at, ...specs } = processor;
+  return specs;
 }
 
 // Update community panel (original submitter only)

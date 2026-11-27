@@ -1,5 +1,5 @@
 {
-  "version": "2.11.265",
+  "version": "2.11.266",
   "updated": "2026-11-27",
-  "changelog": "Draw custom, V4ST-V and V4ST-H panels in their real shape in every layout"
+  "changelog": "Send full specs when sharing custom panels and processors to the community"
 }

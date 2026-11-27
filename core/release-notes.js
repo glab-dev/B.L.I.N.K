@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.258', date: '2026-11-27', notes: 'Add a half panel option to custom panels for half-height rows' },
   { version: '2.11.257', date: '2026-11-27', notes: 'Read half-panel rows from each panel\'s spec instead of CB5 only' },
   { version: '2.11.256', date: '2026-11-18', notes: 'Give columns whose top panels sit on different rows their own 1W bumpers' },
   { version: '2.11.255', date: '2026-11-17', notes: 'Draw every wall\'s Structure bumpers in CB5 MKII\'s proportion to its panels' },

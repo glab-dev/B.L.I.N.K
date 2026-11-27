@@ -1,5 +1,5 @@
 {
-  "version": "2.11.257",
+  "version": "2.11.258",
   "updated": "2026-11-27",
-  "changelog": "Read half-panel rows from each panel's spec instead of CB5 only"
+  "changelog": "Add a half panel option to custom panels for half-height rows"
 }

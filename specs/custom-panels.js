@@ -78,7 +78,22 @@ function saveCustomPanels() {
 
 // Get all panels (built-in + custom)
 function getAllPanels() {
-  return {...panels, ...customPanels};
+  return withHalfPanels({...panels, ...customPanels});
+}
+
+// A custom panel's half panel is stored inside it as half_spec; it is listed here as its own
+// panel type, <key>_HALF, and the full panel points at it through half_panel like CB5 MKII does.
+function withHalfPanels(all) {
+  Object.keys(all).forEach(key => {
+    const p = all[key];
+    if(!p || !p.custom || !p.half_spec) return;
+    const halfKey = key + '_HALF';
+    all[key] = {...p, half_panel: halfKey};
+    const half = {...p, ...p.half_spec, name: p.name + ' Half', half_of: key, removable_frame: false};
+    delete half.half_spec;
+    all[halfKey] = half;
+  });
+  return all;
 }
 
 // Get panel height ratio (for CB5_MKII full panels which are 2:1 aspect ratio)
@@ -229,6 +244,19 @@ function setCustomPanelShackleMode(needsShackles) {
   document.getElementById('cpShackleFields').style.display = needsShackles ? 'block' : 'none';
 }
 
+// Half panel fields start at half the full panel's values; anything already typed is kept.
+function setCustomPanelHalf(hasHalf) {
+  document.getElementById('cpHalfPanelFields').style.display = hasHalf ? 'block' : 'none';
+  if(!hasHalf) return;
+  [['customPanelHeight', 'customPanelHalfHeight'], ['customPanelResY', 'customPanelHalfResY'],
+   ['customPanelPowerMax', 'customPanelHalfPowerMax'], ['customPanelPowerAvg', 'customPanelHalfPowerAvg'],
+   ['customPanelWeight', 'customPanelHalfWeight']].forEach(([fullId, halfId]) => {
+    const halfEl = document.getElementById(halfId);
+    const full = parseFloat(document.getElementById(fullId).value);
+    if(halfEl.value === '' && full) halfEl.value = halfId === 'customPanelHalfResY' ? Math.round(full / 2) : parseFloat((full / 2).toFixed(2));
+  });
+}
+
 // Custom Panel Modal
 function openCustomPanelModal(editKey = null) {
   const modal = document.getElementById('customPanelModal');
@@ -259,6 +287,8 @@ function openCustomPanelModal(editKey = null) {
   document.getElementById('labelFrame2x2').textContent = `2x2 Frame Weight (${weightUnit})`;
   document.getElementById('labelFrame3x2').textContent = `3x2 Frame Weight (${weightUnit})`;
   document.getElementById('labelFrameCustom').textContent = `Custom Frame Weight (${weightUnit})`;
+  document.getElementById('labelHalfPanelHeight').textContent = `Half Panel Height (${lengthUnit})`;
+  document.getElementById('labelHalfPanelWeight').textContent = `Half Panel Weight (${weightUnit})`;
 
   // Conversion constants
   const MM_TO_IN = 0.0393701;
@@ -315,6 +345,17 @@ function openCustomPanelModal(editKey = null) {
     }
 
     document.getElementById('customPanelRemovableFrame').checked = panel.removable_frame || false;
+
+    // Half panel (height stored in m, weight in kg)
+    const hs = panel.half_spec;
+    document.getElementById('cpHasHalfPanel').checked = !!hs;
+    const halfHeightMm = hs && hs.height_m ? hs.height_m * 1000 : null;
+    document.getElementById('customPanelHalfHeight').value = halfHeightMm ? (isMetric ? halfHeightMm : (halfHeightMm * MM_TO_IN).toFixed(2)) : '';
+    document.getElementById('customPanelHalfResY').value = (hs && hs.res_y) || '';
+    document.getElementById('customPanelHalfPowerMax').value = (hs && hs.power_max_w) || '';
+    document.getElementById('customPanelHalfPowerAvg').value = (hs && hs.power_avg_w) || '';
+    document.getElementById('customPanelHalfWeight').value = hs && hs.weight_kg ? (isMetric ? hs.weight_kg : (hs.weight_kg * KG_TO_LBS).toFixed(2)) : '';
+    setCustomPanelHalf(!!hs);
 
     // Cable fields
     document.getElementById('cpJumpersBuiltin').checked = panel.jumpers_builtin || false;
@@ -389,6 +430,12 @@ function openCustomPanelModal(editKey = null) {
     document.getElementById('customPanel1wBumper').value = '';
     document.getElementById('customPanel2wBumper').value = '';
     document.getElementById('customPanel4wBumper').value = '';
+
+    // Half panel
+    document.getElementById('cpHasHalfPanel').checked = false;
+    ['customPanelHalfHeight', 'customPanelHalfResY', 'customPanelHalfPowerMax', 'customPanelHalfPowerAvg', 'customPanelHalfWeight']
+      .forEach(id => { document.getElementById(id).value = ''; });
+    setCustomPanelHalf(false);
 
     // Cable fields
     document.getElementById('cpJumpersBuiltin').checked = false;
@@ -587,6 +634,27 @@ function saveCustomPanel() {
     };
   } else {
     panel.floor_frames = null;
+  }
+
+  // Half panel: stored on the full panel, listed as <key>_HALF by getAllPanels()
+  if(document.getElementById('cpHasHalfPanel').checked) {
+    const halfHeightInput = parseFloat(document.getElementById('customPanelHalfHeight').value) || null;
+    const halfResY = parseInt(document.getElementById('customPanelHalfResY').value) || null;
+    const halfWeightInput = parseFloat(document.getElementById('customPanelHalfWeight').value) || null;
+    if(!halfHeightInput || !halfResY) {
+      showAlert('Please enter the half panel height and resolution height');
+      return;
+    }
+    const halfHeightMm = isMetric ? halfHeightInput : halfHeightInput * IN_TO_MM;
+    panel.half_spec = {
+      height_m: halfHeightMm / 1000,
+      res_y: halfResY,
+      weight_kg: halfWeightInput ? (isMetric ? halfWeightInput : halfWeightInput * LBS_TO_KG) : null,
+      power_max_w: parseFloat(document.getElementById('customPanelHalfPowerMax').value) || null,
+      power_avg_w: parseFloat(document.getElementById('customPanelHalfPowerAvg').value) || null
+    };
+  } else {
+    panel.half_spec = null;
   }
 
   // Check if this panel was previously shared (for update messaging)

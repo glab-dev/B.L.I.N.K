@@ -1584,6 +1584,41 @@
           </div>
         </div>
 
+        <div class="cp-toggle-row">
+          <label class="cp-toggle-label">Has Half Panel</label>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="cpHasHalfPanel" onchange="setCustomPanelHalf(this.checked)">
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+
+        <div id="cpHalfPanelFields" style="display: none;">
+          <div class="modal-input-row">
+            <div class="modal-input-group">
+              <label id="labelHalfPanelHeight">Half Panel Height (mm)</label>
+              <input type="number" id="customPanelHalfHeight" step="0.1" placeholder="e.g., 250">
+            </div>
+            <div class="modal-input-group">
+              <label>Half Resolution Height (px)</label>
+              <input type="number" id="customPanelHalfResY" placeholder="e.g., 88">
+            </div>
+          </div>
+          <div class="modal-input-row">
+            <div class="modal-input-group">
+              <label>Half Max Power (W)</label>
+              <input type="number" id="customPanelHalfPowerMax" step="1" placeholder="e.g., 125">
+            </div>
+            <div class="modal-input-group">
+              <label>Half Avg Power (W)</label>
+              <input type="number" id="customPanelHalfPowerAvg" step="1" placeholder="e.g., 63">
+            </div>
+          </div>
+          <div class="modal-input-group">
+            <label id="labelHalfPanelWeight">Half Panel Weight (kg)</label>
+            <input type="number" id="customPanelHalfWeight" step="0.1" placeholder="e.g., 4.3">
+          </div>
+        </div>
+
       </div>
 
       <!-- Tab 2: Cables -->
@@ -4032,8 +4067,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.257';
-const APP_CHANGELOG = 'Read half-panel rows from each panel\'s spec instead of CB5 only';
+const APP_VERSION = '2.11.258';
+const APP_CHANGELOG = 'Add a half panel option to custom panels for half-height rows';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

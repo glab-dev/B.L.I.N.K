@@ -1,5 +1,5 @@
 {
-  "version": "2.11.261",
+  "version": "2.11.262",
   "updated": "2026-11-27",
-  "changelog": "Warn when a half panel's pixel width differs from the full panel's"
+  "changelog": "Split test pattern cross and outline with own px widths and outline colour"
 }

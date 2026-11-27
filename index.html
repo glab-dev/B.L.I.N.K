@@ -567,6 +567,21 @@
         <span class="tp-section-title">Grid Options</span>
       </div>
 
+      <div class="tp-sweep-header">
+        <div class="tp-toggle-row">
+          <span class="tp-label">Match LED tile</span>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="tpTileMatchToggle">
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="tp-sweep-header" id="tpTilePanelRow" style="display: none;">
+        <span class="tp-label">LED tile</span>
+        <select id="tpTilePanel" class="tp-select tp-tile-panel-select"></select>
+      </div>
+
       <div class="tp-colors-row">
         <div class="tp-control-group">
           <label class="tp-label">Grid</label>
@@ -575,6 +590,10 @@
         <div class="tp-control-group">
           <label class="tp-label">Cross</label>
           <input type="color" id="tpCrossColor" class="tp-color-input" value="#00ff7b">
+        </div>
+        <div class="tp-control-group">
+          <label class="tp-label">Outline</label>
+          <input type="color" id="tpOutlineColor" class="tp-color-input" value="#00ff7b">
         </div>
         <div class="tp-control-group">
           <label class="tp-label">Displays</label>
@@ -588,24 +607,29 @@
 
       <div class="tp-sweep-header">
         <div class="tp-toggle-row">
-          <span class="tp-label">Cross outline</span>
+          <span class="tp-label">Cross</span>
           <label class="cp-mini-toggle">
             <input type="checkbox" id="tpCrossToggle" checked>
             <span class="cp-mini-toggle-slider"></span>
           </label>
         </div>
         <div class="tp-toggle-row">
-          <span class="tp-label">Match LED tile</span>
+          <span class="tp-label">Outline</span>
           <label class="cp-mini-toggle">
-            <input type="checkbox" id="tpTileMatchToggle">
+            <input type="checkbox" id="tpOutlineToggle" checked>
             <span class="cp-mini-toggle-slider"></span>
           </label>
         </div>
       </div>
 
-      <div class="tp-sweep-header" id="tpTilePanelRow" style="display: none;">
-        <span class="tp-label">LED tile</span>
-        <select id="tpTilePanel" class="tp-select tp-tile-panel-select"></select>
+      <div class="tp-slider-row">
+        <label class="tp-label">Cross width: <span id="tpCrossWidthVal">4 px</span></label>
+        <input type="range" id="tpCrossWidth" class="tp-range" min="1" max="40" value="4">
+      </div>
+
+      <div class="tp-slider-row">
+        <label class="tp-label">Outline width: <span id="tpOutlineWidthVal">4 px</span></label>
+        <input type="range" id="tpOutlineWidth" class="tp-range" min="1" max="40" value="4">
       </div>
 
       <div class="tp-slider-row">
@@ -4110,8 +4134,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.261';
-const APP_CHANGELOG = 'Warn when a half panel\'s pixel width differs from the full panel\'s';
+const APP_VERSION = '2.11.262';
+const APP_CHANGELOG = 'Split test pattern cross and outline with own px widths and outline colour';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

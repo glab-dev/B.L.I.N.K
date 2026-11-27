@@ -1,5 +1,5 @@
 {
-  "version": "2.11.263",
+  "version": "2.11.264",
   "updated": "2026-11-27",
-  "changelog": "Show Home and Quick Save in the phone header and drop Quick Save's sign-in prompt"
+  "changelog": "Give the iPhone status bar its own solid strip so the header isn't fogged"
 }

@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.264', date: '2026-11-27', notes: 'Give the iPhone status bar its own solid strip so the header isn\'t fogged' },
   { version: '2.11.263', date: '2026-11-27', notes: 'Show Home and Quick Save in the phone header and drop Quick Save\'s sign-in prompt' },
   { version: '2.11.262', date: '2026-11-27', notes: 'Split test pattern cross and outline with own px widths and outline colour' },
   { version: '2.11.261', date: '2026-11-27', notes: 'Warn when a half panel\'s pixel width differs from the full panel\'s' },

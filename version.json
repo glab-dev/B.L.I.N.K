@@ -1,5 +1,5 @@
 {
-  "version": "2.11.267",
+  "version": "2.11.268",
   "updated": "2026-11-27",
-  "changelog": "Add pending-approval badges and email alerts for community submissions"
+  "changelog": "Move pending-approval counts onto button corners and tidy submission alert emails"
 }

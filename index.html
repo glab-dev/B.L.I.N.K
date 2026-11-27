@@ -2460,7 +2460,7 @@
       <div class="slider-toggle mb-12">
         <button type="button" class="slider-toggle-btn slider-toggle-btn-tab active" id="manageTabPanelsBtn" onclick="switchManageTab('panels')">Panels</button>
         <button type="button" class="slider-toggle-btn slider-toggle-btn-tab" id="manageTabProcessorsBtn" onclick="switchManageTab('processors')">Processors</button>
-        <button type="button" class="slider-toggle-btn slider-toggle-btn-tab" id="manageTabCommunityBtn" onclick="switchManageTab('community')">Community<span id="adminPendingTabCount" class="admin-pending-count" hidden></span></button>
+        <button type="button" class="slider-toggle-btn slider-toggle-btn-tab admin-pending-host" id="manageTabCommunityBtn" onclick="switchManageTab('community')">Community<span id="adminPendingTabCount" class="admin-pending-count" hidden></span></button>
       </div>
       <div id="manageCustomPanelsContent" class="manage-tab-content"></div>
       <div id="manageCustomProcessorsContent" class="manage-tab-content" style="display: none;"></div>
@@ -2656,7 +2656,7 @@
           <button class="mobile-menu-btn" onclick="modalOpenedFromMenu = true; openCustomProcessorModal(); closeMobileMenu();">Add Processor</button>
         </div>
         <div class="mobile-menu-btn-row">
-          <button class="mobile-menu-btn accent" onclick="modalOpenedFromMenu = true; openManageCustomModal(); closeMobileMenu();">Manage Items<span id="adminPendingMenuCount" class="admin-pending-count" hidden></span></button>
+          <button class="mobile-menu-btn accent admin-pending-host" onclick="modalOpenedFromMenu = true; openManageCustomModal(); closeMobileMenu();">Manage Items<span id="adminPendingMenuCount" class="admin-pending-count" hidden></span></button>
           <button class="mobile-menu-btn" onclick="modalOpenedFromMenu = true; openProcessorRequestModal(); closeMobileMenu();">Requests</button>
         </div>
       </div>
@@ -4135,8 +4135,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.267';
-const APP_CHANGELOG = 'Add pending-approval badges and email alerts for community submissions';
+const APP_VERSION = '2.11.268';
+const APP_CHANGELOG = 'Move pending-approval counts onto button corners and tidy submission alert emails';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

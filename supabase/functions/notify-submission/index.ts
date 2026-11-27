@@ -20,6 +20,18 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
+// Nested objects (half_spec, floor_frames) become one row per value, e.g. "half_spec.res_y".
+function flattenSpecs(obj: Record<string, unknown>, prefix = ''): [string, unknown][] {
+  return Object.keys(obj).sort().flatMap((k) => {
+    const name = prefix ? `${prefix}.${k}` : k;
+    const value = obj[k];
+    if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length) {
+      return flattenSpecs(value as Record<string, unknown>, name);
+    }
+    return [[name, value] as [string, unknown]];
+  });
+}
+
 async function getSubmitterEmail(userId: string): Promise<string | null> {
   const url = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -66,19 +78,18 @@ Deno.serve(async (req) => {
 
   const submitterEmail = await getSubmitterEmail(record.submitted_by);
 
-  const rows = Object.keys(data)
-    .sort()
-    .map((k) => `<tr><td style="padding:4px 12px 4px 0;color:#666;">${escapeHtml(k)}</td><td style="padding:4px 0;">${escapeHtml(formatValue(data[k]))}</td></tr>`)
+  const rows = flattenSpecs(data)
+    .map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#666;">${escapeHtml(k)}</td><td style="padding:4px 0;">${escapeHtml(formatValue(v))}</td></tr>`)
     .join('');
 
-  const html = `
+  const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>
     <h2 style="margin:0 0 8px;">${escapeHtml(action)}: ${escapeHtml(kind)}: ${escapeHtml(itemName)}</h2>
     <p style="margin:0 0 4px;"><strong>Submitted by:</strong> ${escapeHtml(submitterEmail || 'unknown')} (${escapeHtml(record.submitted_by || '')})</p>
     <p style="margin:0 0 4px;"><strong>Key:</strong> ${escapeHtml(itemKey || '')}</p>
     <p style="margin:0 0 16px;"><strong>Status:</strong> ${escapeHtml(record.status || '')}</p>
     <table style="border-collapse:collapse;font-family:monospace;font-size:13px;">${rows}</table>
     <p style="margin:16px 0 0;color:#666;">Review it in B.L.I.N.K.: Menu → Manage Items → Community.</p>
-  `;
+  </body></html>`;
 
   const email: Record<string, unknown> = {
     from: NOTIFY_FROM,

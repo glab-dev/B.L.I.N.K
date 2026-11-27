@@ -3117,8 +3117,13 @@ canvas:focus {
 }
 
 /* Admin-only pending-approval indicators (header Menu dot, Manage Items + Community tab counts) */
-.mobile-header-btn.admin-pending-host {
+.admin-pending-host {
   position: relative;
+}
+
+/* Room above the tab row so the Community count can overlap the tab's top corner */
+#manageCustomModal .modal-body {
+  padding-top: 8px;
 }
 
 .admin-pending-dot {
@@ -3134,7 +3139,9 @@ canvas:focus {
 }
 
 .admin-pending-count {
-  margin-left: 6px;
+  position: absolute;
+  top: -8px;
+  right: -8px;
   padding: 0 5px;
   font-size: 10px;
   font-weight: 700;
@@ -3144,7 +3151,7 @@ canvas:focus {
   border: 1px solid #000;
   border-radius: 2px;
   text-shadow: none;
-  vertical-align: middle;
+  pointer-events: none;
 }
 
 .pending-item .custom-item-actions {

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.258",
+  "version": "2.11.259",
   "updated": "2026-11-27",
-  "changelog": "Add a half panel option to custom panels for half-height rows"
+  "changelog": "Add Match LED tile to fit the test pattern checker and grid to panels"
 }

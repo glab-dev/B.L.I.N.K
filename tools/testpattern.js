@@ -101,6 +101,10 @@ var tpBounceSpeed = 50;
 var _tpBounceTime = 0;        // runtime seconds elapsed
 // Green cross outline (crosshair + outer border) toggle
 var tpCrossOn = true;
+// Match LED tile: checker squares and grid lines sit on the real panels
+var tpTileMatchOn = false;
+var tpTilePanel = 'CB5_MKII';   // the panel used when no raster is loaded
+var _tpTileScreen = null;       // raster screen being drawn in per-screen mode
 // Quick Patterns: currently-active exclusive base preset (or null)
 var _tpActiveBasePreset = null;
 
@@ -131,6 +135,12 @@ var _tpLayerRegistry = {
   checker: { name: 'Checker', draw: function(ctx, w, h) {
     if(!tpCheckerOn) return;
     if(tpCheckerOpacity < 100) ctx.globalAlpha = tpCheckerOpacity / 100;
+    var tileSets = _tpTileSets(w, h);
+    if(tileSets) {
+      drawTPTileChecker(ctx, tileSets);
+      ctx.globalAlpha = 1;
+      return;
+    }
     var minSize = Math.max(8, Math.round(Math.min(w, h) / 40));
     var maxSize = Math.round(Math.min(w, h) / 2);
     var squareSize = Math.round(minSize + (tpCheckerSizePct / 100) * (maxSize - minSize));
@@ -159,6 +169,11 @@ var _tpLayerRegistry = {
     ctx.globalAlpha = 1;
   }},
   grid: { name: 'Grid', draw: function(ctx, w, h, gs) {
+    var tileSets = _tpTileSets(w, h);
+    if(tileSets) {
+      if(tpGridWidthPct > 0) drawTPTileGrid(ctx, w, tileSets);
+      return;
+    }
     if(tpGridSizePct > 0 && tpGridWidthPct > 0) drawTPGrid(ctx, w, h, gs);
   }},
   displayBoundaries: { name: 'Display Boundaries', draw: function(ctx, w, h) {
@@ -265,6 +280,7 @@ function _tpGetState() {
     tpProcessorLineColor: tpProcessorLineColor,
     tpSolidOn: tpSolidOn, tpSolidColor: tpSolidColor,
     tpSmpteOn: tpSmpteOn, tpCrossOn: tpCrossOn, _tpActiveBasePreset: _tpActiveBasePreset,
+    tpTileMatchOn: tpTileMatchOn, tpTilePanel: tpTilePanel,
     tpGradientOn: tpGradientOn, tpGradientColor1: tpGradientColor1, tpGradientColor2: tpGradientColor2, tpGradientDir: tpGradientDir,
     tpStrobeOn: tpStrobeOn, tpStrobeColor1: tpStrobeColor1, tpStrobeColor2: tpStrobeColor2, tpStrobeSpeed: tpStrobeSpeed, tpStrobeIntensity: tpStrobeIntensity,
     tpScrollOn: tpScrollOn, tpScrollSpeed: tpScrollSpeed,
@@ -302,6 +318,7 @@ function _tpApplyState(s) {
   tpProcessorLineColor = s.tpProcessorLineColor;
   tpSolidOn = s.tpSolidOn; tpSolidColor = s.tpSolidColor;
   tpSmpteOn = !!s.tpSmpteOn; tpCrossOn = (s.tpCrossOn !== false); _tpActiveBasePreset = s._tpActiveBasePreset || null;
+  tpTileMatchOn = !!s.tpTileMatchOn; tpTilePanel = (typeof s.tpTilePanel === 'string') ? s.tpTilePanel : 'CB5_MKII';
   tpGradientOn = s.tpGradientOn; tpGradientColor1 = s.tpGradientColor1; tpGradientColor2 = s.tpGradientColor2; tpGradientDir = s.tpGradientDir;
   tpStrobeOn = s.tpStrobeOn; tpStrobeColor1 = s.tpStrobeColor1; tpStrobeColor2 = s.tpStrobeColor2; tpStrobeSpeed = s.tpStrobeSpeed; tpStrobeIntensity = s.tpStrobeIntensity;
   tpScrollOn = s.tpScrollOn; tpScrollSpeed = s.tpScrollSpeed;
@@ -401,6 +418,7 @@ function _tpSyncDOM() {
   document.getElementById('tpBounceSpeedVal').textContent = tpBounceSpeed + '%';
   _tpSyncPresetButtons();
   _tpSyncRasterUI();
+  _tpSyncTileMatchUI();
 
   updateTotalSize();
   _tpRestartAnimationIfNeeded();
@@ -578,7 +596,7 @@ function _tpCanvasDims(d) {
 //   extraPanels custom panel specs embedded in the source (read, never installed)
 function _tpBuildRaster(screensObj, order, canvasDims, extraPanels, name, source) {
   if(!screensObj || typeof screensObj !== 'object' || Array.isArray(screensObj)) return null;
-  var allPanels = Object.assign({}, getAllPanels(), extraPanels || {});
+  var allPanels = withHalfPanels(Object.assign({}, getAllPanels(), extraPanels || {}));
 
   // Preferred order first, then anything the order list missed
   var ids = (order || []).filter(function(id) { return screensObj[id]; });
@@ -596,8 +614,19 @@ function _tpBuildRaster(screensObj, order, canvasDims, extraPanels, name, source
     if(!panel) return;
 
     // The exact lit shape — deleted panels leave real holes
-    var rects = buildScreenSliceRects(data, panel);
+    var halfPanel = allPanels[panel.half_panel];
+    var rects = buildScreenSliceRects(data, panel, halfPanel);
     if(rects.length === 0) return;
+
+    // Its panel grid for Match LED tile, in the same rows the rects were cut from
+    var rowGeo = cb5RowGeometry(parseInt(data.panelsHigh) || 0, getCB5HalfRows(data, 'CB5_MKII'),
+      panel.res_y, halfPanel ? halfPanel.res_y : Math.round(panel.res_y / 2));
+    var rowYs = [];
+    for(var r = 0; r <= rowGeo.rows; r++) rowYs.push(rowGeo.y(r));
+    var tiles = {
+      x: data.canvasX || 0, y: data.canvasY || 0,
+      cols: parseInt(data.panelsWide) || 0, colW: panel.res_x, rowYs: rowYs
+    };
 
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     rects.forEach(function(r) {
@@ -610,7 +639,8 @@ function _tpBuildRaster(screensObj, order, canvasDims, extraPanels, name, source
     out.push({
       name: String(screen.name || 'Screen').slice(0, 50),
       x: minX, y: minY, w: maxX - minX, h: maxY - minY,
-      rects: rects
+      rects: rects,
+      tiles: tiles
     });
   });
 
@@ -708,7 +738,7 @@ function _tpBuildRasterFromCurrentProject() {
 // Names are included so a renamed screen relabels itself in per-screen mode.
 function _tpRasterSignature(r) {
   return JSON.stringify([r.width, r.height, r.screens.map(function(s) {
-    return [s.name, s.x, s.y, s.w, s.h, s.rects];
+    return [s.name, s.x, s.y, s.w, s.h, s.rects, s.tiles];
   })]);
 }
 
@@ -957,6 +987,31 @@ function _tpSyncRasterUI() {
     presets.classList.toggle('tp-disabled', loaded);
     presets.querySelectorAll('button').forEach(function(b) { b.disabled = loaded; });
   }
+}
+
+// Match LED tile toggle, the tile picker (only without a raster, which brings its own
+// panels) and the size sliders the tiles take over.
+function _tpSyncTileMatchUI() {
+  var toggle = document.getElementById('tpTileMatchToggle');
+  if(toggle) toggle.checked = tpTileMatchOn;
+
+  var row = document.getElementById('tpTilePanelRow');
+  if(row) row.style.display = (tpTileMatchOn && !tpRaster) ? '' : 'none';
+
+  var select = document.getElementById('tpTilePanel');
+  if(select) {
+    select.innerHTML = buildRasterPanelOptions(tpTilePanel);
+    var addOpt = select.querySelector('option[value="__ADD_CUSTOM__"]');
+    if(addOpt) addOpt.remove();
+  }
+
+  ['tpGridSize', 'tpCheckerSize'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if(!el) return;
+    el.disabled = tpTileMatchOn;
+    var sliderRow = el.closest('.tp-slider-row');
+    if(sliderRow) sliderRow.classList.toggle('tp-disabled', tpTileMatchOn);
+  });
 }
 
 // --- Live Out ---
@@ -1217,6 +1272,7 @@ function enterTestPatternMode() {
   initTestPatternControls();
   _tpRefreshLinkedRaster();
   _tpSyncRasterUI();
+  _tpSyncTileMatchUI();
   updateTotalSize();
   _tpRestartAnimationIfNeeded();
   scheduleTestPatternRedraw();
@@ -1263,6 +1319,7 @@ function resetTestPattern() {
   tpScrollOn = false; tpScrollSpeed = 50;
   tpBounceOn = false; tpBounceSpeed = 50;
   tpSmpteOn = false; tpCrossOn = true; _tpActiveBasePreset = null;
+  tpTileMatchOn = false; tpTilePanel = 'CB5_MKII';
 
   // Stop animations if running
   _tpStopAnimation();
@@ -1358,6 +1415,7 @@ function resetTestPattern() {
   _tpSyncPresetButtons();
   syncTpDisplaySizeButtons();
   _tpSyncRasterUI();
+  _tpSyncTileMatchUI();
 
   updateTotalSize();
   scheduleTestPatternRedraw();
@@ -1678,6 +1736,19 @@ function initTestPatternControls() {
   var checkerColor2 = document.getElementById('tpCheckerColor2');
   checkerColor2.addEventListener('input', function() {
     tpCheckerColor2 = this.value;
+    scheduleTestPatternRedraw();
+  });
+
+  var tileMatchToggle = document.getElementById('tpTileMatchToggle');
+  tileMatchToggle.addEventListener('change', function() {
+    tpTileMatchOn = this.checked;
+    _tpSyncTileMatchUI();
+    scheduleTestPatternRedraw();
+  });
+
+  var tilePanel = document.getElementById('tpTilePanel');
+  tilePanel.addEventListener('change', function() {
+    tpTilePanel = this.value;
     scheduleTestPatternRedraw();
   });
 
@@ -2183,14 +2254,15 @@ function initTestPatternControls() {
   // Checkboxes & selects: save on change (fires once per interaction)
   var _tpToggleIds = ['tpCircles', 'tpColorBars', 'tpChecker', 'tpCheckerBorder',
     'tpShowName', 'tpShowPixelSize', 'tpShowAspectRatio', 'tpShowSquareCount',
-    'tpLogoToggle', 'tpLogoStatic', 'tpSweep', 'tpBgImageToggle', 'tpProcessorLinesToggle'];
+    'tpLogoToggle', 'tpLogoStatic', 'tpSweep', 'tpBgImageToggle', 'tpProcessorLinesToggle',
+    'tpTileMatchToggle'];
   _tpToggleIds.forEach(function(id) {
     var el = document.getElementById(id);
     if(el) el.addEventListener('change', function() { tpSaveState(); }, true);
   });
 
   var _tpSelectIds = ['tpColorBarsMode', 'tpCircleSpinMode', 'tpCircleRevMode',
-    'tpLogoMode', 'tpDisplaysWide', 'tpDisplaysHigh', 'tpSweepFps'];
+    'tpLogoMode', 'tpDisplaysWide', 'tpDisplaysHigh', 'tpSweepFps', 'tpTilePanel'];
   _tpSelectIds.forEach(function(id) {
     var el = document.getElementById(id);
     if(el) el.addEventListener('focus', function() { tpSaveState(); });
@@ -2477,7 +2549,7 @@ function _tpDrawLayerStack(ctx, w, h) {
   }
 
   // 3. Fixed top layers (always last)
-  if(tpGridSizePct > 0) {
+  if(tpGridSizePct > 0 && !tpTileMatchOn) {
     drawTPCoordinateLabels(ctx, w, h, gridSpacing);
   }
   drawTPCenterText(ctx, w, h, gridSpacing);
@@ -2518,8 +2590,10 @@ function _tpComposeRasterFrame(ctx, totalW, totalH) {
       _tpClipToRects(ctx, scr.rects);   // clip in canvas space, before translating
       ctx.translate(scr.x, scr.y);
       _tpScreenNameOverride = scr.name;
+      _tpTileScreen = scr;
       _tpDrawScrollingStack(ctx, scr.w, scr.h, 'screen' + i);
       _tpScreenNameOverride = null;
+      _tpTileScreen = null;
       ctx.restore();
     }
     return;
@@ -2629,6 +2703,73 @@ function drawTPGrid(ctx, w, h, spacing) {
     ctx.lineTo(w, py);
     ctx.stroke();
   }
+}
+
+// --- Match LED Tile ---
+
+// The panel grids the checker and grid follow while Match LED tile is on, in the
+// coordinates the layer is drawing in: each imported screen's own panels (half rows
+// included), or the picked panel repeated from 0,0 when no raster is loaded.
+// null means draw the normal %-sized checker and grid.
+function _tpTileSets(w, h) {
+  if(!tpTileMatchOn) return null;
+  if(tpRaster) {
+    if(tpRasterMode === 'perScreen') {
+      var s = _tpTileScreen;
+      return (s && s.tiles) ? [{ x: s.tiles.x - s.x, y: s.tiles.y - s.y, tiles: s.tiles }] : null;
+    }
+    var sets = [];
+    for(var i = 0; i < tpRaster.screens.length; i++) {
+      var scr = tpRaster.screens[i];
+      if(!scr.tiles) return null;   // a raster saved before tiles were recorded
+      sets.push({ x: scr.tiles.x, y: scr.tiles.y, tiles: scr.tiles });
+    }
+    return sets;
+  }
+  var p = getAllPanels()[tpTilePanel];
+  if(!p || !p.res_x || !p.res_y) return null;
+  var rowYs = [];
+  for(var y = 0; y < h + p.res_y; y += p.res_y) rowYs.push(y);
+  return [{ x: 0, y: 0, tiles: { cols: Math.ceil(w / p.res_x), colW: p.res_x, rowYs: rowYs } }];
+}
+
+// One checker square per panel
+function drawTPTileChecker(ctx, sets) {
+  sets.forEach(function(set) {
+    var t = set.tiles;
+    for(var r = 0; r < t.rowYs.length - 1; r++) {
+      for(var c = 0; c < t.cols; c++) {
+        ctx.fillStyle = (c + r) % 2 === 0 ? tpCheckerColor1 : tpCheckerColor2;
+        ctx.fillRect(set.x + c * t.colW, set.y + t.rowYs[r], t.colW, t.rowYs[r + 1] - t.rowYs[r]);
+      }
+    }
+  });
+}
+
+// Grid lines on the panel edges inside each wall
+function drawTPTileGrid(ctx, w, sets) {
+  var lw = calcLineWidth(w);
+  var offset = (lw % 2 === 1) ? 0.5 : 0;
+  ctx.strokeStyle = tpGridColor;
+  ctx.lineWidth = lw;
+  ctx.globalAlpha = 1.0;
+  ctx.beginPath();
+  sets.forEach(function(set) {
+    var t = set.tiles;
+    var top = set.y, bottom = set.y + t.rowYs[t.rowYs.length - 1];
+    var left = set.x, right = set.x + t.cols * t.colW;
+    for(var c = 1; c < t.cols; c++) {
+      var px = Math.round(left + c * t.colW) + offset;
+      ctx.moveTo(px, top);
+      ctx.lineTo(px, bottom);
+    }
+    for(var r = 1; r < t.rowYs.length - 1; r++) {
+      var py = Math.round(top + t.rowYs[r]) + offset;
+      ctx.moveTo(left, py);
+      ctx.lineTo(right, py);
+    }
+  });
+  ctx.stroke();
 }
 
 function drawTPDisplayBoundaries(ctx, w, h) {
@@ -2848,7 +2989,7 @@ function drawTPCenterText(ctx, w, h, spacing) {
   if(tpShowName) lines.push({ text: _tpScreenNameOverride || tpImageName, font: 'bold ' + nameFontSize + 'px "Roboto Condensed", sans-serif', size: nameFontSize, isName: true });
   if(tpShowPixelSize) lines.push({ text: totalW + 'px x ' + totalH + 'px', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
   if(tpShowAspectRatio) lines.push({ text: aspectValue + ':1', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
-  if(tpShowSquareCount) lines.push({ text: gridColCount + ' x ' + gridRowCount + ' full squares', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
+  if(tpShowSquareCount && !tpTileMatchOn) lines.push({ text: gridColCount + ' x ' + gridRowCount + ' full squares', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
 
   if(lines.length === 0) return;
 

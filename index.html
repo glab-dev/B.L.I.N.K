@@ -594,6 +594,18 @@
             <span class="cp-mini-toggle-slider"></span>
           </label>
         </div>
+        <div class="tp-toggle-row">
+          <span class="tp-label">Match LED tile</span>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="tpTileMatchToggle">
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="tp-sweep-header" id="tpTilePanelRow" style="display: none;">
+        <span class="tp-label">LED tile</span>
+        <select id="tpTilePanel" class="tp-select tp-tile-panel-select"></select>
       </div>
 
       <div class="tp-slider-row">
@@ -4067,8 +4079,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.258';
-const APP_CHANGELOG = 'Add a half panel option to custom panels for half-height rows';
+const APP_VERSION = '2.11.259';
+const APP_CHANGELOG = 'Add Match LED tile to fit the test pattern checker and grid to panels';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

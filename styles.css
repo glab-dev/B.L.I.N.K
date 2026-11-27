@@ -3116,6 +3116,37 @@ canvas:focus {
   border-color: #f6ad55;
 }
 
+/* Admin-only pending-approval indicators (header Menu dot, Manage Items + Community tab counts) */
+.mobile-header-btn.admin-pending-host {
+  position: relative;
+}
+
+.admin-pending-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  background: #f6ad55;
+  border: 1px solid #000;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.admin-pending-count {
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  background: #f6ad55;
+  color: #000;
+  border: 1px solid #000;
+  border-radius: 2px;
+  text-shadow: none;
+  vertical-align: middle;
+}
+
 .pending-item .custom-item-actions {
   flex-shrink: 0;
   gap: 4px;

@@ -891,6 +891,29 @@ async function loadCommunityTabContent() {
   }
 }
 
+// Show the admin pending-approval count on the header Menu, Manage Items and Community tab
+function setAdminPendingCount(count) {
+  const show = count > 0;
+  const dot = document.getElementById('adminPendingDot');
+  if(dot) dot.hidden = !show;
+  ['adminPendingMenuCount', 'adminPendingTabCount'].forEach(id => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.textContent = show ? String(count) : '';
+    el.hidden = !show;
+  });
+}
+
+async function updateAdminPendingBadges() {
+  if(typeof isAdmin !== 'function' || !isAdmin()) {
+    setAdminPendingCount(0);
+    return;
+  }
+  const pendingPanels = typeof fetchPendingPanels === 'function' ? await fetchPendingPanels() : [];
+  const pendingProcessors = typeof fetchPendingProcessors === 'function' ? await fetchPendingProcessors() : [];
+  setAdminPendingCount(pendingPanels.length + pendingProcessors.length);
+}
+
 async function loadPendingItems() {
   const section = document.getElementById('pendingItemsSection');
   if(!section) return;
@@ -900,6 +923,7 @@ async function loadPendingItems() {
   try {
     const pendingPanels = typeof fetchPendingPanels === 'function' ? await fetchPendingPanels() : [];
     const pendingProcessors = typeof fetchPendingProcessors === 'function' ? await fetchPendingProcessors() : [];
+    setAdminPendingCount(pendingPanels.length + pendingProcessors.length);
 
     if(pendingPanels.length === 0 && pendingProcessors.length === 0) {
       html = '<p style="color: #888; font-size: 12px;">No items pending approval</p>';

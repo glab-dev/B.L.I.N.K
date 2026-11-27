@@ -213,6 +213,8 @@ function updateAuthUI() {
       closeAuthModal();
     }
   }
+
+  if(typeof updateAdminPendingBadges === 'function') updateAdminPendingBadges();
 }
 
 // ==================== CLOUD SYNC FUNCTIONS ====================
@@ -475,10 +477,10 @@ async function deleteCustomProcessorFromCloud(processorKey) {
 // ==================== COMMUNITY SHARING ====================
 
 // Admin configuration
-const ADMIN_EMAILS = ['info@blink-led.com'];
+const ADMIN_USER_IDS = ['84aea217-6f20-46ea-bc53-8aca9a66a871'];
 
 function isAdmin() {
-  return ADMIN_EMAILS.includes(getUserEmail());
+  return ADMIN_USER_IDS.includes(currentUser?.id);
 }
 
 // Fetch approved community panels

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.266",
+  "version": "2.11.267",
   "updated": "2026-11-27",
-  "changelog": "Send full specs when sharing custom panels and processors to the community"
+  "changelog": "Add pending-approval badges and email alerts for community submissions, hide admin email"
 }

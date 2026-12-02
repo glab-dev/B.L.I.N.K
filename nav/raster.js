@@ -120,11 +120,11 @@ function renderRasterScreenTable() {
 
     // Cols
     html += '<td data-label="Cols"><input type="number" class="raster-input raster-num" ' + (cols ? 'value="' + cols + '"' : '') + ' placeholder="0" min="0" ' +
-            'oninput="updateRasterScreenDim(\'' + safeId + '\', \'panelsWide\', this.value)"></td>';
+            'onchange="updateRasterScreenDim(\'' + safeId + '\', \'panelsWide\', this.value)"></td>';
 
     // Rows
     html += '<td data-label="Rows"><input type="number" class="raster-input raster-num" ' + (rows ? 'value="' + rows + '"' : '') + ' placeholder="0" min="0" ' +
-            'oninput="updateRasterScreenDim(\'' + safeId + '\', \'panelsHigh\', this.value)"></td>';
+            'onchange="updateRasterScreenDim(\'' + safeId + '\', \'panelsHigh\', this.value)"></td>';
 
     // Offset X / Y — a split screen has one per part, in its part rows below
     if(data.split) {
@@ -447,10 +447,21 @@ function updateRasterScreenDim(screenId, field, value) {
     syncCB5RowKeys();
   }
 
-  // Update canvas immediately, debounce table re-render to avoid losing focus
+  // Cols / Rows apply once committed (Enter / Done / leaving the box), so the canvas never
+  // redraws at a half-typed size
   showCanvasView();
+  renderRasterTableWhenIdle();
+}
+
+// Re-render the screen table once focus has left it. Number boxes commit as the user taps
+// the next box, and a re-render then would take focus (and the keyboard) away from it.
+function renderRasterTableWhenIdle() {
   clearTimeout(_rasterDimTimer);
-  _rasterDimTimer = setTimeout(function() { renderRasterScreenTable(); }, 500);
+  _rasterDimTimer = setTimeout(function renderWhenIdle() {
+    var table = document.getElementById('rasterScreenTable');
+    if(table && table.contains(document.activeElement)) { _rasterDimTimer = setTimeout(renderWhenIdle, 500); return; }
+    renderRasterScreenTable();
+  }, 500);
 }
 
 function updateRasterScreenPos(screenId, field, value) {
@@ -486,8 +497,7 @@ function updateRasterSplitSize(screenId, axis, index, value) {
   // The parts' data lines and processors move with the split
   if(typeof invalidateDataPortPlan === 'function') invalidateDataPortPlan();
   calculate();
-  clearTimeout(_rasterDimTimer);
-  _rasterDimTimer = setTimeout(function() { renderRasterScreenTable(); }, 500);
+  renderRasterTableWhenIdle();
 }
 
 // Move one part of a split screen on its own canvas

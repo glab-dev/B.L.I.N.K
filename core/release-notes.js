@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.273', date: '2026-12-01', notes: 'Apply typed number fields on commit so the canvas never jumps mid-typing' },
   { version: '2.11.272', date: '2026-12-01', notes: 'Keep suggested custom canvas size following screens added after picking Custom' },
   { version: '2.11.271', date: '2026-12-01', notes: 'Grey out suggested custom canvas size until the user types over it' },
   { version: '2.11.270', date: '2026-12-01', notes: 'Apply custom canvas size on commit and prefill it with the screens\' size' },

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.272",
+  "version": "2.11.273",
   "updated": "2026-12-01",
-  "changelog": "Keep suggested custom canvas size following screens added after picking Custom"
+  "changelog": "Apply typed number fields on commit so the canvas never jumps mid-typing"
 }

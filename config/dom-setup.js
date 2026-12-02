@@ -3,6 +3,22 @@
 // cabling inputs, PDF/export buttons, and initialization calls.
 // Depends on globals and functions from all other modules.
 
+// ==================== NUMBER FIELDS APPLY ON COMMIT ====================
+// Typing in a number field doesn't apply each keystroke: a half-typed value ("3" on the way
+// to "30", or an empty box) would redraw the canvas and layouts at that size and make the
+// app jump. Typed input waits for the commit (Enter / Done / leaving the field), which then
+// replays one input event so every existing handler runs once with the finished value.
+// Input events the app dispatches itself (the up/down arrow buttons) pass straight through.
+function isTypedNumberEvent(e) {
+  return e.isTrusted && e.target instanceof HTMLInputElement && e.target.type === 'number';
+}
+document.addEventListener('input', function(e) {
+  if(isTypedNumberEvent(e)) e.stopPropagation();
+}, true);
+document.addEventListener('change', function(e) {
+  if(isTypedNumberEvent(e)) e.target.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
+
 // ==================== CANVAS SIZE PRESET BUTTONS ====================
 // The canvas-size dropdowns (#canvasSize, #rasterToolbarCanvasSize,
 // #tpProcessorCanvasSize) are hidden and driven by UHD/DCI/HD/Custom
@@ -214,11 +230,12 @@ document.addEventListener('DOMContentLoaded', function() {
       customHeightInput.addEventListener('change', updateExportFilenamePlaceholder);
     }
 
-    // Typing over a suggested custom size un-greys that field (and its toolbar twin)
+    // Typing over a suggested custom size un-greys that field (and its toolbar twin) from the
+    // first keystroke — beforeinput, since typed input events wait for the commit
     [['customCanvasWidth', 'rasterToolbarCustomW'], ['customCanvasHeight', 'rasterToolbarCustomH']].forEach(function(pair) {
       pair.forEach(function(id) {
         var el = document.getElementById(id);
-        if(el) el.addEventListener('input', function() {
+        if(el) el.addEventListener('beforeinput', function() {
           pair.forEach(function(pid) { var p = document.getElementById(pid); if(p) p.classList.remove('canvas-size-prefilled'); });
         });
       });

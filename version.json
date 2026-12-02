@@ -1,5 +1,5 @@
 {
-  "version": "2.11.269",
+  "version": "2.11.270",
   "updated": "2026-12-01",
-  "changelog": "Add Auto canvas size, split by canvas only, and hide oversized presets per processor"
+  "changelog": "Apply custom canvas size on commit and prefill it with the screens' size"
 }

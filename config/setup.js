@@ -12,8 +12,10 @@ function setupLive(){
       return;
     }
 
-    // Add event listener to trigger canvas update when value changes
-    const eventType = (el.type === 'checkbox' || el.tagName === 'SELECT') ? 'change' : 'input';
+    // Add event listener to trigger canvas update when value changes. A custom canvas size
+    // applies once it is committed (Enter / Done / leaving the field), never mid-typing
+    const eventType = (el.type === 'checkbox' || el.tagName === 'SELECT' ||
+      id === 'customCanvasWidth' || id === 'customCanvasHeight') ? 'change' : 'input';
     el.addEventListener(eventType, function() {
       // Update current screen data when inputs change
       saveCurrentScreenData();

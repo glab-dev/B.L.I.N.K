@@ -12,6 +12,13 @@ function setCanvasSizePreset(targetId, value) {
   var sel = document.getElementById(targetId);
   if(!sel) return;
   if(sel.value !== value) {
+    // Custom starts at the size of the screens on the canvas, so nothing on it is cut off
+    var fit = (value === 'custom' && (targetId === 'canvasSize' || targetId === 'rasterToolbarCanvasSize'))
+      ? canvasScreensSize(currentCanvasId) : null;
+    if(fit) {
+      ['customCanvasWidth', 'rasterToolbarCustomW'].forEach(function(id) { var el = document.getElementById(id); if(el) el.value = fit.width; });
+      ['customCanvasHeight', 'rasterToolbarCustomH'].forEach(function(id) { var el = document.getElementById(id); if(el) el.value = fit.height; });
+    }
     sel.value = value;
     sel.dispatchEvent(new Event('change'));
   }
@@ -200,10 +207,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const customWidthInput = document.getElementById('customCanvasWidth');
     const customHeightInput = document.getElementById('customCanvasHeight');
     if(customWidthInput) {
-      customWidthInput.addEventListener('input', updateExportFilenamePlaceholder);
+      customWidthInput.addEventListener('change', updateExportFilenamePlaceholder);
     }
     if(customHeightInput) {
-      customHeightInput.addEventListener('input', updateExportFilenamePlaceholder);
+      customHeightInput.addEventListener('change', updateExportFilenamePlaceholder);
     }
 
     // Initial placeholder update

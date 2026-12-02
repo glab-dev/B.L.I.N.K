@@ -1299,20 +1299,26 @@ function canvasPixelSize(canvasId) {
   }
   if(size === 'auto') {
     // Fits the screens on the canvas; an empty canvas shows at 4K UHD
-    const allPanels = getAllPanels();
-    let width = 0, height = 0;
-    canvasItemsOn(canvasId).forEach(item => {
-      const data = item.splitItemId ? item.data : ((typeof liveScreenData === 'function' ? liveScreenData(item.id) : null) || item.data);
-      const p = allPanels[data.panelType];
-      if(!p || !(data.panelsWide > 0) || !(data.panelsHigh > 0)) return;
-      const halfP = allPanels[halfPanelTypeOf(data.panelType)];
-      const h = cb5RowGeometry(data.panelsHigh, getCB5HalfRows(data, data.panelType), p.res_y, halfP ? halfP.res_y : p.res_y).height;
-      width = Math.max(width, (data.canvasX || 0) + data.panelsWide * p.res_x);
-      height = Math.max(height, (data.canvasY || 0) + h);
-    });
-    return (width > 0 && height > 0) ? { width, height, name: 'Auto' } : { width: 3840, height: 2160, name: 'Auto' };
+    const fit = canvasScreensSize(canvasId);
+    return fit ? { width: fit.width, height: fit.height, name: 'Auto' } : { width: 3840, height: 2160, name: 'Auto' };
   }
   return { width: 3840, height: 2160, name: '4K UHD' };
+}
+
+// The smallest canvas that holds every screen on it, from 0,0 — or null when it has none
+function canvasScreensSize(canvasId) {
+  const allPanels = getAllPanels();
+  let width = 0, height = 0;
+  canvasItemsOn(canvasId).forEach(item => {
+    const data = item.splitItemId ? item.data : ((typeof liveScreenData === 'function' ? liveScreenData(item.id) : null) || item.data);
+    const p = allPanels[data.panelType];
+    if(!p || !(data.panelsWide > 0) || !(data.panelsHigh > 0)) return;
+    const halfP = allPanels[halfPanelTypeOf(data.panelType)];
+    const h = cb5RowGeometry(data.panelsHigh, getCB5HalfRows(data, data.panelType), p.res_y, halfP ? halfP.res_y : p.res_y).height;
+    width = Math.max(width, (data.canvasX || 0) + data.panelsWide * p.res_x);
+    height = Math.max(height, (data.canvasY || 0) + h);
+  });
+  return (width > 0 && height > 0) ? { width, height } : null;
 }
 
 // How a screen fits one processor input on the canvas it sits on. The limit is the

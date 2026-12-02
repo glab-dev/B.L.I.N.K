@@ -964,20 +964,20 @@ function initRasterToolbarListeners() {
   var tbCustomW = document.getElementById('rasterToolbarCustomW');
   var tbCustomH = document.getElementById('rasterToolbarCustomH');
   if(tbCustomW) {
-    tbCustomW.addEventListener('input', function() {
+    tbCustomW.addEventListener('change', function() {
       var co = document.getElementById('customCanvasWidth');
       if(co) {
         co.value = this.value;
-        co.dispatchEvent(new Event('input'));
+        co.dispatchEvent(new Event('change'));
       }
     });
   }
   if(tbCustomH) {
-    tbCustomH.addEventListener('input', function() {
+    tbCustomH.addEventListener('change', function() {
       var co = document.getElementById('customCanvasHeight');
       if(co) {
         co.value = this.value;
-        co.dispatchEvent(new Event('input'));
+        co.dispatchEvent(new Event('change'));
       }
     });
   }

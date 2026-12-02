@@ -1912,6 +1912,12 @@ canvas:focus {
   align-items: center;
 }
 
+/* Custom canvas W/H filled in from the screens' size: greyed until the user types over it */
+input[type="number"].canvas-size-prefilled,
+.canvas-toolbar > .canvas-toolbar-group > input[type="number"].canvas-size-prefilled {
+  color: rgba(255, 255, 255, 0.4);
+}
+
 /* Canvas-size preset buttons (UHD/DCI/HD/Custom) — replace the old size dropdowns */
 .size-preset-group {
   flex-wrap: wrap;

@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.271', date: '2026-12-01', notes: 'Grey out suggested custom canvas size until the user types over it' },
   { version: '2.11.270', date: '2026-12-01', notes: 'Apply custom canvas size on commit and prefill it with the screens\' size' },
   { version: '2.11.269', date: '2026-12-01', notes: 'Add Auto canvas size, split by canvas only, and hide oversized presets per processor' },
   { version: '2.11.268', date: '2026-11-27', notes: 'Move pending-approval counts onto button corners and tidy submission alert emails' },

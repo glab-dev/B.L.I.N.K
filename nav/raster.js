@@ -882,6 +882,8 @@ function syncToolbarFromCanvasOptions() {
       var tbH = document.getElementById('rasterToolbarCustomH');
       if(tbW && coW) tbW.value = coW.value;
       if(tbH && coH) tbH.value = coH.value;
+      if(tbW && coW) tbW.classList.toggle('canvas-size-prefilled', coW.classList.contains('canvas-size-prefilled'));
+      if(tbH && coH) tbH.classList.toggle('canvas-size-prefilled', coH.classList.contains('canvas-size-prefilled'));
     }
     syncSizePresetButtons('rasterToolbarCanvasSize');
   }

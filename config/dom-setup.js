@@ -15,9 +15,10 @@ function setCanvasSizePreset(targetId, value) {
     // Custom starts at the size of the screens on the canvas, so nothing on it is cut off
     var fit = (value === 'custom' && (targetId === 'canvasSize' || targetId === 'rasterToolbarCanvasSize'))
       ? canvasScreensSize(currentCanvasId) : null;
+    // Greyed out until typed over, so they read as a suggestion to replace
     if(fit) {
-      ['customCanvasWidth', 'rasterToolbarCustomW'].forEach(function(id) { var el = document.getElementById(id); if(el) el.value = fit.width; });
-      ['customCanvasHeight', 'rasterToolbarCustomH'].forEach(function(id) { var el = document.getElementById(id); if(el) el.value = fit.height; });
+      ['customCanvasWidth', 'rasterToolbarCustomW'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit.width; el.classList.add('canvas-size-prefilled'); } });
+      ['customCanvasHeight', 'rasterToolbarCustomH'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit.height; el.classList.add('canvas-size-prefilled'); } });
     }
     sel.value = value;
     sel.dispatchEvent(new Event('change'));
@@ -212,6 +213,16 @@ document.addEventListener('DOMContentLoaded', function() {
     if(customHeightInput) {
       customHeightInput.addEventListener('change', updateExportFilenamePlaceholder);
     }
+
+    // Typing over a suggested custom size un-greys that field (and its toolbar twin)
+    [['customCanvasWidth', 'rasterToolbarCustomW'], ['customCanvasHeight', 'rasterToolbarCustomH']].forEach(function(pair) {
+      pair.forEach(function(id) {
+        var el = document.getElementById(id);
+        if(el) el.addEventListener('input', function() {
+          pair.forEach(function(pid) { var p = document.getElementById(pid); if(p) p.classList.remove('canvas-size-prefilled'); });
+        });
+      });
+    });
 
     // Initial placeholder update
     updateExportFilenamePlaceholder();

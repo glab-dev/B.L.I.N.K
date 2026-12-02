@@ -427,6 +427,8 @@ function loadCanvasData(canvasId) {
   const customHeightInput = document.getElementById('customCanvasHeight');
   if(customWidthInput) customWidthInput.value = canvas.data.customCanvasWidth || 3840;
   if(customHeightInput) customHeightInput.value = canvas.data.customCanvasHeight || 2160;
+  if(customWidthInput) customWidthInput.classList.remove('canvas-size-prefilled');
+  if(customHeightInput) customHeightInput.classList.remove('canvas-size-prefilled');
 
   // Restore screen visibility for this canvas
   // Default all screens to hidden, then restore saved visibility

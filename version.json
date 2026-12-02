@@ -1,5 +1,5 @@
 {
-  "version": "2.11.270",
+  "version": "2.11.271",
   "updated": "2026-12-01",
-  "changelog": "Apply custom canvas size on commit and prefill it with the screens' size"
+  "changelog": "Grey out suggested custom canvas size until the user types over it"
 }

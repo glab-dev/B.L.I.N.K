@@ -1394,7 +1394,7 @@ canvas {
   /* .size-preset-group (later in the file) sets wrap at the same specificity — out-rank it */
   .raster-size-presets.size-preset-group {
     width: 100%;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
   .raster-size-presets .toggle-btn {
     flex: 1 1 0;

@@ -164,6 +164,7 @@ function buildCurrentConfig() {
           canvasSize: cd.canvasSize || '4K_UHD',
           customCanvasWidth: cd.customCanvasWidth || 3840,
           customCanvasHeight: cd.customCanvasHeight || 2160,
+          splitMade: cd.splitMade === true,
           screenVisibility: cd.screenVisibility || {},
           zoom: (typeof cd.zoom === 'number') ? cd.zoom : 1.0,
           panX: (typeof cd.panX === 'number') ? cd.panX : 0,
@@ -583,6 +584,7 @@ function applyConfiguration(config, fileNameOverride, opts) {
               canvasSize: sd.canvasSize || '4K_UHD',
               customCanvasWidth: parseInt(sd.customCanvasWidth) || 3840,
               customCanvasHeight: parseInt(sd.customCanvasHeight) || 2160,
+              splitMade: sd.splitMade === true,
               screenVisibility: (typeof sd.screenVisibility === 'object' && sd.screenVisibility) ? sd.screenVisibility : {},
               zoom: (typeof sd.zoom === 'number') ? sd.zoom : 1.0,
               panX: (typeof sd.panX === 'number') ? sd.panX : 0,
@@ -630,7 +632,9 @@ function applyConfiguration(config, fileNameOverride, opts) {
       if(valid) {
         screens[sid].data.split = {
           cols: split.cols.slice(), rows: split.rows.slice(),
-          parts: split.parts.map(p => ({ canvasId: p.canvasId, x: p.x, y: p.y }))
+          parts: split.parts.map(p => ({ canvasId: p.canvasId, x: p.x, y: p.y })),
+          limitW: (typeof split.limitW === 'number' && split.limitW > 0) ? split.limitW : undefined,
+          limitH: (typeof split.limitH === 'number' && split.limitH > 0) ? split.limitH : undefined
         };
       } else {
         delete screens[sid].data.split;

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.268",
-  "updated": "2026-11-27",
-  "changelog": "Move pending-approval counts onto button corners and tidy submission alert emails"
+  "version": "2.11.269",
+  "updated": "2026-12-01",
+  "changelog": "Add Auto canvas size, split by canvas only, and hide oversized presets per processor"
 }

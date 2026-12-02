@@ -1502,32 +1502,8 @@ function getCanvasDescription() {
     wallResY = ph * p.res_y;
   }
   
-  const canvasSize = document.getElementById('canvasSize').value;
-  let canvasResX, canvasResY;
-  
-  if(canvasSize === 'custom') {
-    canvasResX = parseInt(document.getElementById('customCanvasWidth').value) || 1920;
-    canvasResY = parseInt(document.getElementById('customCanvasHeight').value) || 1080;
-  } else if(canvasSize === '4K_UHD') {
-    canvasResX = 3840;
-    canvasResY = 2160;
-  } else if(canvasSize === '4K_DCI') {
-    canvasResX = 4096;
-    canvasResY = 2160;
-  } else if(canvasSize === '8K_UHD') {
-    canvasResX = 7680;
-    canvasResY = 4320;
-  } else if(canvasSize === '8K_DCI') {
-    canvasResX = 8192;
-    canvasResY = 4320;
-  } else if(canvasSize === 'HD') {
-    canvasResX = 1920;
-    canvasResY = 1080;
-  } else {
-    // Fallback
-    canvasResX = 1920;
-    canvasResY = 1080;
-  }
+  const canvasRes = canvasPixelSize(currentCanvasId);
+  const canvasResX = canvasRes.width, canvasResY = canvasRes.height;
   
   const canvasX = parseInt(document.getElementById('canvasX').value) || 0;
   const canvasY = parseInt(document.getElementById('canvasY').value) || 0;

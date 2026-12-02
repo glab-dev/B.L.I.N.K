@@ -22,8 +22,21 @@ function syncSizePresetButtons(targetId) {
   var group = document.querySelector('.size-preset-group[data-target="' + targetId + '"]');
   var sel = document.getElementById(targetId);
   if(!group || !sel) return;
+  // Outside Raster mode, presets bigger than the selected processor's input are hidden
+  // (the active one stays shown so the current size is never invisible)
+  var presetDims = { 'HD': [1920, 1080], '4K_UHD': [3840, 2160], '4K_DCI': [4096, 2160], '8K_UHD': [7680, 4320], '8K_DCI': [8192, 4320] };
+  var topology = null;
+  if((targetId === 'canvasSize' || targetId === 'rasterToolbarCanvasSize') && currentAppMode !== 'raster' && screens[currentScreenId]) {
+    var data = liveScreenData(currentScreenId);
+    topology = resolveProcessorTopology(data.processor || 'Brompton_SX40', data.mx40ConnectionMode || 'direct');
+  }
   group.querySelectorAll('[data-size]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.size === sel.value);
+    var dims = presetDims[b.dataset.size];
+    var tooLarge = !!(topology && dims && b.dataset.size !== sel.value &&
+      ((topology.maxInputWidth > 0 && dims[0] > topology.maxInputWidth) ||
+       (topology.maxInputHeight > 0 && dims[1] > topology.maxInputHeight)));
+    b.style.display = tooLarge ? 'none' : '';
   });
 }
 

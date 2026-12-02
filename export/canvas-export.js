@@ -19,8 +19,8 @@ async function exportCanvas(imgFormat){
     const canvasSizeValue = canvasSizeSelect.value;
     let canvasSizeLabel;
     
-    // For custom size, use the actual dimensions
-    if(canvasSizeValue === 'custom') {
+    // For custom and Auto sizes, use the actual dimensions
+    if(canvasSizeValue === 'custom' || canvasSizeValue === 'auto') {
       canvasSizeLabel = `${canvas.width}x${canvas.height}`;
     } else {
       // Clean up the label (e.g., "4K UHD (3840x2160)" -> "4K_UHD_3840x2160")
@@ -131,16 +131,8 @@ var _outlineW = 0;
 var _outlineH = 0;
 
 function _getCanvasResolution() {
-  var canvasSize = document.getElementById('canvasSize').value;
-  if(canvasSize === '4K_UHD') return { w: 3840, h: 2160 };
-  if(canvasSize === '4K_DCI') return { w: 4096, h: 2160 };
-  if(canvasSize === '8K_UHD') return { w: 7680, h: 4320 };
-  if(canvasSize === '8K_DCI') return { w: 8192, h: 4320 };
-  if(canvasSize === 'HD') return { w: 1920, h: 1080 };
-  return {
-    w: parseInt(document.getElementById('customCanvasWidth').value) || 1920,
-    h: parseInt(document.getElementById('customCanvasHeight').value) || 1080
-  };
+  var size = canvasPixelSize(currentCanvasId);
+  return { w: size.width, h: size.height };
 }
 
 function _getScreenResolution(screenId) {
@@ -614,7 +606,7 @@ function getCanvasExportBlobs(callback) {
 
     // Compute size label (same logic as exportCanvas())
     var canvasSizeSelect = document.getElementById('canvasSize');
-    var sizeLabel = canvasSizeSelect.value === 'custom'
+    var sizeLabel = (canvasSizeSelect.value === 'custom' || canvasSizeSelect.value === 'auto')
       ? canvas.width + 'x' + canvas.height
       : canvasSizeSelect.options[canvasSizeSelect.selectedIndex].text
           .replace(/\s+/g, '_').replace(/[()]/g, '');

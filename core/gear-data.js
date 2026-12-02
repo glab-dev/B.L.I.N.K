@@ -495,7 +495,10 @@ function buildGearListData(screenIds) {
       const canvasSize = sc.data.canvasSize || '4K_UHD';
       const isHD = canvasSize === 'HD' || (canvasSize === 'custom' &&
         (parseInt(sc.data.customCanvasWidth) || 1920) <= 1920 &&
-        (parseInt(sc.data.customCanvasHeight) || 1080) <= 1080);
+        (parseInt(sc.data.customCanvasHeight) || 1080) <= 1080) ||
+        (canvasSize === 'auto' && Object.keys(canvases)
+          .filter(cid => canvasItemsOn(cid).some(item => item.id === sid))
+          .every(cid => { const size = canvasPixelSize(cid); return size.width <= 1920 && size.height <= 1080; }));
       if(!isHD) isHDCanvas = false;
     });
     const sdiType = isHDCanvas ? '3G SDI' : '12G SDI';

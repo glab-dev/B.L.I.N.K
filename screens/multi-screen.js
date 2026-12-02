@@ -98,7 +98,7 @@ function getDefaultScreenData() {
     // Canvas
     canvasX: 0,
     canvasY: 0,
-    canvasSize: '4K_UHD',
+    canvasSize: 'auto',
     customCanvasWidth: '',
     customCanvasHeight: '',
     snapMode: false,

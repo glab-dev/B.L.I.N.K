@@ -1114,6 +1114,7 @@ async function saveRasterFile() {
           canvasSize: c.data.canvasSize || '4K_UHD',
           customCanvasWidth: c.data.customCanvasWidth || 3840,
           customCanvasHeight: c.data.customCanvasHeight || 2160,
+          splitMade: c.data.splitMade === true,
           screenVisibility: c.data.screenVisibility || {},
           titleBlock: (typeof tbCloneState === 'function') ? tbCloneState(c.data.titleBlock) : undefined
         }
@@ -1292,6 +1293,7 @@ function applyRasterFile(config) {
             canvasSize: (saved.data && saved.data.canvasSize) || '4K_UHD',
             customCanvasWidth: (saved.data && parseInt(saved.data.customCanvasWidth)) || 3840,
             customCanvasHeight: (saved.data && parseInt(saved.data.customCanvasHeight)) || 2160,
+            splitMade: !!(saved.data && saved.data.splitMade === true),
             screenVisibility: (saved.data && typeof saved.data.screenVisibility === 'object') ? saved.data.screenVisibility : {},
             titleBlock: (typeof tbSanitizeState === 'function') ? tbSanitizeState(saved.data && saved.data.titleBlock) : undefined
           }

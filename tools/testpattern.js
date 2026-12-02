@@ -605,6 +605,8 @@ function _tpCanvasDims(d) {
   if(size === '8K_UHD') return { w: 7680, h: 4320 };
   if(size === '8K_DCI') return { w: 8192, h: 4320 };
   if(size === 'HD') return { w: 1920, h: 1080 };
+  // Auto fits the screens: start empty and let the slices below set the size
+  if(size === 'auto') return { w: 0, h: 0 };
   if(size === 'custom') {
     return {
       w: parseInt(d.customCanvasWidth) || 1920,

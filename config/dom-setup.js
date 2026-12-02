@@ -12,13 +12,13 @@ function setCanvasSizePreset(targetId, value) {
   var sel = document.getElementById(targetId);
   if(!sel) return;
   if(sel.value !== value) {
-    // Custom starts at the size of the screens on the canvas, so nothing on it is cut off
-    var fit = (value === 'custom' && (targetId === 'canvasSize' || targetId === 'rasterToolbarCanvasSize'))
-      ? canvasScreensSize(currentCanvasId) : null;
-    // Greyed out until typed over, so they read as a suggestion to replace
-    if(fit) {
-      ['customCanvasWidth', 'rasterToolbarCustomW'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit.width; el.classList.add('canvas-size-prefilled'); } });
-      ['customCanvasHeight', 'rasterToolbarCustomH'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit.height; el.classList.add('canvas-size-prefilled'); } });
+    // Custom starts at the size of the screens on the canvas, so nothing on it is cut off —
+    // greyed out until typed over, so it reads as a suggestion to replace. With no screens
+    // the fields start empty and follow the first screen added (see refreshSuggestedCustomSize)
+    if(value === 'custom' && (targetId === 'canvasSize' || targetId === 'rasterToolbarCanvasSize')) {
+      var fit = canvasScreensSize(currentCanvasId);
+      ['customCanvasWidth', 'rasterToolbarCustomW'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit ? fit.width : ''; el.classList.toggle('canvas-size-prefilled', !!fit); } });
+      ['customCanvasHeight', 'rasterToolbarCustomH'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit ? fit.height : ''; el.classList.toggle('canvas-size-prefilled', !!fit); } });
     }
     sel.value = value;
     sel.dispatchEvent(new Event('change'));

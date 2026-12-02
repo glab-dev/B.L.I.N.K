@@ -1,5 +1,5 @@
 {
-  "version": "2.11.271",
+  "version": "2.11.272",
   "updated": "2026-12-01",
-  "changelog": "Grey out suggested custom canvas size until the user types over it"
+  "changelog": "Keep suggested custom canvas size following screens added after picking Custom"
 }

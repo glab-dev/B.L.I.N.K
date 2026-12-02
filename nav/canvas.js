@@ -985,6 +985,8 @@ function showCanvasView(){
   // Get all panels (built-in + custom) for use throughout this function
   const allPanels = getAllPanels();
 
+  refreshSuggestedCustomSize();
+
   // Split any screen that no longer fits one processor input / canvas (and undo splits
   // that are no longer needed) before drawing
   syncScreenSplits();
@@ -1305,6 +1307,22 @@ function canvasPixelSize(canvasId) {
     return fit ? { width: fit.width, height: fit.height, name: 'Auto' } : { width: 3840, height: 2160, name: 'Auto' };
   }
   return { width: 3840, height: 2160, name: '4K UHD' };
+}
+
+// While Custom is picked, a W / H field that is empty or still the greyed suggestion follows
+// the size of the screens on the open canvas, so nothing on it is cut off. A size the user
+// typed (or one being typed) is left alone.
+function refreshSuggestedCustomSize() {
+  if(document.getElementById('canvasSize')?.value !== 'custom') return;
+  const fit = canvasScreensSize(currentCanvasId);
+  if(!fit) return;
+  [['customCanvasWidth', 'rasterToolbarCustomW', fit.width], ['customCanvasHeight', 'rasterToolbarCustomH', fit.height]].forEach(([coId, tbId, size]) => {
+    const co = document.getElementById(coId);
+    const tb = document.getElementById(tbId);
+    if(!co || document.activeElement === co || document.activeElement === tb) return;
+    if(co.value !== '' && !co.classList.contains('canvas-size-prefilled')) return;
+    [co, tb].forEach(el => { if(el) { el.value = size; el.classList.add('canvas-size-prefilled'); } });
+  });
 }
 
 // The smallest canvas that holds every screen on it, from 0,0 — or null when it has none

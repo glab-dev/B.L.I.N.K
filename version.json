@@ -1,5 +1,5 @@
 {
-  "version": "2.11.281",
+  "version": "2.11.282",
   "updated": "2026-12-06",
-  "changelog": "Let the block holding the open screen close in the Complex tabs"
+  "changelog": "Match the Complex block names to the screen tab font"
 }

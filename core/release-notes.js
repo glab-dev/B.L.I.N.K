@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.282', date: '2026-12-06', notes: 'Match the Complex block names to the screen tab font' },
   { version: '2.11.281', date: '2026-12-06', notes: 'Let the block holding the open screen close in the Complex tabs' },
   { version: '2.11.280', date: '2026-12-06', notes: 'Show Complex screen tabs under the block names and drop the No block group' },
   { version: '2.11.279', date: '2026-12-06', notes: 'Center the Combined power, data and structure zoom controls above their options' },

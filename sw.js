@@ -2,7 +2,7 @@
 // Provides offline caching for the B.L.I.N.K. PWA.
 // SW_VERSION must match APP_VERSION in index.html and version.json.
 
-const SW_VERSION = '2.11.276';
+const SW_VERSION = '2.11.277';
 const CACHE_NAME = 'blink-v' + SW_VERSION;
 
 // Local app files to pre-cache on install
@@ -54,6 +54,7 @@ const LOCAL_ASSETS = [
   '/nav/canvas.js',
   '/nav/raster.js',
   '/nav/combined.js',
+  '/nav/combined-blocks.js',
   '/nav/navigation.js',
   '/nav/welcome.js',
   // export

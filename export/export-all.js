@@ -161,16 +161,10 @@ async function _addSectionPdfsToZip(zip, name) {
   }
   noLabelCache = null;
 
-  // Combined views — one capture of the combined canvases, one PDF per view from
+  // Combined views — one capture of the combined canvases per block, one PDF per view from
   // it. The label split is per-screen only, so the combined data page keeps
   // whatever label state the user left the view in.
   if(screenIds.length > 1 && typeof pdfCaptureCombinedCanvases === 'function') {
-    var combinedIds = (typeof _viewExportCombinedScreenIds === 'function')
-      ? _viewExportCombinedScreenIds() : screenIds;
-    var combinedCache = await new Promise(function(resolve) {
-      try { pdfCaptureCombinedCanvases(function(c) { resolve(c || {}); }); }
-      catch(e) { resolve({}); }
-    });
     var combinedSecs = [
       { mask: { combinedStandard: true },  suffix: 'standard' },
       { mask: { combinedPower: true },     suffix: 'power' },
@@ -178,10 +172,34 @@ async function _addSectionPdfsToZip(zip, name) {
       { mask: { combinedStructure: true }, suffix: 'structure' },
       { mask: { combinedCabling: true },   suffix: 'cable' }
     ];
-    for(var k = 0; k < combinedSecs.length; k++) {
-      var cBlob = await _sectionPdfBlob(combinedSecs[k].mask, combinedIds, combinedCache);
-      if(cBlob) zip.file('combined/' + name + '_combined_' + combinedSecs[k].suffix + '.pdf', cBlob);
-      await _yieldToBrowser();
+    var openBlockId = currentCombinedBlockId;
+    var severalBlocks = combinedBlocks.length > 1;
+    var exportBlocks = severalBlocks ? combinedBlocks.filter(function(bl) { return bl.selected.size > 0; }) : combinedBlocks.slice();
+    var usedBlockLabels = {};
+    try {
+      for(var bi = 0; bi < exportBlocks.length; bi++) {
+        useCombinedBlock(exportBlocks[bi].id);
+        var blockLabel = 'combined';
+        if(severalBlocks) {
+          blockLabel = exportBlocks[bi].name.replace(/\s+/g, '_').replace(/[<>:"/\\|?*]/g, '_');
+          // Two blocks with the same name would overwrite each other in the zip
+          if(usedBlockLabels[blockLabel]) blockLabel += '_' + exportBlocks[bi].id;
+          usedBlockLabels[blockLabel] = true;
+        }
+        var combinedIds = _viewExportCombinedScreenIds();
+        var combinedCache = await new Promise(function(resolve) {
+          try { pdfCaptureCombinedCanvases(function(c) { resolve(c || {}); }); }
+          catch(e) { resolve({}); }
+        });
+        for(var k = 0; k < combinedSecs.length; k++) {
+          var cBlob = await _sectionPdfBlob(combinedSecs[k].mask, combinedIds, combinedCache);
+          if(cBlob) zip.file('combined/' + name + '_' + blockLabel + '_' + combinedSecs[k].suffix + '.pdf', cBlob);
+          await _yieldToBrowser();
+        }
+      }
+    } finally {
+      useCombinedBlock(openBlockId);
+      if(severalBlocks) initCombinedView();
     }
   }
 

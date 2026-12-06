@@ -17,7 +17,7 @@ function showWelcomePage() {
 
   // Hide all app content containers
   var ids = ['results', 'specWarning', 'screenTabsContainer', 'layoutsTogglesContainer',
-    'canvasContainer', 'canvasTabsContainer', 'combinedContainer', 'gearListContainer',
+    'canvasContainer', 'canvasTabsContainer', 'combinedTabsContainer', 'combinedContainer', 'gearListContainer',
     'standardContainer', 'powerContainer', 'dataContainer', 'structureContainer',
     'rasterScreenTableContainer', 'testPatternPage'];
   ids.forEach(function(id) {

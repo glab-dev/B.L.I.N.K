@@ -7,11 +7,13 @@ function activateCombinedView() {
   // Show combined view with screen toggle buttons
   const combinedContainer = document.getElementById('combinedContainer');
   if(combinedContainer) combinedContainer.style.display = 'block';
+  const combinedTabsEl = document.getElementById('combinedTabsContainer');
+  if(combinedTabsEl) combinedTabsEl.style.display = 'flex';
   // Save current screen data first to ensure deletedPanels is synced
   if(typeof saveCurrentScreenData === 'function') {
     saveCurrentScreenData();
   }
-  // Seed the power toggles from the selected screens' per-screen flags, so opening the view
+  // Seed the power toggles from the blocks' per-screen flags, so opening the view
   // after a project load reflects the groups already in the file.
   combinedShareDistroOn = combinedScreensAllHaveFlag('sharedDistro');
   combinedPhaseBalanceOn = combinedScreensAllHaveFlag('phaseBalance');
@@ -23,7 +25,7 @@ function activateCombinedView() {
 
 // ==================== COMBINED VIEW FUNCTIONS ====================
 
-// Track which screens are selected for combined view
+// The screens in the open block (nav/combined-blocks.js): its own Set, not a copy
 let combinedSelectedScreens = new Set();
 
 // The selected screens in screen-tab order. Which screens appear in the Combined view is the
@@ -40,25 +42,25 @@ let combinedPowerType = 'max';
 let combinedPhase = 3;
 
 // Combined power-layout toggles. Both drive the SAME per-screen flags the Complex tab uses
-// (data.sharedDistro / data.phaseBalance) — the combined selection defines the group exactly:
-// on = true for every selected screen and false for every screen that isn't.
+// (data.sharedDistro / data.phaseBalance) — the screens in the blocks define the group exactly:
+// on = true for every screen in any block and false for every screen in none.
 let combinedShareDistroOn = false;
 let combinedPhaseBalanceOn = false;
 
-// True when every selected screen already has the per-screen flag on (and something is
-// selected). Used to seed the two toggles when the Combined view is opened.
+// True when every screen in a block already has the per-screen flag on (and there is at
+// least one). Used to seed the two toggles when the Combined view is opened.
 function combinedScreensAllHaveFlag(flag) {
-  if(combinedSelectedScreens.size === 0) return false;
-  return [...combinedSelectedScreens].every(id => screens[id] && screens[id].data && !!screens[id].data[flag]);
+  const ids = combinedBlockScreenIds();
+  return ids.length > 0 && ids.every(id => screens[id].data && !!screens[id].data[flag]);
 }
 
-// "Selection defines the group exactly": set the flag on the selected screens and clear it
+// "The blocks define the group exactly": set the flag on the screens in them and clear it
 // everywhere else, so a screen that isn't in the Combined view is never in the distro group
 // and is never phase balanced — its Complex-tab toggle reads Off to match.
 function applyCombinedScreenFlag(flag, on) {
   Object.keys(screens).forEach(id => {
     if(!screens[id] || !screens[id].data) return;
-    screens[id].data[flag] = !!(on && combinedSelectedScreens.has(id));
+    screens[id].data[flag] = !!(on && combinedBlockOf(id));
   });
 }
 
@@ -89,8 +91,8 @@ function syncComplexPowerToggles() {
 
 // Screens whose calculatedData can move when one of the two power-group flags changes:
 // everything on the shared distro or being phase balanced (the distro is solved as a whole,
-// so one member's toggle re-circuits the others), plus every screen the combined selection
-// just wrote the flag to, plus the open screen. calculate() only ever rebuilds the current
+// so one member's toggle re-circuits the others), plus every screen in a block, which just
+// had the flag written, plus the open screen. calculate() only ever rebuilds the current
 // screen's cache, and the combined SOCA table, the per-screen tabs, the gear list and the
 // PDF all read that cache — so anything in this set has to be recalculated by hand.
 function combinedPowerFlagScreenIds() {
@@ -99,7 +101,7 @@ function combinedPowerFlagScreenIds() {
     const d = screens[id] && screens[id].data;
     if(d && (d.sharedDistro || d.phaseBalance)) ids.add(id);
   });
-  combinedSelectedScreens.forEach(id => { if(screens[id]) ids.add(id); });
+  combinedBlockScreenIds().forEach(id => ids.add(id));
   if(screens[currentScreenId]) ids.add(currentScreenId);
   return ids;
 }
@@ -115,6 +117,20 @@ function applyCombinedPowerFlag(flag, on) {
   updateCombinedPowerToggleButtons();
   recalculateCombinedScreens([...affected]);
   renderCombinedView();
+}
+
+// Re-apply the active power toggles after screens join or leave the blocks: a screen taken out
+// leaves the distro group / stops being balanced, and one put in joins. Either way the whole
+// group's load moves, so every member's cached numbers have to be rebuilt — see
+// combinedPowerFlagScreenIds().
+function reapplyCombinedPowerFlags() {
+  if(!combinedShareDistroOn && !combinedPhaseBalanceOn) return;
+  const affected = combinedPowerFlagScreenIds();
+  if(combinedShareDistroOn) applyCombinedScreenFlag('sharedDistro', true);
+  if(combinedPhaseBalanceOn) applyCombinedScreenFlag('phaseBalance', true);
+  combinedPowerFlagScreenIds().forEach(id => affected.add(id));
+  syncComplexPowerToggles();
+  recalculateCombinedScreens([...affected]);
 }
 
 function toggleCombinedShareDistro() {
@@ -482,10 +498,10 @@ function getCombinedArrangementPanelSize() {
 }
 
 // Returns { items, panelSize, gapUnits } with geometry in panel units (1 unit = one panel
-// width), which makes it independent of zoom and of the container width. Selected screens
-// come first in screen-tab order — the app's left-to-right order — carrying
-// the places they were dragged to. Screens not in the Combined view are appended in tab order to
-// the right of that arrangement. Returns null when there is nothing to draw.
+// width), which makes it independent of zoom and of the container width. The blocks come first,
+// side by side in tab order, each with its screens in screen-tab order carrying the places
+// they were dragged to. Screens in no block are appended in tab order to the right of that
+// arrangement. Returns null when there is nothing to draw.
 function getCombinedArrangement() {
   if(typeof screens === 'undefined' || Object.keys(screens).length === 0) return null;
 
@@ -510,10 +526,23 @@ function getCombinedArrangement() {
     });
   }
 
-  // Selected screens, where renderCombinedView() puts them
-  combinedPlacements(combinedSelectedScreenIdsInOrder(), gapUnits).forEach((place, screenId) => {
-    addItem(screenId, place.box, place.x, place.y, true);
-    used[screenId] = true;
+  // Each block's screens, where renderCombinedView() puts them. Later blocks start to the
+  // right of the one before, level with the top.
+  const blockGapUnits = 2;
+  const idsInOrder = getScreenIdsInOrder();
+  combinedBlocks.forEach(block => {
+    const places = combinedPlacements(idsInOrder.filter(id => block.selected.has(id)), gapUnits);
+    if(places.size === 0) return;
+    let dx = 0, dy = 0;
+    if(items.length > 0) {
+      const all = [...places.values()];
+      dx = Math.max(...items.map(it => it.x + it.w)) + blockGapUnits - Math.min(...all.map(p => p.x));
+      dy = Math.min(...items.map(it => it.y)) - Math.min(...all.map(p => p.y));
+    }
+    places.forEach((place, screenId) => {
+      addItem(screenId, place.box, place.x + dx, place.y + dy, true);
+      used[screenId] = true;
+    });
   });
 
   // Screens not in the Combined view still belong in the diagram — appended to the right
@@ -540,10 +569,11 @@ function getCombinedViewSaveState() {
   const placements = {};
   Object.keys(combinedScreenPositions).forEach(screenId => {
     const pos = combinedScreenPositions[screenId];
-    if(screens[screenId]) placements[screenId] = { x: pos.x, y: pos.y };
+    if(combinedBlockOf(screenId)) placements[screenId] = { x: pos.x, y: pos.y };
   });
   return {
-    selected: Array.from(combinedSelectedScreens),
+    blocks: getCombinedBlocksSaveState(),
+    currentBlockId: currentCombinedBlockId,
     placements: placements,
     manualAdjust: combinedManualAdjust
   };
@@ -565,17 +595,11 @@ function readCombinedPositions(saved) {
 
 // Restore a Combined view arrangement from a project file.
 function applyCombinedViewSaveState(state) {
-  combinedSelectedScreens.clear();
-  combinedScreenPositions = {};
-  if(!state || typeof state !== 'object' || Array.isArray(state)) return;
-
-  if(Array.isArray(state.selected)) {
-    state.selected.forEach(screenId => {
-      if(typeof screenId !== 'string' || !/^screen_\d+$/.test(screenId)) return;
-      if(!screens[screenId]) return;
-      combinedSelectedScreens.add(screenId);
-    });
+  if(!state || typeof state !== 'object' || Array.isArray(state)) {
+    resetCombinedBlocks();
+    return;
   }
+  applyCombinedBlocksSaveState(state);
 
   if(state.placements) {
     combinedScreenPositions = readCombinedPositions(state.placements);
@@ -721,9 +745,9 @@ function setupCombinedDragHandlers() {
   // This function is kept for backward compatibility
 }
 
-// Reset all screen positions in Combined view
+// Reset the open block's screens to a side-by-side row
 function resetCombinedPositions() {
-  combinedScreenPositions = {};
+  combinedSelectedScreens.forEach(id => { delete combinedScreenPositions[id]; });
   combinedManualAdjust = false;
   combinedZoomLevel = 100; // Reset zoom to 100%
   updateCombinedZoomDisplay();
@@ -1936,6 +1960,8 @@ function initCombinedView() {
     if(row) row.style.display = isMobile ? '' : 'none';
   });
 
+  renderCombinedTabs();
+
   // Clear existing toggles
   togglesContainer.innerHTML = '';
 
@@ -1960,6 +1986,16 @@ function initCombinedView() {
     }
 
     btn.textContent = screen.name;
+    // A screen in another block is dimmed and says which; clicking it moves it to this one
+    const block = combinedBlockOf(screenId);
+    if(block && block.id !== currentCombinedBlockId) {
+      btn.classList.add('combined-toggle-elsewhere');
+      const blockLabel = document.createElement('span');
+      blockLabel.className = 'combined-toggle-block';
+      blockLabel.textContent = block.name;
+      btn.appendChild(blockLabel);
+      btn.title = `In ${block.name}. Click to move it here.`;
+    }
     btn.onclick = function() {
       toggleCombinedScreen(screenId);
     };
@@ -2034,26 +2070,20 @@ function showCombinedPlaceholder() {
   });
 }
 
-// Toggle a screen in the combined view
+// Toggle a screen in the open block. Turning on a screen that is in another block moves it here.
 function toggleCombinedScreen(screenId) {
   if(combinedSelectedScreens.has(screenId)) {
     combinedSelectedScreens.delete(screenId);
+    if(combinedScreenPositions[screenId]) combinedScreenPositions[screenId].blockId = currentCombinedBlockId;
   } else {
+    // A screen goes back to its old place only in the block it was placed in
+    const pos = combinedScreenPositions[screenId];
+    if(combinedBlockOf(screenId) || (pos && pos.blockId !== currentCombinedBlockId)) removeScreenFromCombinedBlocks(screenId);
     combinedSelectedScreens.add(screenId);
   }
 
-  // Re-apply the active power toggles to the new selection: a screen toggled off leaves the
-  // distro group / stops being balanced, and a screen toggled on joins. Either way the whole
-  // group's load moves, so every member's cached numbers have to be rebuilt — see
-  // combinedPowerFlagScreenIds().
-  if(combinedShareDistroOn || combinedPhaseBalanceOn) {
-    const affected = combinedPowerFlagScreenIds();
-    if(combinedShareDistroOn) applyCombinedScreenFlag('sharedDistro', true);
-    if(combinedPhaseBalanceOn) applyCombinedScreenFlag('phaseBalance', true);
-    combinedPowerFlagScreenIds().forEach(id => affected.add(id));
-    syncComplexPowerToggles();
-    recalculateCombinedScreens([...affected]);
-  }
+  reapplyCombinedPowerFlags();
+  if(combinedBlocks.length > 1) renderScreenTabs(); // grouped by block
 
   // Re-initialize to update button states and render
   initCombinedView();

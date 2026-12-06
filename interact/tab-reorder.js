@@ -1,6 +1,6 @@
 // ==================== TAB DRAG-TO-REORDER ====================
-// Drives both tab strips: #screenTabsContainer (simple + complex modes) and
-// #canvasTabsContainer (canvas + raster views). Both render by replacing the
+// Drives the tab strips: #screenTabsContainer (simple + complex modes),
+// #canvasTabsContainer (canvas + raster views) and #combinedTabsContainer. All render by replacing the
 // container's innerHTML on every state change, so every listener here is
 // delegated from the container and never bound to a tab element.
 //
@@ -218,7 +218,7 @@ function initTabReorderHandlers() {
   initTabReorder('screenTabsContainer', {
     idAttr: 'screenId',
     commit: function(orderedIds) {
-      screenOrder = orderedIds;
+      screenOrder = screenOrderAfterDrag(orderedIds);
       applyScreenReorder();
     }
   });
@@ -229,6 +229,11 @@ function initTabReorderHandlers() {
       canvasOrder = orderedIds;
       renderCanvasTabs();
     }
+  });
+
+  initTabReorder('combinedTabsContainer', {
+    idAttr: 'blockId',
+    commit: reorderCombinedBlocks
   });
 }
 

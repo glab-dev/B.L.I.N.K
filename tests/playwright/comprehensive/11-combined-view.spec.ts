@@ -233,4 +233,68 @@ test.describe('Combined View @comprehensive @desktop', () => {
       expect(same).toBe(true);
     });
   });
+
+  test.describe('block tabs', () => {
+    const tabs = (page) => page.locator('#combinedTabsContainer .screen-tab');
+
+    test('start with one block and leave the screen tabs ungrouped', async ({ page }) => {
+      await expect(tabs(page)).toHaveCount(1);
+      await expect(tabs(page).first()).toContainText('Block 1');
+      await expect(page.locator('.screen-tab-group')).toHaveCount(0);
+    });
+
+    test('move a screen between blocks without changing its ports', async ({ page }) => {
+      const ports = () => page.evaluate(() =>
+        JSON.stringify([...buildDataPortPlan().perScreen].map(([id, lines]) => [id, [...lines]]).sort()));
+      const before = await ports();
+
+      await page.locator('#combinedTabsContainer .screen-tab-add').click();
+      await expect(tabs(page)).toHaveCount(2);
+      const second = page.locator('#combinedScreenToggles button[data-screen-id="screen_2"]');
+      await expect(second).toContainText('Block 1');
+      await second.click();
+
+      expect(await page.evaluate(() => combinedBlocks.map(b => [...b.selected]))).toEqual([['screen_1'], ['screen_2']]);
+      expect(await ports()).toBe(before);
+      await tabs(page).first().click();
+      expect(await ports()).toBe(before);
+    });
+
+    test('keep Share Distro on for every block', async ({ page }) => {
+      await page.evaluate(() => {
+        addCombinedBlock();
+        toggleCombinedScreen('screen_2');
+        toggleCombinedShareDistro();
+      });
+      expect(await page.evaluate(() => Object.values(screens).every((s: any) => s.data.sharedDistro))).toBe(true);
+    });
+
+    test('survive save and reload, and undo', async ({ page }) => {
+      await page.evaluate(() => { addCombinedBlock(); toggleCombinedScreen('screen_2'); combinedBlocks[1].name = 'North Scaff'; });
+      const saved = await page.evaluate(() => JSON.stringify(buildCurrentConfig().combinedView));
+      await page.evaluate(() => {
+        const config = JSON.parse(JSON.stringify(buildCurrentConfig()));
+        resetCombinedBlocks();
+        applyConfiguration(config, undefined, { quiet: true });
+      });
+      expect(await page.evaluate(() => JSON.stringify(buildCurrentConfig().combinedView))).toBe(saved);
+
+      await page.evaluate(() => deleteCombinedBlock('block_2'));
+      await expect(tabs(page)).toHaveCount(1);
+      await page.evaluate(() => undo());
+      await expect(tabs(page)).toHaveCount(2);
+      await expect(tabs(page).nth(1)).toContainText('North Scaff');
+    });
+
+    test('group the Complex screen tabs, folded except the open screen', async ({ page, navigation }) => {
+      await page.evaluate(() => { addCombinedBlock(); toggleCombinedScreen('screen_2'); switchAppMode('complex'); switchToScreen('screen_1'); });
+      const groups = page.locator('#screenTabsContainer .screen-tab-group');
+      await expect(groups).toHaveCount(2);
+      await expect(page.locator('#screenTabsContainer .screen-tab')).toHaveCount(1);
+      await groups.nth(1).click();
+      await expect(page.locator('#screenTabsContainer .screen-tab')).toHaveCount(2);
+      await groups.nth(1).click();
+      await expect(page.locator('#screenTabsContainer .screen-tab')).toHaveCount(1);
+    });
+  });
 });

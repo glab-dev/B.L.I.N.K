@@ -180,10 +180,9 @@ function dataPortScreenIds() {
   const byTab = getScreenIdsInOrder().filter(id => screens[id] && screens[id].data);
 
   // Selection order in the combined view wins: the first screen you select gets
-  // port 1. combinedSelectedScreens is a Set, so it already iterates in the order
-  // screens were added. With nothing selected, fall back to tab order.
-  if(typeof combinedSelectedScreens === 'undefined' || combinedSelectedScreens.size === 0) return byTab;
-  const selected = [...combinedSelectedScreens].filter(id => screens[id] && screens[id].data);
+  // port 1, and each block carries on from the one before. Which block is open makes
+  // no difference. With nothing selected, fall back to tab order.
+  const selected = combinedBlockScreenIds().filter(id => screens[id].data);
   if(!selected.length) return byTab;
   const seen = new Set(selected);
   return selected.concat(byTab.filter(id => !seen.has(id)));

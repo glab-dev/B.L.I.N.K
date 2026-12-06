@@ -4,7 +4,7 @@
 // (buildCurrentConfig()), taken once a change settles: shortly after any input, click, drag
 // or key, and straight away wherever saveState() marks the start or end of an edit. Undo and
 // Redo put a step back with applyConfiguration(), quietly, leaving the current screen,
-// canvas and zoom as they are. Opening a project or entering a mode starts a new history.
+// canvas, Combined block and zoom as they are. Opening a project or entering a mode starts a new history.
 // Depends on globals: undoHistory, redoHistory, MAX_HISTORY.
 // undoHistory holds every step up to the current one (last = now); redoHistory the steps
 // undone, last = the next Redo. Each step is {full, key}: the project to restore, and the
@@ -21,6 +21,7 @@ function historySnapshot() {
   const full = JSON.stringify(config);
   config.currentScreenId = null;
   config.currentCanvasId = null;
+  config.combinedView.currentBlockId = null;
   Object.values(config.canvases || {}).forEach(c => { delete c.data.zoom; delete c.data.panX; delete c.data.panY; });
   // A grid bumper also carries where it was last drawn (x, y, width, height, for picking it),
   // which changes with the view it was drawn in
@@ -71,6 +72,7 @@ function restoreHistoryStep(step) {
   const config = JSON.parse(step.full);
   if(config.screens[currentScreenId]) config.currentScreenId = currentScreenId;
   if(typeof currentCanvasId !== 'undefined' && config.canvases && config.canvases[currentCanvasId]) config.currentCanvasId = currentCanvasId;
+  if(config.combinedView.blocks.some(b => b.id === currentCombinedBlockId)) config.combinedView.currentBlockId = currentCombinedBlockId;
   Object.keys(config.canvases || {}).forEach(id => {
     const now = (typeof canvases !== 'undefined' && canvases[id] && canvases[id].data) || null;
     if(!now) return;

@@ -410,7 +410,7 @@ function newProject() {
       resetHistory();
 
       // Clear the Combined arrangement
-      if(typeof combinedSelectedScreens !== 'undefined') combinedSelectedScreens.clear();
+      resetCombinedBlocks();
       if(typeof resetCombinedPositions === 'function') resetCombinedPositions();
       if(typeof initCombinedView === 'function') initCombinedView();
       if(typeof initGearView === 'function') initGearView();
@@ -743,6 +743,11 @@ function applyConfiguration(config, fileNameOverride, opts) {
     document.getElementById('unitImperial')?.classList.toggle('active', isImperial);
     document.getElementById('unitMetric')?.classList.toggle('active', !isImperial);
 
+    // Restore the Combined view's blocks and arrangement; a file with none opens with an
+    // empty Block 1. Before the tabs, which are grouped by block, and before any screen is
+    // calculated, since the data ports are numbered block by block.
+    applyCombinedViewSaveState(config.combinedView);
+
     // Rebuild screen tabs using the proper render function
     renderScreenTabs();
 
@@ -794,12 +799,7 @@ function applyConfiguration(config, fileNameOverride, opts) {
     // Ensure visible screens toggles are updated after all screens are loaded
     setTimeout(function() {
       // Refresh Combined view if it's currently visible
-      if(typeof initCombinedView === 'function') {
-        // Restore the saved arrangement; files written before this existed simply
-        // reset the selection as they always did.
-        applyCombinedViewSaveState(config.combinedView);
-        initCombinedView();
-      }
+      if(typeof initCombinedView === 'function') initCombinedView();
       // Reset gear tab selection for new project
       if(typeof gearSelectedScreens !== 'undefined') {
         gearSelectedScreens.clear();

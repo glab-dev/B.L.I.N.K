@@ -240,6 +240,7 @@ function switchMobileView(view) {
   const canvasContainer = document.getElementById('canvasContainer');
   const canvasTabsEl = document.getElementById('canvasTabsContainer');
   const combinedContainer = document.getElementById('combinedContainer');
+  const combinedTabsEl = document.getElementById('combinedTabsContainer');
   const gearListContainer = document.getElementById('gearListContainer');
   const rasterScreenTableContainer = document.getElementById('rasterScreenTableContainer');
 
@@ -268,6 +269,7 @@ function switchMobileView(view) {
   if(canvasContainer) canvasContainer.style.display = 'none';
   if(canvasTabsEl) canvasTabsEl.style.display = 'none';
   if(combinedContainer) combinedContainer.style.display = 'none';
+  if(combinedTabsEl) combinedTabsEl.style.display = 'none';
   if(gearListContainer) gearListContainer.style.display = 'none';
   if(rasterScreenTableContainer) rasterScreenTableContainer.style.display = 'none';
 

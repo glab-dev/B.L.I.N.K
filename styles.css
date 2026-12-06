@@ -925,7 +925,8 @@ button:active {
   }
 
   /* Canvas tabs alignment with canvas container */
-  #canvasTabsContainer {
+  #canvasTabsContainer,
+  #combinedTabsContainer {
     max-width: 1200px;
     margin-left: 20px;
     margin-right: 0;
@@ -3434,7 +3435,7 @@ input[type="number"].canvas-size-prefilled,
 /* ==================== END SCREEN TABS STYLES ==================== */
 
 /* ==================== TAB DRAG-TO-REORDER ==================== */
-/* Scoped to the two draggable strips. .screen-tab is also used by #gearScreenToggles
+/* Scoped to the draggable strips. .screen-tab is also used by #gearScreenToggles
    and #combinedScreenToggles, which are not draggable and must stay unaffected. */
 body.tab-reordering {
   user-select: none;
@@ -3442,7 +3443,8 @@ body.tab-reordering {
 }
 
 #screenTabsContainer .screen-tab.dragging,
-#canvasTabsContainer .screen-tab.dragging {
+#canvasTabsContainer .screen-tab.dragging,
+#combinedTabsContainer .screen-tab.dragging {
   opacity: 0.3;
 }
 
@@ -7702,6 +7704,54 @@ input[type="number"].spare-qty-input::placeholder {
   gap: 4px;
   margin-bottom: 16px;
 }
+
+/* Combined block tabs sit on top of the Combined container, like the canvas tabs */
+#combinedTabsContainer .screen-tab-add {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+#combinedTabsContainer + .combined-layout {
+  margin-top: 0;
+  padding-top: 48px;
+}
+#combinedTabsContainer + .combined-layout > .layout-title > span {
+  top: 2px;
+}
+
+/* A screen button for a screen that is in another block */
+#combinedScreenToggles .combined-toggle-elsewhere { opacity: 0.55; }
+.combined-toggle-block {
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--primary);
+}
+
+/* Block labels between the screen tabs (only with several Combined blocks) */
+.screen-tab-group {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 50px !important; /* beats the global mobile button rule */
+  margin: -10px 0 0 0;
+  padding: 10px 12px;
+  background: #000;
+  border: 4px solid #000;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  box-shadow: none;
+  color: var(--primary);
+  font-family: 'Bangers', cursive;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 1px;
+  text-transform: none;
+  text-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.screen-tab-group:hover { background: #2a2a2a; }
+.screen-tab-group:active { transform: none; box-shadow: none; }
 
 /* Combined layouts wrapper */
 .combined-layouts-wrap {

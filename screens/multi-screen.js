@@ -151,6 +151,35 @@ function getScreenIdsInOrder() {
   return ordered;
 }
 
+// With several Combined blocks the screen tabs are grouped under them, so a big project's
+// tabs can be folded away. Screens in no block come last.
+function screenTabGroups() {
+  const ids = getScreenIdsInOrder();
+  const groups = combinedBlocks.map(b => ({ id: b.id, name: b.name, screenIds: ids.filter(id => b.selected.has(id)) }));
+  groups.push({ id: 'none', name: 'No block', screenIds: ids.filter(id => !combinedBlockOf(id)) });
+  return groups.filter(g => g.screenIds.length > 0);
+}
+
+// Groups opened by hand. The open screen's group always shows.
+const openScreenTabGroups = new Set();
+
+function isScreenTabGroupOpen(group) {
+  return openScreenTabGroups.has(group.id) || group.screenIds.includes(currentScreenId);
+}
+
+function toggleScreenTabGroup(groupId) {
+  if(!openScreenTabGroups.delete(groupId)) openScreenTabGroups.add(groupId);
+  renderScreenTabs();
+}
+
+// The full screen order after the tabs on show were dragged into a new one. Folded-away
+// screens keep their places.
+function screenOrderAfterDrag(shownIds) {
+  const shown = new Set(shownIds);
+  let next = 0;
+  return getScreenIdsInOrder().map(id => shown.has(id) ? shownIds[next++] : id);
+}
+
 function renderScreenTabs() {
   const container = document.getElementById('screenTabsContainer');
   if(!container) return;
@@ -159,7 +188,7 @@ function renderScreenTabs() {
   const screenIds = getScreenIdsInOrder();
 
   let html = '';
-  screenIds.forEach(screenId => {
+  const addTab = screenId => {
     const screen = screens[screenId];
     const isActive = screenId === currentScreenId;
     html += `
@@ -171,7 +200,17 @@ function renderScreenTabs() {
         ${screenIds.length > 1 ? `<button class="screen-tab-close" onclick="event.stopPropagation(); deleteScreen('${escapeJsString(screenId)}')" title="Delete screen">×</button>` : ''}
       </div>
     `;
-  });
+  };
+
+  if(combinedBlocks.length > 1) {
+    screenTabGroups().forEach(group => {
+      const open = isScreenTabGroupOpen(group);
+      html += `<button type="button" class="screen-tab-group" aria-expanded="${open}" onclick="toggleScreenTabGroup('${group.id}')" title="${open ? 'Hide' : 'Show'} these screens">${open ? '▼' : '▶'} ${escapeHtml(group.name)}${open ? '' : ` (${group.screenIds.length})`}</button>`;
+      if(open) group.screenIds.forEach(addTab);
+    });
+  } else {
+    screenIds.forEach(addTab);
+  }
 
   // Render tabs into the screen-tabs wrapper, keep the static + button outside
   let tabsWrapper = container.querySelector('.screen-tabs');
@@ -742,8 +781,7 @@ function deleteScreen(screenId) {
   }
 
   delete screens[screenId];
-  combinedSelectedScreens.delete(screenId);
-  delete combinedScreenPositions[screenId];
+  removeScreenFromCombinedBlocks(screenId);
 
   // Remove screen from all canvases' visibility tracking
   Object.keys(canvases).forEach(canvasId => {

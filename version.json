@@ -1,5 +1,5 @@
 {
-  "version": "2.11.276",
+  "version": "2.11.277",
   "updated": "2026-12-06",
-  "changelog": "Line up Combined structure panels with Standard and only drop screens under another"
+  "changelog": "Add block tabs to the Combined view and group screen tabs by block"
 }

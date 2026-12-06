@@ -45,11 +45,11 @@ function _viewExportBaseMask() {
   };
 }
 
-// The screens a combined export covers. Mirrors the fallback in
-// pdfCaptureCombinedCanvases(): fewer than two selected means "all of them".
+// The screens a combined export covers: the open block's. Mirrors the fallback in
+// pdfCaptureCombinedCanvases(): with a single block, fewer than two selected means "all of them".
 function _viewExportCombinedScreenIds() {
   const all = getScreenIdsInOrder();
-  if (typeof combinedSelectedScreens === 'undefined' || combinedSelectedScreens.size < 2) return all;
+  if (combinedBlocks.length === 1 && combinedSelectedScreens.size < 2) return all;
   return all.filter(function(id) { return combinedSelectedScreens.has(id); });
 }
 
@@ -59,6 +59,9 @@ function _viewExportFilename(view, spec, screenId) {
   parts.push(cfg || 'LED_Wall');
   if (!spec.combined && typeof _exportAllScreenLabel === 'function') {
     parts.push(_exportAllScreenLabel(screenId || currentScreenId));
+  }
+  if (spec.combined && combinedBlocks.length > 1) {
+    parts.push(combinedBlocks.find(function(b) { return b.id === currentCombinedBlockId; }).name);
   }
   parts.push(spec.label);
   parts.push(new Date().toISOString().slice(0, 10));
@@ -99,7 +102,11 @@ async function exportViewPdf(view, screenIdOverride) {
 
   if (spec.combined) {
     const sids = _viewExportCombinedScreenIds();
-    if (sids.length < 2) {
+    if (combinedBlocks.length > 1 && sids.length === 0) {
+      showAlert('This block has no screens yet.', 'Nothing to export');
+      return;
+    }
+    if (combinedBlocks.length === 1 && sids.length < 2) {
       showAlert('Combined views need at least two screens.', 'Nothing to export');
       return;
     }

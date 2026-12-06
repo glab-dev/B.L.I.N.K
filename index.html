@@ -3480,6 +3480,11 @@
 </div>
 
 <!-- Combined View Container (outside main-container so it can be shown independently) -->
+<!-- Combined block tabs (outside the container, like the canvas tabs) -->
+<div id="combinedTabsContainer" class="canvas-tabs-layout" style="display: none;">
+  <!-- Block tabs and + button will be dynamically generated here -->
+</div>
+
 <div class="layout-container combined-layout" id="combinedContainer" style="display:none;">
   <!-- Combined View Title -->
   <div class="layout-title"><span>Combined View</span></div>
@@ -4110,6 +4115,7 @@
 <script defer src="nav/canvas.js"></script>
 <script defer src="nav/raster.js"></script>
 <script defer src="nav/combined.js"></script>
+<script defer src="nav/combined-blocks.js"></script>
 <script defer src="nav/navigation.js"></script>
 <script defer src="nav/welcome.js"></script>
 
@@ -4139,8 +4145,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.276';
-const APP_CHANGELOG = 'Line up Combined structure panels with Standard and only drop screens under another';
+const APP_VERSION = '2.11.277';
+const APP_CHANGELOG = 'Add block tabs to the Combined view and group screen tabs by block';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings
@@ -4295,6 +4301,8 @@ const bumperWeights = {
 let screens = {};
 let currentScreenId = 'screen_1';
 let screenIdCounter = 1;
+let combinedBlocks = []; // Combined view tabs, in tab order: { id, name, selected: Set of screen ids } (nav/combined-blocks.js)
+let currentCombinedBlockId = null;
 let screenOrder = []; // User's drag-reordered screen order; empty = fall back to numeric screen_N order
 let isLoadingScreenData = false; // Flag to prevent resetCalculator during screen loading
 let isBorrowingScreenData = false; // Flag: loadScreenData is standing up another screen's state, not switching to it

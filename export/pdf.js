@@ -1486,7 +1486,9 @@ function buildComplexPdf(opts, canvasCache) {
     const arrangement = (typeof getCombinedArrangement === 'function') ? getCombinedArrangement() : null;
     var items;
     if (arrangement && arrangement.items.length) {
-      items = arrangement.items.map(function(it) { return describe(it.screenId, it); });
+      items = arrangement.items
+        .filter(function(it) { return sids.indexOf(it.screenId) !== -1; })
+        .map(function(it) { return describe(it.screenId, it); });
     } else {
       var rowX = 0;
       items = sids.map(function(sid) {
@@ -1656,7 +1658,8 @@ function buildComplexPdf(opts, canvasCache) {
 
   // opts.summary === false suppresses the project summary page (combined-view
   // quick exports want a single page). Absent = today's behaviour.
-  const showSummary = opts.summary !== false && screenIds.length > 1;
+  // summary: true asks for the page itself (the Combined Specs export), even for one screen
+  const showSummary = opts.summary === true || (opts.summary !== false && screenIds.length > 1);
 
   // For multi-screen: summary page page-reference is 1-based index in final PDF.
   // We calculate page starts by counting pageBreak elements as we build.
@@ -1729,7 +1732,7 @@ function buildComplexPdf(opts, canvasCache) {
     });
 
     // Combined view diagram
-    if (opts.combined && screenIds.length > 1) {
+    if (opts.combined && (screenIds.length > 1 || opts.summary === true)) {
       content.push(sectionLabel('Combined View'));
       content.push(buildCombinedDiagram(screenIds));
     }
@@ -2739,7 +2742,8 @@ function pdfCaptureCombinedCanvases(callback) {
     }
 
     var savedSet = null;
-    if (combinedSelectedScreens.size < 2) {
+    // With several blocks the open one is captured as it is, even with one screen
+    if (combinedBlocks.length === 1 && combinedSelectedScreens.size < 2) {
       savedSet = new Set(combinedSelectedScreens);
       combinedSelectedScreens.clear();
       screenIds.forEach(function(id) { combinedSelectedScreens.add(id); });

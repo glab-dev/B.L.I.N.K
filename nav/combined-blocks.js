@@ -18,6 +18,8 @@ function resetCombinedBlocks() {
 function useCombinedBlock(blockId) {
   currentCombinedBlockId = blockId;
   combinedSelectedScreens = combinedBlocks.find(b => b.id === blockId).selected;
+  combinedLayoutZoom = combinedZoomForBlock(blockId);
+  updateCombinedZoomDisplay();
 }
 
 function combinedBlockOf(screenId) {
@@ -66,6 +68,7 @@ function addCombinedBlock() {
   const number = Math.max(...combinedBlocks.map(b => parseInt(b.id.split('_')[1]))) + 1;
   const block = { id: `block_${number}`, name: `Block ${combinedBlocks.length + 1}`, selected: new Set() };
   saveState();
+  delete combinedZoomByBlock[block.id]; // left by a deleted block that had this id
   combinedBlocks.push(block);
   switchToCombinedBlock(block.id);
   renderScreenTabs();

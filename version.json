@@ -1,5 +1,5 @@
 {
-  "version": "2.11.282",
+  "version": "2.11.283",
   "updated": "2026-12-06",
-  "changelog": "Match the Complex block names to the screen tab font"
+  "changelog": "Keep a separate zoom for each layout in each Combined block"
 }

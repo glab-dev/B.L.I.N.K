@@ -340,4 +340,24 @@ test.describe('Combined View @comprehensive @desktop', () => {
       after.forEach((w, i) => { if (i !== index) expect(w).toBe(before[i]); });
     });
   }
+
+  test('should keep a separate zoom for each layout in each block', async ({ page }) => {
+    const ids = ['#combinedZoomInput', '#combinedPowerZoomInput', '#combinedDataZoomInput', '#combinedStructureZoomInput'];
+    const values = async () => Promise.all(ids.map(id => page.locator(id).inputValue()));
+    const set = async (levels: string[]) => {
+      for (let i = 0; i < ids.length; i++) {
+        await page.locator(ids[i]).fill(levels[i]);
+        await page.locator(ids[i]).press('Tab');
+      }
+    };
+    await set(['110', '120', '130', '140']);
+    await page.locator('#combinedTabsContainer .screen-tab-add').click();
+    expect(await values()).toEqual(['100', '100', '100', '100']);
+    await page.evaluate(() => (window as any).toggleCombinedScreen('screen_1'));
+    await set(['150', '160', '170', '180']);
+    await page.locator('#combinedTabsContainer [data-block-id="block_1"] .screen-tab-name').click();
+    expect(await values()).toEqual(['110', '120', '130', '140']);
+    await page.locator('#combinedTabsContainer [data-block-id="block_2"] .screen-tab-name').click();
+    expect(await values()).toEqual(['150', '160', '170', '180']);
+  });
 });

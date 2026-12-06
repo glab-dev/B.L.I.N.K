@@ -410,6 +410,7 @@ function newProject() {
       resetHistory();
 
       // Clear the Combined arrangement
+      combinedZoomByBlock = {};
       resetCombinedBlocks();
       if(typeof resetCombinedPositions === 'function') resetCombinedPositions();
       if(typeof initCombinedView === 'function') initCombinedView();
@@ -746,6 +747,7 @@ function applyConfiguration(config, fileNameOverride, opts) {
     // Restore the Combined view's blocks and arrangement; a file with none opens with an
     // empty Block 1. Before the tabs, which are grouped by block, and before any screen is
     // calculated, since the data ports are numbered block by block.
+    if(!quiet) combinedZoomByBlock = {};
     applyCombinedViewSaveState(config.combinedView);
 
     // Rebuild screen tabs using the proper render function

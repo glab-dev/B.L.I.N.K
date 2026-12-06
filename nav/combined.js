@@ -164,7 +164,23 @@ let combinedScreenDimensions = [];
 let combinedPanelSize = 40;
 let combinedTopPadding = 60;
 let combinedLeftPadding = 20;
-let combinedZoomLevel = 100; // Zoom percentage (100 = 100%)
+
+// Zoom percentages: each block has its own, one per layout. combinedLayoutZoom is the open
+// block's (useCombinedBlock points it there). Kept by block id, so Undo leaves them alone.
+let combinedZoomByBlock = {};
+let combinedLayoutZoom = null;
+
+function combinedZoomForBlock(blockId) {
+  if(!combinedZoomByBlock[blockId]) {
+    combinedZoomByBlock[blockId] = {
+      combinedStandardCanvas: 100,
+      combinedPowerCanvas: 100,
+      combinedDataCanvas: 100,
+      combinedStructureCanvas: 100
+    };
+  }
+  return combinedZoomByBlock[blockId];
+}
 
 // Combined view panel selection state.
 // These two always mirror the canvas last interacted with — the assign/delete helpers read
@@ -641,7 +657,7 @@ function getCombinedScreenAtPosition(canvas, clientX, clientY) {
   for(let i = combinedScreenDimensions.length - 1; i >= 0; i--) {
     const dim = combinedScreenDimensions[i];
 
-    const zoomFactor = combinedZoomLevel / 100;
+    const zoomFactor = combinedLayoutZoom.combinedStandardCanvas / 100;
     const screenX = combinedLeftPadding + dim.x * zoomFactor;
     const screenY = combinedTopPadding + dim.y * zoomFactor;
     const drawPanelSize = combinedPanelSize;
@@ -712,7 +728,7 @@ function applyCombinedDrag(canvas) {
   pinCombinedScreens();
   const rect = canvas.getBoundingClientRect();
   // Pointer movement is in page pixels; dim.x / dim.y are unzoomed canvas pixels
-  const zoomFactor = combinedZoomLevel / 100;
+  const zoomFactor = combinedLayoutZoom.combinedStandardCanvas / 100;
   dim.x = combinedDragState.startPosX + (combinedDragState.lastX - combinedDragState.startX) * (canvas.width / rect.width) / zoomFactor;
   dim.y = combinedDragState.startPosY + (combinedDragState.lastY - combinedDragState.startY) * (canvas.height / rect.height) / zoomFactor;
   const panelSize = dim.width / dim.pw;
@@ -748,7 +764,7 @@ function setupCombinedDragHandlers() {
 function resetCombinedPositions() {
   combinedSelectedScreens.forEach(id => { delete combinedScreenPositions[id]; });
   combinedManualAdjust = false;
-  combinedZoomLevel = 100; // Reset zoom to 100%
+  combinedLayoutZoom.combinedStandardCanvas = 100; // Reset zoom to 100%
   updateCombinedZoomDisplay();
   updateManualAdjustButton();
   renderCombinedView();
@@ -778,33 +794,25 @@ function updateManualAdjustButton() {
 
 // Adjust zoom level for combined standard layout
 function adjustCombinedZoom(delta) {
-  combinedZoomLevel = Math.max(50, Math.min(200, combinedZoomLevel + delta));
-  updateCombinedZoomDisplay();
-  renderCombinedView();
+  setCombinedZoom(combinedLayoutZoom.combinedStandardCanvas + delta);
 }
 
 // Set zoom level directly
 function setCombinedZoom(level) {
-  combinedZoomLevel = Math.max(50, Math.min(200, level));
+  combinedLayoutZoom.combinedStandardCanvas = Math.max(50, Math.min(200, level || 100));
   updateCombinedZoomDisplay();
   renderCombinedView();
 }
 
 // The power, data and structure layouts each have their own zoom. They are drawn at the normal
 // size on a scaled canvas, so everything in them grows together and text stays sharp.
-const combinedLayoutZoom = {
-  combinedPowerCanvas: 100,
-  combinedDataCanvas: 100,
-  combinedStructureCanvas: 100
-};
-
 function adjustCombinedLayoutZoom(canvasId, delta) {
   setCombinedLayoutZoom(canvasId, combinedLayoutZoom[canvasId] + delta);
 }
 
 function setCombinedLayoutZoom(canvasId, level) {
   combinedLayoutZoom[canvasId] = Math.max(50, Math.min(200, level || 100));
-  document.getElementById(canvasId.replace('Canvas', 'ZoomInput')).value = combinedLayoutZoom[canvasId];
+  updateCombinedZoomDisplay();
   redrawCombinedCanvas(canvasId);
 }
 
@@ -813,12 +821,13 @@ function combinedLayoutZoomFactor(canvasId) {
   return pdfWhiteBgMode ? 1 : combinedLayoutZoom[canvasId] / 100;
 }
 
-// Update zoom display
+// Show the open block's zooms in the four zoom boxes
 function updateCombinedZoomDisplay() {
-  const input = document.getElementById('combinedZoomInput');
-  if(input) {
-    input.value = combinedZoomLevel;
-  }
+  Object.keys(combinedLayoutZoom).forEach(canvasId => {
+    const inputId = canvasId === 'combinedStandardCanvas' ? 'combinedZoomInput' : canvasId.replace('Canvas', 'ZoomInput');
+    const input = document.getElementById(inputId);
+    if(input) input.value = combinedLayoutZoom[canvasId];
+  });
 }
 
 function getCombinedPanelAtPosition(canvas, clientX, clientY) {
@@ -2215,7 +2224,7 @@ function renderCombinedView() {
 
   // Store dimensions globally for click handlers
   combinedScreenDimensions = screenDimensions;
-  combinedPanelSize = panelSize * (combinedZoomLevel / 100); // Store zoomed size for hit detection
+  combinedPanelSize = panelSize * (combinedLayoutZoom.combinedStandardCanvas / 100); // Store zoomed size for hit detection
   combinedTopPadding = topPadding; // Don't scale padding - positions are not zoomed
 
   // Render each layout type
@@ -2256,12 +2265,12 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
   const canvas = document.getElementById('combinedStandardCanvas');
   if(!canvas) return;
 
-  const zoomedPanelSize = panelSize * (combinedZoomLevel / 100);
+  const zoomedPanelSize = panelSize * (combinedLayoutZoom.combinedStandardCanvas / 100);
 
   // Calculate canvas size with positions
   // Start with no assumptions - calculate actual bounds from screen positions
   let minX = Infinity, maxX = 0, minY = Infinity, maxY = 0;
-  const zoomFactor = combinedZoomLevel / 100;
+  const zoomFactor = combinedLayoutZoom.combinedStandardCanvas / 100;
   const leftPad = 20; // Use different name to avoid conflict with leftPadding below
 
   screenDimensions.forEach(dim => {

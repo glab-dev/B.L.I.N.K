@@ -169,4 +169,68 @@ test.describe('Combined View @comprehensive @desktop', () => {
     const html = await gearContent.innerHTML();
     expect(html.length).toBeGreaterThan(0);
   });
+
+  test.describe('arranged screens', () => {
+    // Each screen's place in panel units, as drawn on the standard layout
+    const placesOf = (page) => page.evaluate(() =>
+      Object.fromEntries(combinedHitGeometry.combinedStandardCanvas.map(e => [e.screenId, [
+        Math.round((e.screenX - 20) / e.panelWidth * 100) / 100,
+        Math.round((e.screenY - combinedTopPadding) / e.panelWidth * 100) / 100
+      ]])));
+
+    test.beforeEach(async ({ page }) => {
+      await page.evaluate(() => toggleManualAdjust());
+      const canvas = page.locator('#combinedStandardCanvas');
+      await canvas.scrollIntoViewIfNeeded();
+      const from = await page.evaluate(() => {
+        const c = document.getElementById('combinedStandardCanvas') as HTMLCanvasElement;
+        const r = c.getBoundingClientRect();
+        const e = combinedHitGeometry.combinedStandardCanvas[1];
+        const scale = r.width / c.width;
+        return { x: r.left + (e.screenX + 6) * scale, y: r.top + (e.screenY + 6) * scale };
+      });
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 50, from.y + 60, { steps: 5 });
+      await page.mouse.up();
+    });
+
+    test('stay put when a screen is added, with Manual Adjust on or off', async ({ page }) => {
+      const before = await placesOf(page);
+      expect(before.screen_2[1]).toBeGreaterThan(0);
+
+      for (const manual of [true, false]) {
+        await page.evaluate((m) => {
+          if (combinedManualAdjust !== m) toggleManualAdjust();
+          const id = 'screen_' + (screenIdCounter + 1);
+          addNewScreen();
+          document.getElementById('panelsWide').value = '30';
+          document.getElementById('panelsHigh').value = '2';
+          saveCurrentScreenData();
+          toggleCombinedScreen(id);
+        }, manual);
+        const after = await placesOf(page);
+        expect(after.screen_1).toEqual(before.screen_1);
+        expect(after.screen_2).toEqual(before.screen_2);
+      }
+    });
+
+    test('keep their places through save and reload', async ({ page }) => {
+      const before = await placesOf(page);
+      await page.evaluate(() => {
+        const config = JSON.parse(JSON.stringify(buildCurrentConfig()));
+        resetCombinedPositions();
+        applyConfiguration(config, undefined, { quiet: true });
+      });
+      await expect.poll(() => placesOf(page)).toEqual(before);
+    });
+
+    test('are drawn in the same place on the power and data layouts', async ({ page }) => {
+      const same = await page.evaluate(() => {
+        const at = (id) => JSON.stringify(combinedHitGeometry[id].map(e => [e.screenId, e.screenX, e.screenY]));
+        return at('combinedStandardCanvas') === at('combinedPowerCanvas') && at('combinedPowerCanvas') === at('combinedDataCanvas');
+      });
+      expect(same).toBe(true);
+    });
+  });
 });

@@ -275,7 +275,6 @@ When fixing bugs or addressing issues:
 - localStorage keys:
   - `ledcalc_custom_panels` — custom panel specs (JSON)
   - `ledcalc_custom_processors` — custom processor specs (JSON)
-  - `ledcalc_combined_positions` — canvas screen positions (JSON)
   - `dismissedUpdateVersion` — update banner dismissal tracking
 
 ---

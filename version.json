@@ -1,5 +1,5 @@
 {
-  "version": "2.11.274",
+  "version": "2.11.275",
   "updated": "2026-12-06",
-  "changelog": "Speed up Combined view dragging, Share Distro, Undo and project loading on big projects"
+  "changelog": "Keep arranged Combined screens in place when screens are added, resized or reloaded"
 }

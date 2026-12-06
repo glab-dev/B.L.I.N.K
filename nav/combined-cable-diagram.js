@@ -836,13 +836,12 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
   // ---- Build screen positions matching standard layout ----
   const screenPos = [];
   screenDimensions.forEach(function(dim) {
-    var customPos = (typeof combinedScreenPositions !== 'undefined' ? combinedScreenPositions[dim.screenId] : null) || { x: 0, y: 0 };
     var calcScreen = calcData.screens.find(function(s) { return s.screenId === dim.screenId; });
     if (!calcScreen) return;
 
     screenPos.push({
-      x: dim.x + customPos.x,
-      y: customPos.y,
+      x: dim.x,
+      y: dim.y,
       width: dim.width,
       height: dim.height,
       pw: dim.pw,

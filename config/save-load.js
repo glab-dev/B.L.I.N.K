@@ -409,8 +409,7 @@ function newProject() {
       // A new project starts its own history
       resetHistory();
 
-      // Clear the Combined arrangement (resetCombinedPositions also clears the
-      // ledcalc_combined_positions localStorage key)
+      // Clear the Combined arrangement
       if(typeof combinedSelectedScreens !== 'undefined') combinedSelectedScreens.clear();
       if(typeof resetCombinedPositions === 'function') resetCombinedPositions();
       if(typeof initCombinedView === 'function') initCombinedView();
@@ -798,11 +797,7 @@ function applyConfiguration(config, fileNameOverride, opts) {
       if(typeof initCombinedView === 'function') {
         // Restore the saved arrangement; files written before this existed simply
         // reset the selection as they always did.
-        if(config.combinedView && typeof applyCombinedViewSaveState === 'function') {
-          applyCombinedViewSaveState(config.combinedView);
-        } else {
-          combinedSelectedScreens.clear(); // Reset selection for new project
-        }
+        applyCombinedViewSaveState(config.combinedView);
         initCombinedView();
       }
       // Reset gear tab selection for new project

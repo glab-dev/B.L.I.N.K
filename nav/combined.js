@@ -148,7 +148,6 @@ let combinedScreenDimensions = [];
 let combinedPanelSize = 40;
 let combinedTopPadding = 60;
 let combinedLeftPadding = 20;
-let combinedPixelScale = 1; // Uniform scale for mirroring canvas positions
 let combinedZoomLevel = 100; // Zoom percentage (100 = 100%)
 
 // Combined view panel selection state.
@@ -400,60 +399,77 @@ function toggleCombinedSelectMode(canvasId) {
   vibrate(10);
 }
 
-// Screen positions for Combined view (custom offsets)
-// Format: { screenId: { x: offsetX, y: offsetY } }
+// Where each arranged screen sits in the Combined view, in panel units (1 = one panel width)
+// from the arrangement's top-left corner: { screenId: { x, y } }. Panel units don't depend on
+// the panel size, the zoom, the window or which other screens are shown, so a placed screen
+// only moves when it is dragged. A screen with no entry is laid out by combinedPlacements().
 let combinedScreenPositions = {};
-const STORAGE_KEY_COMBINED_POSITIONS = 'ledcalc_combined_positions';
 
 // Manual adjust mode for Combined view (controls whether dragging is enabled)
 let combinedManualAdjust = false;
 
-// Load combined screen positions from localStorage
-function loadCombinedPositions() {
-  try {
-    const data = localStorage.getItem(STORAGE_KEY_COMBINED_POSITIONS);
-    if(data) {
-      const parsed = JSON.parse(data);
-      if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const safe = {};
-        Object.keys(parsed).forEach(key => {
-          if(!isSafeKey(key)) return;
-          const val = parsed[key];
-          if(val && typeof val === 'object' && typeof val.x === 'number' && typeof val.y === 'number') {
-            safe[key] = val;
-          }
-        });
-        combinedScreenPositions = safe;
-      }
-    }
-  } catch(e) {
-    console.error('Error loading combined positions:', e);
-    combinedScreenPositions = {};
-  }
+// A screen's size in panel units, with the half rows included
+function combinedBoxUnits(screenId) {
+  const data = (screens[screenId] && screens[screenId].data) || {};
+  const pw = parseInt(data.panelsWide) || 0;
+  const ph = parseInt(data.panelsHigh) || 0;
+  const panelType = data.panelType || 'CB5_MKII';
+  const heightRatio = getPanelHeightRatio(panelType);
+  const half = getCB5HalfRows(data, panelType);
+  return { pw, ph, heightRatio, half, w: pw, h: ph * heightRatio + half.top + half.bottom };
 }
 
-// Save combined screen positions to localStorage
-function saveCombinedPositions() {
-  try {
-    localStorage.setItem(STORAGE_KEY_COMBINED_POSITIONS, JSON.stringify(combinedScreenPositions));
-  } catch(e) {
-    console.error('Error saving combined positions:', e);
-  }
+// Where each of these screens goes, in panel units: Map<screenId, { x, y, box }>. Arranged
+// screens sit where they were dropped and the rest line up to their right. With none
+// arranged that is the plain side-by-side row. Screens with no panels are left out.
+function combinedPlacements(screenIds, gapUnits) {
+  const placements = new Map();
+  const unplaced = [];
+  let nextX = 0, topY = Infinity;
+  screenIds.forEach(screenId => {
+    const box = combinedBoxUnits(screenId);
+    if(box.pw <= 0 || box.ph <= 0) return;
+    const pos = combinedScreenPositions[screenId];
+    placements.set(screenId, { x: pos ? pos.x : 0, y: pos ? pos.y : 0, box });
+    if(!pos) { unplaced.push(screenId); return; }
+    nextX = Math.max(nextX, pos.x + box.w + gapUnits);
+    topY = Math.min(topY, pos.y);
+  });
+  unplaced.forEach(screenId => {
+    const place = placements.get(screenId);
+    place.x = nextX;
+    place.y = topY === Infinity ? 0 : topY;
+    nextX += place.box.w + gapUnits;
+  });
+  return placements;
+}
+
+// Fix every screen on show where it is drawn now, so moving or adding one leaves the rest alone
+function pinCombinedScreens() {
+  combinedScreenDimensions.forEach(dim => {
+    if(combinedScreenPositions[dim.screenId]) return;
+    const panelSize = dim.width / dim.pw;
+    combinedScreenPositions[dim.screenId] = { x: dim.x / panelSize, y: dim.y / panelSize };
+  });
+}
+
+// Bring an arrangement with a screen past the top or left edge back onto the canvas
+function keepCombinedArrangementOnCanvas() {
+  const placed = combinedSelectedScreenIdsInOrder().map(id => combinedScreenPositions[id]).filter(Boolean);
+  const dx = Math.max(0, ...placed.map(pos => -pos.x));
+  const dy = Math.max(0, ...placed.map(pos => -pos.y));
+  placed.forEach(pos => { pos.x += dx; pos.y += dy; });
 }
 
 // ==================== COMBINED ARRANGEMENT SNAPSHOT ====================
 // Read-only description of how the Combined view currently arranges screens, so the PDF
 // combined diagram can render the same thing. Nothing here renders or mutates the view.
 
-// Panel size the persisted drag offsets were captured at, restored from a project file.
-let combinedSavedPanelSize = 0;
-
 // Base (unzoomed) panel size the current arrangement is laid out with. renderCombinedView()
 // stores width in unzoomed px, so width/pw recovers it.
 function getCombinedArrangementPanelSize() {
-  // A saved panel size wins while the Combined view is off-screen: renderCombinedView()
-  // measures a hidden wrapper as 0 wide and clamps to its 15px floor, which would
-  // misscale the stored drag offsets.
+  // Off-screen, renderCombinedView() measures a hidden wrapper as 0 wide and clamps to its
+  // 15px floor, so the size it drew at then means nothing.
   const container = document.getElementById('combinedStandardCanvasWrapper');
   const containerVisible = !!(container && container.clientWidth > 0);
   if(containerVisible) {
@@ -462,14 +478,13 @@ function getCombinedArrangementPanelSize() {
       if(dim && dim.pw > 0 && dim.width > 0) return dim.width / dim.pw;
     }
   }
-  if(combinedSavedPanelSize > 0) return combinedSavedPanelSize;
   return 40;
 }
 
 // Returns { items, panelSize, gapUnits } with geometry in panel units (1 unit = one panel
 // width), which makes it independent of zoom and of the container width. Selected screens
 // come first in screen-tab order — the app's left-to-right order — carrying
-// their manual drag offsets. Screens not in the Combined view are appended in tab order to
+// the places they were dragged to. Screens not in the Combined view are appended in tab order to
 // the right of that arrangement. Returns null when there is nothing to draw.
 function getCombinedArrangement() {
   if(typeof screens === 'undefined' || Object.keys(screens).length === 0) return null;
@@ -477,52 +492,27 @@ function getCombinedArrangement() {
   const panelSize = getCombinedArrangementPanelSize();
   const gapUnits = Math.max(10, Math.min(20, panelSize / 2)) / panelSize;
 
-  // Box size in panel units — mirrors the height math in renderCombinedView()
-  function boxUnits(screenId) {
-    const data = (screens[screenId] && screens[screenId].data) || {};
-    const pw = parseInt(data.panelsWide) || 0;
-    const ph = parseInt(data.panelsHigh) || 0;
-    const panelType = data.panelType || 'CB5_MKII';
-    const heightRatio = getPanelHeightRatio(panelType);
-    const half = getCB5HalfRows(data, panelType);
-    return {
-      pw: pw,
-      ph: ph,
-      heightRatio: heightRatio,
-      half: half,
-      w: pw,
-      h: ph * heightRatio + half.top + half.bottom
-    };
-  }
-
   const items = [];
   const used = {};
 
-  // Selected screens. Base x is the running row position renderCombinedView() computes
-  // (running sum of widths plus a gap between neighbours), expressed in panel units; the
-  // manual drag offset is then applied on top exactly as the canvas renderer does.
-  let rowX = 0;
-  let placed = 0;
-  combinedSelectedScreenIdsInOrder().forEach(screenId => {
-    if(!screens[screenId]) return;
-    const box = boxUnits(screenId);
-    if(box.pw <= 0 || box.ph <= 0) return;
-    const baseX = rowX + (placed > 0 ? gapUnits : 0);
-    const pos = combinedScreenPositions[screenId] || { x: 0, y: 0 };
+  function addItem(screenId, box, x, y, arranged) {
     items.push({
       screenId: screenId,
       pw: box.pw,
       ph: box.ph,
       heightRatio: box.heightRatio,
       half: box.half,
-      x: baseX + pos.x / panelSize,
-      y: pos.y / panelSize,
+      x: x,
+      y: y,
       w: box.w,
       h: box.h,
-      arranged: true
+      arranged: arranged
     });
-    rowX = baseX + box.w;
-    placed++;
+  }
+
+  // Selected screens, where renderCombinedView() puts them
+  combinedPlacements(combinedSelectedScreenIdsInOrder(), gapUnits).forEach((place, screenId) => {
+    addItem(screenId, place.box, place.x, place.y, true);
     used[screenId] = true;
   });
 
@@ -534,20 +524,9 @@ function getCombinedArrangement() {
   getScreenIdsInOrder()
     .forEach(screenId => {
       if(used[screenId]) return;
-      const box = boxUnits(screenId);
+      const box = combinedBoxUnits(screenId);
       if(box.pw <= 0 || box.ph <= 0) return;
-      items.push({
-        screenId: screenId,
-        pw: box.pw,
-        ph: box.ph,
-        heightRatio: box.heightRatio,
-        half: box.half,
-        x: tailX,
-        y: 0,
-        w: box.w,
-        h: box.h,
-        arranged: false
-      });
+      addItem(screenId, box, tailX, 0, false);
       tailX += box.w + gapUnits;
     });
 
@@ -556,29 +535,38 @@ function getCombinedArrangement() {
 }
 
 // Snapshot of the Combined view arrangement for the project file, so the layout — and with
-// it the PDF combined diagram — survives save/reload and moves between devices. Offsets are
-// stored in px alongside the panel size they were captured at, so they can be interpreted
-// on a device whose container width produces a different panel size.
+// it the PDF combined diagram — survives save/reload and moves between devices.
 function getCombinedViewSaveState() {
-  const positions = {};
+  const placements = {};
   Object.keys(combinedScreenPositions).forEach(screenId => {
     const pos = combinedScreenPositions[screenId];
-    if(pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
-      positions[screenId] = { x: pos.x, y: pos.y };
-    }
+    if(screens[screenId]) placements[screenId] = { x: pos.x, y: pos.y };
   });
   return {
     selected: Array.from(combinedSelectedScreens),
-    positions: positions,
-    panelSize: getCombinedArrangementPanelSize(),
+    placements: placements,
     manualAdjust: combinedManualAdjust
   };
 }
 
-// Restore a Combined view arrangement from a project file. Validation mirrors
-// loadCombinedPositions() — this is untrusted file input.
+// Valid { screenId: { x, y } } entries from a project file (untrusted input)
+function readCombinedPositions(saved) {
+  const safe = {};
+  if(!saved || typeof saved !== 'object' || Array.isArray(saved)) return safe;
+  Object.keys(saved).forEach(key => {
+    if(!/^screen_\d+$/.test(key) || !screens[key]) return;
+    const val = saved[key];
+    if(val && typeof val === 'object' && Number.isFinite(val.x) && Number.isFinite(val.y)) {
+      safe[key] = { x: val.x, y: val.y };
+    }
+  });
+  return safe;
+}
+
+// Restore a Combined view arrangement from a project file.
 function applyCombinedViewSaveState(state) {
   combinedSelectedScreens.clear();
+  combinedScreenPositions = {};
   if(!state || typeof state !== 'object' || Array.isArray(state)) return;
 
   if(Array.isArray(state.selected)) {
@@ -589,24 +577,29 @@ function applyCombinedViewSaveState(state) {
     });
   }
 
-  if(state.positions && typeof state.positions === 'object' && !Array.isArray(state.positions)) {
-    const safe = {};
-    Object.keys(state.positions).forEach(key => {
-      if(!isSafeKey(key) || !/^screen_\d+$/.test(key)) return;
-      const val = state.positions[key];
-      if(val && typeof val === 'object' && typeof val.x === 'number' && typeof val.y === 'number') {
-        safe[key] = { x: val.x, y: val.y };
-      }
-    });
-    combinedScreenPositions = safe;
-    saveCombinedPositions();
+  if(state.placements) {
+    combinedScreenPositions = readCombinedPositions(state.placements);
+  } else {
+    convertCombinedPixelOffsets(readCombinedPositions(state.positions), state.panelSize);
   }
 
-  combinedSavedPanelSize = (typeof state.panelSize === 'number' && state.panelSize > 0)
-    ? state.panelSize
-    : 0;
   combinedManualAdjust = state.manualAdjust === true;
   updateManualAdjustButton();
+}
+
+// Files saved up to v2.11.274 hold each screen's drag as a pixel offset from its place in the
+// side-by-side row, at the panel size of the time. Work out where that put every screen.
+function convertCombinedPixelOffsets(offsets, savedPanelSize) {
+  const ids = combinedSelectedScreenIdsInOrder();
+  if(!ids.some(id => offsets[id] && (offsets[id].x !== 0 || offsets[id].y !== 0))) return;
+  const panelSize = (typeof savedPanelSize === 'number' && savedPanelSize > 0) ? savedPanelSize : 40;
+  const gapUnits = Math.max(10, Math.min(20, panelSize / 2)) / panelSize;
+  const row = combinedPlacements(ids, gapUnits);
+  row.forEach((place, screenId) => {
+    const offset = offsets[screenId] || { x: 0, y: 0 };
+    combinedScreenPositions[screenId] = { x: place.x + offset.x / panelSize, y: place.y + offset.y / panelSize };
+  });
+  keepCombinedArrangementOnCanvas();
 }
 
 // Get screen at position for dragging (checks screen label area)
@@ -621,28 +614,14 @@ function getCombinedScreenAtPosition(canvas, clientX, clientY) {
   // Check each screen top-most first (screens are painted in array order,
   // so the last one is drawn on top) - include label area above panels for
   // easier dragging.
-  const allPanels = getAllPanels();
   const labelHeight = 25; // Height above panels for label
   for(let i = combinedScreenDimensions.length - 1; i >= 0; i--) {
     const dim = combinedScreenDimensions[i];
 
-    let screenX, screenY, drawPanelSize;
-    if(combinedMirrorCanvas) {
-      const dataCanvasX = dim.data.canvasX || 0;
-      const dataCanvasY = dim.data.canvasY || 0;
-      const panelType = dim.data.panelType || 'CB5_MKII';
-      const panelInfo = allPanels[panelType];
-      const pixelWidth = panelInfo ? panelInfo.res_x : 176;
-      screenX = combinedLeftPadding + (dataCanvasX / pixelWidth) * combinedPanelSize;
-      screenY = combinedTopPadding + (dataCanvasY / pixelWidth) * combinedPanelSize;
-      drawPanelSize = combinedPanelSize;
-    } else {
-      const zoomFactor = combinedZoomLevel / 100;
-      const customPos = combinedScreenPositions[dim.screenId] || { x: 0, y: 0 };
-      screenX = combinedLeftPadding + (dim.x + customPos.x) * zoomFactor;
-      screenY = combinedTopPadding + customPos.y * zoomFactor;
-      drawPanelSize = combinedPanelSize;
-    }
+    const zoomFactor = combinedZoomLevel / 100;
+    const screenX = combinedLeftPadding + dim.x * zoomFactor;
+    const screenY = combinedTopPadding + dim.y * zoomFactor;
+    const drawPanelSize = combinedPanelSize;
 
     const geo = combinedRowGeometry(dim.data, drawPanelSize);
     const actualPanelWidth = drawPanelSize;
@@ -705,16 +684,16 @@ function moveCombinedDrag(canvas, clientX, clientY) {
 }
 
 function applyCombinedDrag(canvas) {
+  const dim = combinedScreenDimensions.find(d => d.screenId === combinedDragState.screenDim.screenId);
+  if(!dim) return;
+  pinCombinedScreens();
   const rect = canvas.getBoundingClientRect();
-  // Store positions in unzoomed units so they work correctly at any zoom level
-  // The drag movement is in screen pixels, convert to canvas pixels, then to unzoomed units
+  // Pointer movement is in page pixels; dim.x / dim.y are unzoomed canvas pixels
   const zoomFactor = combinedZoomLevel / 100;
-  const dx = (combinedDragState.lastX - combinedDragState.startX) * (canvas.width / rect.width) / zoomFactor;
-  const dy = (combinedDragState.lastY - combinedDragState.startY) * (canvas.height / rect.height) / zoomFactor;
-  combinedScreenPositions[combinedDragState.screenDim.screenId] = {
-    x: combinedDragState.startPosX + dx,
-    y: combinedDragState.startPosY + dy
-  };
+  dim.x = combinedDragState.startPosX + (combinedDragState.lastX - combinedDragState.startX) * (canvas.width / rect.width) / zoomFactor;
+  dim.y = combinedDragState.startPosY + (combinedDragState.lastY - combinedDragState.startY) * (canvas.height / rect.height) / zoomFactor;
+  const panelSize = dim.width / dim.pw;
+  combinedScreenPositions[dim.screenId] = { x: dim.x / panelSize, y: dim.y / panelSize };
   redrawCombinedCanvas('combinedStandardCanvas');
 }
 
@@ -732,7 +711,7 @@ function endCombinedDrag() {
   canvas.style.cursor = '';
   if(!combinedDragState.moved) return;
   combinedDragState.moved = false;
-  saveCombinedPositions();
+  keepCombinedArrangementOnCanvas();
   renderCombinedView();
 }
 
@@ -745,13 +724,10 @@ function setupCombinedDragHandlers() {
 // Reset all screen positions in Combined view
 function resetCombinedPositions() {
   combinedScreenPositions = {};
-  combinedMirrorCanvas = false;
   combinedManualAdjust = false;
   combinedZoomLevel = 100; // Reset zoom to 100%
   updateCombinedZoomDisplay();
-  updateMirrorCanvasButton();
   updateManualAdjustButton();
-  saveCombinedPositions();
   renderCombinedView();
 }
 
@@ -777,143 +753,6 @@ function updateManualAdjustButton() {
   }
 }
 
-// Mirror Canvas Layout mode
-let combinedMirrorCanvas = false;
-
-// Toggle mirroring of Canvas view layout positions
-function toggleMirrorCanvasLayout() {
-  combinedMirrorCanvas = !combinedMirrorCanvas;
-
-  if(combinedMirrorCanvas) {
-    // Copy positions from Canvas view to Combined view
-    mirrorCanvasPositions();
-    // Auto-fit zoom to show all screens
-    autoFitCombinedZoom();
-  } else {
-    // Clear mirrored positions and use default/custom positions
-    combinedScreenPositions = {};
-    saveCombinedPositions();
-    // Reset zoom to 100%
-    combinedZoomLevel = 100;
-    updateCombinedZoomDisplay();
-  }
-
-  updateMirrorCanvasButton();
-  renderCombinedView();
-}
-
-// Copy positions from Canvas view to Combined view
-function mirrorCanvasPositions() {
-  // Get all screen canvas positions and convert to Combined view coordinates
-  const allPanels = getAllPanels();
-  const selectedIds = Array.from(combinedSelectedScreens);
-
-  if(selectedIds.length === 0) return;
-
-  // Find the bounds of all SELECTED screens in Canvas view (pixel coordinates)
-  let minCanvasX = Infinity, minCanvasY = Infinity;
-
-  selectedIds.forEach(screenId => {
-    const screen = screens[screenId];
-    if(!screen || !screen.data) return;
-
-    const data = screen.data;
-    const canvasX = data.canvasX || 0;
-    const canvasY = data.canvasY || 0;
-
-    minCanvasX = Math.min(minCanvasX, canvasX);
-    minCanvasY = Math.min(minCanvasY, canvasY);
-  });
-
-  if(minCanvasX === Infinity) return;
-
-  // Get a reference panel for pixel-to-panel conversion
-  // Use the first selected screen's panel type
-  const firstScreen = screens[selectedIds[0]];
-  const refPanelType = firstScreen?.data?.panelType || 'CB5_MKII';
-  const refPanel = allPanels[refPanelType];
-  if(!refPanel) return;
-
-  // Pixel size of one panel in the Canvas view
-  const pixelsPerPanel = refPanel.res_x; // Assuming square-ish panels for simplicity
-
-  // Combined view panel size (will be recalculated in renderCombinedView)
-  const combinedPanelPx = combinedPanelSize || 40;
-
-  // Scale factor: Combined pixels per Canvas pixel
-  const scale = combinedPanelPx / pixelsPerPanel;
-
-  // Convert Canvas positions directly to Combined view absolute positions
-  combinedScreenPositions = {};
-
-  selectedIds.forEach((screenId, index) => {
-    const screen = screens[screenId];
-    if(!screen || !screen.data) return;
-
-    const data = screen.data;
-    const pw = data.panelsWide || 0;
-    const ph = data.panelsHigh || 0;
-    if(pw === 0 || ph === 0) return;
-
-    // Get Canvas position (pixel-based)
-    const canvasX = data.canvasX || 0;
-    const canvasY = data.canvasY || 0;
-
-    // Position relative to top-left of all selected screens
-    const relativeCanvasX = canvasX - minCanvasX;
-    const relativeCanvasY = canvasY - minCanvasY;
-
-    // Convert to Combined view coordinates
-    const combinedX = relativeCanvasX * scale;
-    const combinedY = relativeCanvasY * scale;
-
-    // Calculate what the default X position would be (side-by-side)
-    let defaultX = 0;
-    const gap = Math.max(10, Math.min(20, combinedPanelPx / 2));
-    for(let i = 0; i < index; i++) {
-      const prevScreen = screens[selectedIds[i]];
-      if(prevScreen && prevScreen.data) {
-        defaultX += (prevScreen.data.panelsWide || 0) * combinedPanelPx + gap;
-      }
-    }
-
-    // Store as offset from default position
-    combinedScreenPositions[screenId] = {
-      x: combinedX - defaultX,
-      y: combinedY
-    };
-  });
-
-  saveCombinedPositions();
-}
-
-// Update the mirror canvas button state
-function updateMirrorCanvasButton() {
-  const btn = document.getElementById('mirrorCanvasBtn');
-  const status = document.getElementById('mirrorCanvasStatus');
-
-  if(btn) {
-    if(combinedMirrorCanvas) {
-      btn.classList.add('active');
-      btn.style.background = 'var(--primary)';
-      btn.style.color = '#fff';
-      btn.style.textShadow = '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000';
-    } else {
-      btn.classList.remove('active');
-      btn.style.background = 'transparent';
-      btn.style.color = '#9ca3af';
-      btn.style.textShadow = 'none';
-    }
-  }
-
-  if(status) {
-    status.textContent = combinedMirrorCanvas ? '✓ Mirroring' : '';
-  }
-}
-
-// Load positions on startup
-loadCombinedPositions();
-
 // Adjust zoom level for combined standard layout
 function adjustCombinedZoom(delta) {
   combinedZoomLevel = Math.max(50, Math.min(200, combinedZoomLevel + delta));
@@ -936,16 +775,6 @@ function updateCombinedZoomDisplay() {
   }
 }
 
-// Auto-fit zoom to show all screens comfortably
-function autoFitCombinedZoom() {
-  // When toggling mirror canvas ON, just keep zoom at 100%
-  // The mirrored view uses the same panel sizes as non-mirrored at 100% zoom
-  // User can manually zoom out if needed
-  combinedZoomLevel = 100;
-  updateCombinedZoomDisplay();
-}
-
-// Get panel and screen at position in Combined standard canvas
 function getCombinedPanelAtPosition(canvas, clientX, clientY) {
   const entries = combinedHitGeometry[canvas.id];
   if(!entries) return null;
@@ -1883,8 +1712,8 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
         combinedDragState.screenDim = screenDim;
         combinedDragState.startX = e.clientX;
         combinedDragState.startY = e.clientY;
-        combinedDragState.startPosX = combinedScreenPositions[screenDim.screenId]?.x || 0;
-        combinedDragState.startPosY = combinedScreenPositions[screenDim.screenId]?.y || 0;
+        combinedDragState.startPosX = screenDim.x;
+        combinedDragState.startPosY = screenDim.y;
         canvas.style.cursor = 'grabbing';
         e.preventDefault();
       }
@@ -1979,8 +1808,8 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
         combinedDragState.screenDim = screenDim;
         combinedDragState.startX = touch.clientX;
         combinedDragState.startY = touch.clientY;
-        combinedDragState.startPosX = combinedScreenPositions[screenDim.screenId]?.x || 0;
-        combinedDragState.startPosY = combinedScreenPositions[screenDim.screenId]?.y || 0;
+        combinedDragState.startPosX = screenDim.x;
+        combinedDragState.startPosY = screenDim.y;
         e.preventDefault();
       }
     } else if(!(allowScreenDrag && combinedManualAdjust)) {
@@ -2213,15 +2042,6 @@ function toggleCombinedScreen(screenId) {
     combinedSelectedScreens.add(screenId);
   }
 
-  // Reset custom positions when toggling screens to keep layout neat
-  // (unless in manual adjust mode where user is actively positioning)
-  if(!combinedManualAdjust) {
-    combinedScreenPositions = {};
-    combinedMirrorCanvas = false;
-    updateMirrorCanvasButton();
-    saveCombinedPositions();
-  }
-
   // Re-apply the active power toggles to the new selection: a screen toggled off leaves the
   // distro group / stops being balanced, and a screen toggled on joins. Either way the whole
   // group's load moves, so every member's cached numbers have to be rebuilt — see
@@ -2237,6 +2057,9 @@ function toggleCombinedScreen(screenId) {
 
   // Re-initialize to update button states and render
   initCombinedView();
+
+  // A screen added to an arranged view stays where it was just put
+  if([...combinedSelectedScreens].some(id => combinedScreenPositions[id])) pinCombinedScreens();
 }
 
 // Render the combined view with all selected screens side by side
@@ -2288,6 +2111,7 @@ function renderCombinedView() {
   let totalWidth = 0;
   let maxHeight = 0;
   const screenDimensions = [];
+  const placements = combinedPlacements(selectedScreenIds, gap / panelSize);
 
   selectedScreenIds.forEach((screenId, index) => {
     const screen = screens[screenId];
@@ -2316,7 +2140,9 @@ function renderCombinedView() {
         ph,
         width,
         height,
-        x: totalWidth + (index > 0 ? gap : 0)
+        // Rounded so panel units × panel size doesn't land a hair under a whole pixel
+        x: Math.round(placements.get(screenId).x * panelSize * 1000) / 1000,
+        y: Math.round(placements.get(screenId).y * panelSize * 1000) / 1000
       });
 
       totalWidth += width + (index > 0 ? gap : 0);
@@ -2377,49 +2203,19 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
   const canvas = document.getElementById('combinedStandardCanvas');
   if(!canvas) return;
 
-  // Get panel pixel dimensions to calculate scale factor from canvas view to combined view
-  const allPanels = getAllPanels();
-
-  // When mirroring, calculate a pixel scale that makes panels the same size as non-mirrored mode
-  // We use a single scale factor: zoomedPanelSize / referencePixelWidth
-  // This way, at 100% zoom, mirrored panels are the same size as non-mirrored panels
   const zoomedPanelSize = panelSize * (combinedZoomLevel / 100);
-  const referencePixelWidth = 176; // CB5 pixel width as reference
-  let pixelScale = zoomedPanelSize / referencePixelWidth;
-  if(pixelScale < 0.05) pixelScale = 0.05;
 
-  // Store globally for hit detection functions
-  combinedPixelScale = pixelScale;
-
-  // Calculate canvas size with positions (use canvas positions only when mirroring is enabled)
+  // Calculate canvas size with positions
   // Start with no assumptions - calculate actual bounds from screen positions
   let minX = Infinity, maxX = 0, minY = Infinity, maxY = 0;
   const zoomFactor = combinedZoomLevel / 100;
   const leftPad = 20; // Use different name to avoid conflict with leftPadding below
 
   screenDimensions.forEach(dim => {
-    let scaledX, scaledY, screenWidth, screenHeight;
-
-    if(combinedMirrorCanvas) {
-      // Use canvas positions - convert from pixel coordinates to panel-based layout
-      const canvasX = dim.data.canvasX || 0;
-      const canvasY = dim.data.canvasY || 0;
-      const panelType = dim.data.panelType || 'CB5_MKII';
-      const panelInfo = allPanels[panelType];
-      const pixelWidth = panelInfo ? panelInfo.res_x : 176;
-      scaledX = (canvasX / pixelWidth) * zoomedPanelSize;
-      scaledY = (canvasY / pixelWidth) * zoomedPanelSize;
-      screenWidth = dim.pw * zoomedPanelSize;
-      screenHeight = dim.ph * zoomedPanelSize;
-    } else {
-      // Use custom positions or default horizontal layout
-      // Scale both base position and custom offset by zoom factor
-      const customPos = combinedScreenPositions[dim.screenId] || { x: 0, y: 0 };
-      scaledX = (dim.x + customPos.x) * zoomFactor;
-      scaledY = customPos.y * zoomFactor;
-      screenWidth = dim.pw * zoomedPanelSize;
-      screenHeight = dim.ph * zoomedPanelSize;
-    }
+    const scaledX = dim.x * zoomFactor;
+    const scaledY = dim.y * zoomFactor;
+    const screenWidth = dim.width * zoomFactor;
+    const screenHeight = dim.height * zoomFactor;
 
     // Calculate actual screen bounds on canvas
     const screenLeft = leftPad + scaledX;
@@ -2435,12 +2231,11 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
 
   // Add padding around all content
   const paddingX = 40;
-  const paddingY = 60;
 
   // Canvas must be large enough to show all screens with padding
   // Handle case where screens might have negative positions
   const contentWidth = maxX - Math.min(0, minX) + paddingX;
-  const contentHeight = maxY - Math.min(0, minY) + paddingY;
+  const contentHeight = maxY - Math.min(0, minY) + topPadding;
 
   const adjustedWidth = Math.max(canvasWidth * zoomFactor, contentWidth);
   const adjustedHeight = Math.max(canvasHeight * zoomFactor, contentHeight);
@@ -2460,36 +2255,15 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
   screenDimensions.forEach(dim => {
     const { screen, data, pw, ph, x, screenId } = dim;
 
-    let screenX, screenY, actualPanelSize;
-    if(combinedMirrorCanvas) {
-      // Use canvas positions with pixel scale for positioning only
-      const canvasX = data.canvasX || 0;
-      const canvasY = data.canvasY || 0;
-      // Get this screen's panel pixel width to properly scale its position
-      const panelType = data.panelType || 'CB5_MKII';
-      const panelInfo = allPanels[panelType];
-      const pixelWidth = panelInfo ? panelInfo.res_x : 176;
-      // Convert pixel position to panel units, then to display pixels
-      screenX = leftPadding + (canvasX / pixelWidth) * zoomedPanelSize;
-      screenY = topPadding + (canvasY / pixelWidth) * zoomedPanelSize;
-      // Use same panel size as non-mirrored mode for consistent appearance
-      actualPanelSize = zoomedPanelSize;
-    } else {
-      // Use custom positions or default horizontal layout
-      // Scale both base position and custom offset by zoom factor
-      const zoomFactor = combinedZoomLevel / 100;
-      const customPos = combinedScreenPositions[screenId] || { x: 0, y: 0 };
-      screenX = leftPadding + (x + customPos.x) * zoomFactor;
-      screenY = topPadding + customPos.y * zoomFactor;
-      actualPanelSize = zoomedPanelSize;
-    }
+    const screenX = leftPadding + x * zoomFactor;
+    const screenY = topPadding + dim.y * zoomFactor;
 
     // Publish what this screen was drawn at, for hit detection + the selection overlay
     hitEntries.push({
       screenId, screen, data, pw,
       screenX, screenY,
-      panelWidth: actualPanelSize,
-      geo: combinedRowGeometry(data, actualPanelSize)
+      panelWidth: zoomedPanelSize,
+      geo: combinedRowGeometry(data, zoomedPanelSize)
     });
 
     // Get screen colors for checkerboard pattern (same as original)
@@ -2519,8 +2293,7 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
     }
 
     // Draw panels with checkerboard pattern (same as original)
-    // Use actualPanelSize for mirroring mode, zoomedPanelSize for normal mode
-    const drawPanelSize = combinedMirrorCanvas ? actualPanelSize : zoomedPanelSize;
+    const drawPanelSize = zoomedPanelSize;
 
     // Calculate panel height for CB5_MKII (rectangular) vs other panels (square)
     const screenPanelType = data.panelType || 'CB5_MKII';
@@ -2636,20 +2409,10 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
 }
 
 // Where a screen sits on the unzoomed power/data/structure canvases. Same placement as
-// renderCombinedStandardLayout() — mirrored Canvas positions or the manual drag offsets —
-// so every combined layout arranges the screens exactly like the standard one.
+// renderCombinedStandardLayout(), so every combined layout arranges the screens exactly
+// like the standard one.
 function combinedScreenOrigin(dim, panelSize, topPadding) {
-  const leftPadding = 20;
-  if(combinedMirrorCanvas) {
-    const panelInfo = getAllPanels()[dim.data.panelType || 'CB5_MKII'];
-    const pixelWidth = panelInfo ? panelInfo.res_x : 176;
-    return {
-      x: leftPadding + ((dim.data.canvasX || 0) / pixelWidth) * panelSize,
-      y: topPadding + ((dim.data.canvasY || 0) / pixelWidth) * panelSize
-    };
-  }
-  const customPos = combinedScreenPositions[dim.screenId] || { x: 0, y: 0 };
-  return { x: leftPadding + dim.x + customPos.x, y: topPadding + customPos.y };
+  return { x: 20 + dim.x, y: topPadding + dim.y };
 }
 
 // Canvas size that fits every screen at its combinedScreenOrigin(), never smaller than the
@@ -2717,7 +2480,7 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
 
   screenDimensions.forEach(dim => {
     const { screen, data, pw, ph, x, screenId } = dim;
-    // Same arrangement as the standard layout (manual drags / mirrored Canvas positions)
+    // Same arrangement as the standard layout
     const { x: screenX, y: screenY } = combinedScreenOrigin(dim, panelSize, topPadding);
 
     // Publish what this screen was drawn at, for hit detection + the selection overlay.
@@ -3186,7 +2949,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
 
   screenDimensions.forEach(dim => {
     const { screen, data, pw, ph, x, screenId } = dim;
-    // Same arrangement as the standard layout (manual drags / mirrored Canvas positions)
+    // Same arrangement as the standard layout
     const { x: screenX, y: screenY } = combinedScreenOrigin(dim, panelSize, topPadding);
 
     // Publish what this screen was drawn at, for hit detection + the selection overlay.
@@ -3665,7 +3428,7 @@ function renderCombinedStructureLayout(screenDimensions, canvasWidth, canvasHeig
 
   screenDimensions.forEach(dim => {
     const { screen, data, pw, ph, x, screenId } = dim;
-    // Same arrangement as the standard layout (manual drags / mirrored Canvas positions)
+    // Same arrangement as the standard layout
     const { x: screenX } = combinedScreenOrigin(dim, panelSize, topPadding);
     const screenTop = structTops[screenId];
     const structureType = data.structureType || 'hanging';

@@ -742,6 +742,8 @@ function deleteScreen(screenId) {
   }
 
   delete screens[screenId];
+  combinedSelectedScreens.delete(screenId);
+  delete combinedScreenPositions[screenId];
 
   // Remove screen from all canvases' visibility tracking
   Object.keys(canvases).forEach(canvasId => {

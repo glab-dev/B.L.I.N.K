@@ -26,7 +26,7 @@ Trace every path where external data enters the app:
 
 ### 3. localStorage Security
 
-For each localStorage key (`ledcalc_custom_panels`, `ledcalc_custom_processors`, `ledcalc_combined_positions`, `dismissedUpdateVersion`):
+For each localStorage key (`ledcalc_custom_panels`, `ledcalc_custom_processors`, `dismissedUpdateVersion`):
 - Is data validated when read back? (JSON.parse can throw on malformed data)
 - Are unexpected types/structures handled gracefully?
 - Could a malicious localStorage value cause XSS or break the app?

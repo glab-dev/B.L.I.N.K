@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.276', date: '2026-12-06', notes: 'Line up Combined structure panels with Standard and only drop screens under another' },
   { version: '2.11.275', date: '2026-12-06', notes: 'Keep arranged Combined screens in place when screens are added, resized or reloaded' },
   { version: '2.11.274', date: '2026-12-06', notes: 'Speed up Combined view dragging, Share Distro, Undo and project loading on big projects' },
   { version: '2.11.273', date: '2026-12-01', notes: 'Apply typed number fields on commit so the canvas never jumps mid-typing' },

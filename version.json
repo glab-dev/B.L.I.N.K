@@ -1,5 +1,5 @@
 {
-  "version": "2.11.275",
+  "version": "2.11.276",
   "updated": "2026-12-06",
-  "changelog": "Keep arranged Combined screens in place when screens are added, resized or reloaded"
+  "changelog": "Line up Combined structure panels with Standard and only drop screens under another"
 }

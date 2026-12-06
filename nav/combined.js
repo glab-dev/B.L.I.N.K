@@ -3382,39 +3382,44 @@ function renderCombinedStructureLayout(screenDimensions, canvasWidth, canvasHeig
   const bumperHeight = screenDimensions.length ? Math.max(...screenDimensions.map(dim => bumperHeightOf(dim.data))) : Math.max(25, panelSize * 0.7);
   ({ width: canvasWidth, height: canvasHeight } = combinedArrangedCanvasSize(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding));
 
-  // Each screen here is drawn taller than in the standard layout — name label above, top
-  // bumpers pushing the panels down, bottom bumpers below — so a screen placed under another
-  // would run into it. Push such screens down until there's a clear gap, and lift the whole
-  // arrangement if a label would fall off the top edge.
+  // Panels sit where the standard layout has them, with the name label and top bumpers above
+  // and bottom bumpers below. A screen directly under another needs room for those, so it is
+  // pushed down until there's a clear gap; screens beside it stay put. The whole arrangement
+  // then moves down together if a label would fall off the top edge.
   const labelSpace = 30;
   const stackGap = 15;
   const structBoxes = screenDimensions.map(dim => {
     const origin = combinedScreenOrigin(dim, panelSize, topPadding);
     const bumpers = dim.data.bumpers || [];
-    const totalH = combinedRowGeometry(dim.data, panelSize).totalH;
+    const bumperSpace = bumperHeightOf(dim.data) + 5;
     return {
       screenId: dim.screenId,
+      left: origin.x,
+      right: origin.x + dim.width,
       y: origin.y,
-      bottom: origin.y + totalH,
-      below: (bumpers.some(b => b.position === 'top') ? bumperHeightOf(dim.data) + 5 : 0) + totalH +
-             (bumpers.some(b => b.position === 'bottom') ? bumperHeightOf(dim.data) + 5 : 0),
+      bottom: origin.y + dim.height,
+      above: bumpers.some(b => b.position === 'top') ? bumperSpace : 0,
+      below: bumpers.some(b => b.position === 'bottom') ? bumperSpace : 0,
       shift: 0
     };
   }).sort((a, b) => a.y - b.y);
   structBoxes.forEach((box, i) => {
     for(let j = 0; j < i; j++) {
-      const above = structBoxes[j];
-      if(above.bottom > box.y) continue;
-      box.shift = Math.max(box.shift, above.y + above.shift + above.below + stackGap - (box.y - labelSpace));
+      const upper = structBoxes[j];
+      // Screens are placed by hand, so edges that overlap slightly still count as touching
+      if(upper.bottom - box.y > panelSize / 2) continue;
+      if(Math.min(upper.right, box.right) - Math.max(upper.left, box.left) < panelSize / 4) continue;
+      box.shift = Math.max(box.shift, upper.bottom + upper.shift + upper.below + stackGap + labelSpace + box.above - box.y);
     }
   });
-  const minStructTop = Math.min(...structBoxes.map(box => box.y + box.shift - labelSpace));
+  const minStructTop = Math.min(...structBoxes.map(box => box.y + box.shift - box.above - labelSpace));
   const structLift = Math.max(0, 10 - minStructTop);
-  const structTops = {};
+  const structTops = {}; // top of each screen's bumpers, or of its panels when it has none on top
   let structBottom = 0;
   structBoxes.forEach(box => {
-    structTops[box.screenId] = box.y + box.shift + structLift;
-    structBottom = Math.max(structBottom, structTops[box.screenId] + box.below);
+    const drop = box.shift + structLift;
+    structTops[box.screenId] = box.y - box.above + drop;
+    structBottom = Math.max(structBottom, box.bottom + box.below + drop);
   });
 
   canvas.width = canvasWidth;

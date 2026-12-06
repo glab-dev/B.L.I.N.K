@@ -297,4 +297,18 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await expect(page.locator('#screenTabsContainer .screen-tab')).toHaveCount(1);
     });
   });
+
+  for (const layout of ['Power', 'Data', 'Structure']) {
+    test(`should zoom the ${layout} layout on its own`, async ({ page }) => {
+      const widths = () => page.evaluate(() => ['Standard', 'Power', 'Data', 'Structure']
+        .map(k => (document.getElementById(`combined${k}Canvas`) as HTMLCanvasElement).width));
+      const index = ['Standard', 'Power', 'Data', 'Structure'].indexOf(layout);
+      const before = await widths();
+      await page.locator(`#combined${layout}ZoomInput`).fill('150');
+      await page.locator(`#combined${layout}ZoomInput`).press('Tab');
+      const after = await widths();
+      expect(after[index]).toBeCloseTo(before[index] * 1.5, -1);
+      after.forEach((w, i) => { if (i !== index) expect(w).toBe(before[i]); });
+    });
+  }
 });

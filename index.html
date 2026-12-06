@@ -3572,6 +3572,14 @@
             <span class="toggle-label toggle-label-block">Share Distro</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedShareDistroBtn" onclick="toggleCombinedShareDistro()">Off</button>
           </div>
+          <div class="flex-noshrink">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="slider-toggle">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', -10)" title="Zoom Out">−</button>
+              <input type="number" id="combinedPowerZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedPowerCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Power layout zoom percentage">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', 10)" title="Zoom In">+</button>
+            </div>
+          </div>
         </div>
         <div id="combinedPowerCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedPowerCanvas"></canvas>
@@ -3620,6 +3628,14 @@
             <span class="toggle-label toggle-label-block">Data Redun.</span>
             <button type="button" class="toggle-btn toggle-btn-standalone active" id="combinedDataRedundancyBtn" title="Applies to all selected screens" onclick="toggleCombinedDataRedundancy()">On</button>
           </div>
+          <div class="flex-noshrink">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="slider-toggle">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', -10)" title="Zoom Out">−</button>
+              <input type="number" id="combinedDataZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedDataCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Data layout zoom percentage">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', 10)" title="Zoom In">+</button>
+            </div>
+          </div>
         </div>
         <div id="combinedDataCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedDataCanvas"></canvas>
@@ -3635,6 +3651,16 @@
         <span>Structure Layout (Combined)<button class="layout-collapse-btn" onclick="toggleLayoutCollapse('combinedStructureContainer')" id="combinedStructureCollapseBtn" title="Minimize">▼</button></span>
       </div>
       <div class="layout-content" id="combinedStructureContent">
+        <div class="layout-toggle-row">
+          <div class="flex-noshrink">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="slider-toggle">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', -10)" title="Zoom Out">−</button>
+              <input type="number" id="combinedStructureZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedStructureCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Structure layout zoom percentage">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', 10)" title="Zoom In">+</button>
+            </div>
+          </div>
+        </div>
         <div id="combinedStructureCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedStructureCanvas"></canvas>
         </div>
@@ -4145,8 +4171,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.277';
-const APP_CHANGELOG = 'Add block tabs to the Combined view and group screen tabs by block';
+const APP_VERSION = '2.11.278';
+const APP_CHANGELOG = 'Add separate zoom controls to the Combined power, data and structure layouts';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

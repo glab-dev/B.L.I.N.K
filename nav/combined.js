@@ -218,10 +218,9 @@ function clearAllCombinedSelections() {
 }
 
 // Geometry each combined renderer ACTUALLY drew, keyed by canvas id, so hit detection and the
-// selection overlay can never disagree with the pixels on screen. The standard canvas applies
-// zoom / custom drag positions / mirroring while the power+data canvases draw a plain
-// left-to-right row at the unzoomed panel size — re-deriving that in the hit-test would be
-// right at 100% zoom and silently wrong everywhere else.
+// selection overlay can never disagree with the pixels on screen. Each canvas has its own
+// zoom — re-deriving that in the hit-test would be right at 100% and silently wrong
+// everywhere else.
 // canvasId -> [{ screenId, screen, data, pw, screenX, screenY, panelWidth, geo }]
 let combinedHitGeometry = {};
 
@@ -789,6 +788,29 @@ function setCombinedZoom(level) {
   combinedZoomLevel = Math.max(50, Math.min(200, level));
   updateCombinedZoomDisplay();
   renderCombinedView();
+}
+
+// The power, data and structure layouts each have their own zoom. They are drawn at the normal
+// size on a scaled canvas, so everything in them grows together and text stays sharp.
+const combinedLayoutZoom = {
+  combinedPowerCanvas: 100,
+  combinedDataCanvas: 100,
+  combinedStructureCanvas: 100
+};
+
+function adjustCombinedLayoutZoom(canvasId, delta) {
+  setCombinedLayoutZoom(canvasId, combinedLayoutZoom[canvasId] + delta);
+}
+
+function setCombinedLayoutZoom(canvasId, level) {
+  combinedLayoutZoom[canvasId] = Math.max(50, Math.min(200, level || 100));
+  document.getElementById(canvasId.replace('Canvas', 'ZoomInput')).value = combinedLayoutZoom[canvasId];
+  redrawCombinedCanvas(canvasId);
+}
+
+// PDFs always get the layout at its normal size
+function combinedLayoutZoomFactor(canvasId) {
+  return pdfWhiteBgMode ? 1 : combinedLayoutZoom[canvasId] / 100;
 }
 
 // Update zoom display
@@ -2226,6 +2248,7 @@ function redrawCombinedCanvas(canvasId) {
   if(canvasId === 'combinedStandardCanvas') renderCombinedStandardLayout(...combinedRenderArgs);
   else if(canvasId === 'combinedPowerCanvas') renderCombinedPowerLayout(...combinedRenderArgs);
   else if(canvasId === 'combinedDataCanvas') renderCombinedDataLayout(...combinedRenderArgs);
+  else if(canvasId === 'combinedStructureCanvas') renderCombinedStructureLayout(...combinedRenderArgs);
 }
 
 // Render combined standard layout
@@ -2438,7 +2461,7 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
   drawCombinedSelectionOverlay(ctx, 'combinedStandardCanvas');
 }
 
-// Where a screen sits on the unzoomed power/data/structure canvases. Same placement as
+// Where a screen sits on the power/data/structure canvases, before their zoom. Same placement as
 // renderCombinedStandardLayout(), so every combined layout arranges the screens exactly
 // like the standard one.
 function combinedScreenOrigin(dim, panelSize, topPadding) {
@@ -2494,9 +2517,11 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
   if(!canvas) return;
 
   ({ width: canvasWidth, height: canvasHeight } = combinedArrangedCanvasSize(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding));
-  canvas.width = canvasWidth;
-  canvas.height = canvasHeight;
+  const zoom = combinedLayoutZoomFactor(canvas.id);
+  canvas.width = canvasWidth * zoom;
+  canvas.height = canvasHeight * zoom;
   const ctx = canvas.getContext('2d');
+  ctx.scale(zoom, zoom);
 
   // Background — white in eco/greyscale print mode, black in normal mode
   ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode) ? '#ffffff' : '#000';
@@ -2514,12 +2539,12 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
     const { x: screenX, y: screenY } = combinedScreenOrigin(dim, panelSize, topPadding);
 
     // Publish what this screen was drawn at, for hit detection + the selection overlay.
-    // Note this canvas draws at the UNZOOMED panelSize, unlike the standard canvas.
+    // In canvas pixels, so with this layout's zoom applied.
     hitEntries.push({
       screenId, screen, data, pw,
-      screenX, screenY,
-      panelWidth: panelSize,
-      geo: combinedRowGeometry(data, panelSize)
+      screenX: screenX * zoom, screenY: screenY * zoom,
+      panelWidth: panelSize * zoom,
+      geo: combinedRowGeometry(data, panelSize * zoom)
     });
 
     // Properly convert deletedPanels to Set (may be array from JSON or Set with Array iterator)
@@ -2678,6 +2703,7 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
     ctx.fillText(screen.name, screenX + (pw * panelSize) / 2, screenY - 10);
   });
 
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // the selection outlines use the canvas pixels recorded here
   recordCombinedHitGeometry('combinedPowerCanvas', hitEntries);
   drawCombinedSelectionOverlay(ctx, 'combinedPowerCanvas');
 }
@@ -2966,9 +2992,11 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
   if(!canvas) return;
 
   ({ width: canvasWidth, height: canvasHeight } = combinedArrangedCanvasSize(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding));
-  canvas.width = canvasWidth;
-  canvas.height = canvasHeight;
+  const zoom = combinedLayoutZoomFactor(canvas.id);
+  canvas.width = canvasWidth * zoom;
+  canvas.height = canvasHeight * zoom;
   const ctx = canvas.getContext('2d');
+  ctx.scale(zoom, zoom);
 
   // Background — white in eco/greyscale print mode, black in normal mode
   ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode) ? '#ffffff' : '#000';
@@ -2983,12 +3011,12 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     const { x: screenX, y: screenY } = combinedScreenOrigin(dim, panelSize, topPadding);
 
     // Publish what this screen was drawn at, for hit detection + the selection overlay.
-    // Note this canvas draws at the UNZOOMED panelSize, unlike the standard canvas.
+    // In canvas pixels, so with this layout's zoom applied.
     hitEntries.push({
       screenId, screen, data, pw,
-      screenX, screenY,
-      panelWidth: panelSize,
-      geo: combinedRowGeometry(data, panelSize)
+      screenX: screenX * zoom, screenY: screenY * zoom,
+      panelWidth: panelSize * zoom,
+      geo: combinedRowGeometry(data, panelSize * zoom)
     });
 
     // Properly convert deletedPanels to Set (may be array from JSON or Set with Array iterator)
@@ -3135,6 +3163,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.fillText(screen.name, screenX + (pw * drawPanelWidth) / 2, screenY - 10);
   });
 
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // the selection outlines use the canvas pixels recorded here
   recordCombinedHitGeometry('combinedDataCanvas', hitEntries);
   drawCombinedSelectionOverlay(ctx, 'combinedDataCanvas');
 
@@ -3452,13 +3481,16 @@ function renderCombinedStructureLayout(screenDimensions, canvasWidth, canvasHeig
     structBottom = Math.max(structBottom, box.bottom + box.below + drop);
   });
 
-  canvas.width = canvasWidth;
-  canvas.height = Math.max(canvasHeight + bumperHeight * 2 + 20, structBottom + 20); // Extra space for bumpers
+  const zoom = combinedLayoutZoomFactor(canvas.id);
+  canvasHeight = Math.max(canvasHeight + bumperHeight * 2 + 20, structBottom + 20); // Extra space for bumpers
+  canvas.width = canvasWidth * zoom;
+  canvas.height = canvasHeight * zoom;
   const ctx = canvas.getContext('2d');
+  ctx.scale(zoom, zoom);
 
   // Dark background (same as original structure layout)
   ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode) ? '#ffffff' : '#1a1a1a';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
 
   screenDimensions.forEach(dim => {

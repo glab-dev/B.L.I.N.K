@@ -33,7 +33,7 @@ layouts/    — standard, power, data, structure
 structure/  — bumpers, plates, weight, drawing
 interact/   — standard-canvas, touch-gestures
 nav/        — gear, cable-diagram, combined-cable-diagram, canvas, raster, combined,
-              navigation, welcome
+              combined-blocks, navigation, welcome
 export/     — canvas-export, title-block, resolume, pdfLayoutEngine, pdf, pdf-preview,
               export-all, export-modal
 config/     — setup, save-load, gear-codes, distro-wiring, dom-setup
@@ -272,6 +272,8 @@ When fixing bugs or addressing issues:
 - Data flow: input change → `calculate()` → `generateLayout()` → canvas render
 - Undo/redo: call `saveState()` before mutations, max 50 history items
 - Screen data: `saveCurrentScreenData()` persists to `screens[currentScreenId].data`
+- Combined view: `combinedBlocks[]` (the block tabs; `combinedSelectedScreens` is the open block's Set), `combinedScreenPositions{}` in panel units — both saved in the project file's `combinedView`
+- Bulk recalculation: set `isBulkRecalculating` around a loop of `calculate()` calls, then run one normal `calculate()`
 - localStorage keys:
   - `ledcalc_custom_panels` — custom panel specs (JSON)
   - `ledcalc_custom_processors` — custom processor specs (JSON)

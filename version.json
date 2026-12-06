@@ -1,5 +1,5 @@
 {
-  "version": "2.11.277",
+  "version": "2.11.278",
   "updated": "2026-12-06",
-  "changelog": "Add block tabs to the Combined view and group screen tabs by block"
+  "changelog": "Add separate zoom controls to the Combined power, data and structure layouts"
 }

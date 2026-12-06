@@ -7798,7 +7798,10 @@ input[type="number"].spare-qty-input::placeholder {
   min-height: 36px;
   border-left: 2px solid #000;
 }
-#combinedZoomInput {
+#combinedZoomInput,
+#combinedPowerZoomInput,
+#combinedDataZoomInput,
+#combinedStructureZoomInput {
   width: 55px;
   height: 36px;
   text-align: center;
@@ -7808,6 +7811,13 @@ input[type="number"].spare-qty-input::placeholder {
   background: transparent;
   color: #fff;
   padding: 0;
+}
+
+/* Beside the other toggles these match their height: 36px plus the toggle's border */
+#combinedPowerZoomInput,
+#combinedDataZoomInput,
+#combinedStructureZoomInput {
+  min-height: 36px;
 }
 
 /* Combined specs toggles (non-display props) */

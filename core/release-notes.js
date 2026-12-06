@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.278', date: '2026-12-06', notes: 'Add separate zoom controls to the Combined power, data and structure layouts' },
   { version: '2.11.277', date: '2026-12-06', notes: 'Add block tabs to the Combined view and group screen tabs by block' },
   { version: '2.11.276', date: '2026-12-06', notes: 'Line up Combined structure panels with Standard and only drop screens under another' },
   { version: '2.11.275', date: '2026-12-06', notes: 'Keep arranged Combined screens in place when screens are added, resized or reloaded' },

@@ -614,7 +614,7 @@ For shows built in sections, each tab at the top is its own combined page with i
 - A screen is in one block at a time. Screens in another block are dimmed and show that block's name; click one to move it to the open block
 - Processor and data port numbers run on from one block to the next, and Share Distro covers every block
 - Specs, gear list, and exports in the Combined view cover the open block
-- With more than one block, the screen tabs in Complex are grouped by block. Click a block's name to show or hide its screens
+- With more than one block, the screen tabs in Complex are grouped by block. Click a block's name to show or hide its screens underneath. Screens in no block always show
 
 ### Screen Selection
 - Select which screens to include in the combined view

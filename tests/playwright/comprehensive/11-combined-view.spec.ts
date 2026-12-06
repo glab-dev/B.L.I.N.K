@@ -296,6 +296,23 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await groups.nth(1).click();
       await expect(page.locator('#screenTabsContainer .screen-tab')).toHaveCount(1);
     });
+
+    test('put the Complex screen tabs under the block names, with no group for screens in no block', async ({ page }) => {
+      await page.evaluate(() => {
+        addCombinedBlock();
+        toggleCombinedScreen('screen_2');
+        switchAppMode('complex');
+        addNewScreen(); // screen_3, in no block
+        switchToScreen('screen_1');
+      });
+      const strip = page.locator('#screenTabsContainer');
+      await expect(strip.locator('.screen-tab-group')).toHaveCount(2);
+      await expect(strip.locator('[data-screen-id="screen_3"]')).toBeVisible();
+      const lastGroup = await strip.locator('.screen-tab-group').last().boundingBox();
+      const tabs = await strip.locator('.screen-tab').all();
+      expect(tabs.length).toBe(2);
+      for (const tab of tabs) expect((await tab.boundingBox())!.y).toBeGreaterThan(lastGroup!.y + 20);
+    });
   });
 
   for (const layout of ['Power', 'Data', 'Structure']) {

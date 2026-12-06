@@ -152,12 +152,12 @@ function getScreenIdsInOrder() {
 }
 
 // With several Combined blocks the screen tabs are grouped under them, so a big project's
-// tabs can be folded away. Screens in no block come last.
+// tabs can be folded away. Screens in no block have no group and always show.
 function screenTabGroups() {
   const ids = getScreenIdsInOrder();
-  const groups = combinedBlocks.map(b => ({ id: b.id, name: b.name, screenIds: ids.filter(id => b.selected.has(id)) }));
-  groups.push({ id: 'none', name: 'No block', screenIds: ids.filter(id => !combinedBlockOf(id)) });
-  return groups.filter(g => g.screenIds.length > 0);
+  return combinedBlocks
+    .map(b => ({ id: b.id, name: b.name, screenIds: ids.filter(id => b.selected.has(id)) }))
+    .filter(g => g.screenIds.length > 0);
 }
 
 // Groups opened by hand. The open screen's group always shows.
@@ -203,11 +203,15 @@ function renderScreenTabs() {
   };
 
   if(combinedBlocks.length > 1) {
-    screenTabGroups().forEach(group => {
+    // All the groups on top, then the open ones' tabs underneath
+    const groups = screenTabGroups();
+    groups.forEach(group => {
       const open = isScreenTabGroupOpen(group);
       html += `<button type="button" class="screen-tab-group" aria-expanded="${open}" onclick="toggleScreenTabGroup('${group.id}')" title="${open ? 'Hide' : 'Show'} these screens">${open ? '▼' : '▶'} ${escapeHtml(group.name)}${open ? '' : ` (${group.screenIds.length})`}</button>`;
-      if(open) group.screenIds.forEach(addTab);
     });
+    if(groups.length > 0) html += '<div class="screen-tab-break"></div>';
+    groups.filter(isScreenTabGroupOpen).forEach(group => group.screenIds.forEach(addTab));
+    screenIds.filter(id => !combinedBlockOf(id)).forEach(addTab);
   } else {
     screenIds.forEach(addTab);
   }

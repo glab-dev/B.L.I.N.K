@@ -7726,7 +7726,7 @@ input[type="number"].spare-qty-input::placeholder {
   color: var(--primary);
 }
 
-/* Block labels between the screen tabs (only with several Combined blocks) */
+/* Block labels above the screen tabs (only with several Combined blocks) */
 .screen-tab-group {
   flex: 0 0 auto;
   width: auto;
@@ -7749,6 +7749,12 @@ input[type="number"].spare-qty-input::placeholder {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+}
+/* Starts the screen tabs on their own row under the block labels */
+.screen-tab-break {
+  flex: 0 0 100%;
+  height: 0;
+  margin-top: -4px; /* takes back the extra row gap */
 }
 .screen-tab-group:hover { background: #2a2a2a; }
 .screen-tab-group:active { transform: none; box-shadow: none; }

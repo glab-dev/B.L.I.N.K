@@ -1,5 +1,5 @@
 {
-  "version": "2.11.279",
+  "version": "2.11.280",
   "updated": "2026-12-06",
-  "changelog": "Center the Combined power, data and structure zoom controls above their options"
+  "changelog": "Show Complex screen tabs under the block names and drop the No block group"
 }

@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.280', date: '2026-12-06', notes: 'Show Complex screen tabs under the block names and drop the No block group' },
   { version: '2.11.279', date: '2026-12-06', notes: 'Center the Combined power, data and structure zoom controls above their options' },
   { version: '2.11.278', date: '2026-12-06', notes: 'Add separate zoom controls to the Combined power, data and structure layouts' },
   { version: '2.11.277', date: '2026-12-06', notes: 'Add block tabs to the Combined view and group screen tabs by block' },

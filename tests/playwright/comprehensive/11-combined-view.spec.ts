@@ -297,6 +297,18 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await expect(page.locator('#screenTabsContainer .screen-tab')).toHaveCount(1);
     });
 
+    test('close the block holding the open screen', async ({ page }) => {
+      await page.evaluate(() => { addCombinedBlock(); toggleCombinedScreen('screen_2'); switchAppMode('complex'); switchToScreen('screen_2'); });
+      const group = page.locator('#screenTabsContainer .screen-tab-group').nth(1);
+      await expect(group).toHaveAttribute('aria-expanded', 'true');
+      await group.click();
+      await expect(group).toHaveAttribute('aria-expanded', 'false');
+      await group.click();
+      await expect(group).toHaveAttribute('aria-expanded', 'true');
+      await group.click();
+      await expect(group).toHaveAttribute('aria-expanded', 'false');
+    });
+
     test('put the Complex screen tabs under the block names, with no group for screens in no block', async ({ page }) => {
       await page.evaluate(() => {
         addCombinedBlock();

@@ -160,15 +160,25 @@ function screenTabGroups() {
     .filter(g => g.screenIds.length > 0);
 }
 
-// Groups opened by hand. The open screen's group always shows.
+// Groups opened by hand. The open screen's group also shows, until it is closed by hand
+// (foldedScreenTabGroup: that group and screen).
 const openScreenTabGroups = new Set();
+let foldedScreenTabGroup = null;
 
 function isScreenTabGroupOpen(group) {
-  return openScreenTabGroups.has(group.id) || group.screenIds.includes(currentScreenId);
+  return openScreenTabGroups.has(group.id) ||
+    (group.screenIds.includes(currentScreenId) && foldedScreenTabGroup !== `${group.id}:${currentScreenId}`);
 }
 
 function toggleScreenTabGroup(groupId) {
-  if(!openScreenTabGroups.delete(groupId)) openScreenTabGroups.add(groupId);
+  const group = screenTabGroups().find(g => g.id === groupId);
+  if(!group) return;
+  if(isScreenTabGroupOpen(group)) {
+    openScreenTabGroups.delete(groupId);
+    if(group.screenIds.includes(currentScreenId)) foldedScreenTabGroup = `${groupId}:${currentScreenId}`;
+  } else {
+    openScreenTabGroups.add(groupId);
+  }
   renderScreenTabs();
 }
 

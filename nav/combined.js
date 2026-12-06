@@ -3733,6 +3733,15 @@ function renderCombinedStructureLayout(screenDimensions, canvasWidth, canvasHeig
       }
     }
 
+    // Connecting plates, where the screen is built with them
+    if(shouldUseConnectingPlates(screenPanelType, data.connectionMethod)) {
+      const { marks } = enumerateConnectingPlates(pw, screenEffectivePh, { deletedPanels: screenDeletedPanels, bumpers: screenBumpers });
+      drawConnectingPlates(ctx, marks, {
+        panelWidth: drawPanelWidth, rowGeo: screenRowGeo, offsetX: screenX, offsetY: panelYOffset,
+        scale: Math.max(0.6, Math.min(1, panelSize / 40))
+      });
+    }
+
     // Draw bumpers from screen data using proper bumper structure
     if(screenBumpers.length > 0) {
       screenBumpers.forEach(bumper => {

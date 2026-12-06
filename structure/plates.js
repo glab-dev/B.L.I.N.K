@@ -24,7 +24,8 @@ function getPanelWeight(panelType, useConnectingPlates) {
   return p.weight_kg || 0;
 }
 
-function shouldUseConnectingPlates(panelType) {
+// method: a screen's own saved connectionMethod; left out, the open screen's
+function shouldUseConnectingPlates(panelType, method = connectionMethod) {
   // DM2.6 always uses connecting plates
   if (panelType === 'DM2_6') {
     return true;
@@ -32,14 +33,14 @@ function shouldUseConnectingPlates(panelType) {
 
   // CB5 MKII and CB5 MKII HALF can choose
   if (panelType === 'CB5_MKII' || panelType === 'CB5_MKII_HALF') {
-    return connectionMethod === 'plates';
+    return method === 'plates';
   }
 
   // Custom panels with connecting plates support
   const allP = getAllPanels();
   const p = allP[panelType];
   if (p && p.custom && p.uses_connecting_plates) {
-    return connectionMethod === 'plates';
+    return method === 'plates';
   }
 
   return false;
@@ -79,6 +80,7 @@ function columnHasBottomBumper(col) {
 // honoring deleted panels (gaps) and the bumpers physically resting on the panels. Both the
 // structure canvas (which maps each mark to pixels) and the count/weight tables (which tally
 // the marks) consume this, so the drawing and the numbers always agree.
+// other = { deletedPanels, bumpers } works out a screen that isn't the open one.
 //
 // Rule (per vertex, looking at the up-to-4 surrounding panels TL/TR/BL/BR):
 //  - 3 or 4 panels meet -> single 4-way (red). Covers interior crossings and concave corners.
@@ -89,12 +91,17 @@ function columnHasBottomBumper(col) {
 //    (the bumper END plate). Without a bumper, an isolated corner gets nothing.
 //  - 2 diagonal panels or 0 panels -> nothing.
 // Because each vertex yields at most one plate, a 4-way and a 2-way can never stack.
-function enumerateConnectingPlates(pw, ph) {
+function enumerateConnectingPlates(pw, ph, other) {
   const marks = [];
-  const exists = (c, r) => c >= 0 && c < pw && r >= 0 && r < ph && !deletedPanels.has(`${c},${r}`);
+  const gone = other ? other.deletedPanels : deletedPanels;
+  const exists = (c, r) => c >= 0 && c < pw && r >= 0 && r < ph && !gone.has(`${c},${r}`);
+  const rowsIn = c => Array.from({ length: ph }, (_, r) => r).filter(r => !gone.has(`${c},${r}`));
+  const hasBumper = (c, position) => other
+    ? other.bumpers.some(b => b.position === position && ((b.type === '2w' && (b.startCol === c || b.startCol + 1 === c)) || (b.type === '1w' && b.startCol === c)))
+    : (position === 'top' ? columnHasTopBumper(c) : columnHasBottomBumper(c));
   // A bumper rests on panel (c,r) only where it is that column's top/bottom-most panel.
-  const topBumperAbove = (c, r) => exists(c, r) && r === getFirstNonDeletedRow(c, ph) && columnHasTopBumper(c);
-  const bottomBumperBelow = (c, r) => exists(c, r) && r === getLastNonDeletedRow(c, ph) && columnHasBottomBumper(c);
+  const topBumperAbove = (c, r) => exists(c, r) && r === rowsIn(c)[0] && hasBumper(c, 'top');
+  const bottomBumperBelow = (c, r) => exists(c, r) && r === rowsIn(c).pop() && hasBumper(c, 'bottom');
 
   for(let vc = 0; vc <= pw; vc++) {
     for(let vr = 0; vr <= ph; vr++) {
@@ -158,6 +165,44 @@ function enumerateConnectingPlates(pw, ph) {
   }
 
   return { marks, total2way, total4way };
+}
+
+// Draw plates from enumerateConnectingPlates(): red squares for 4-way, gold bars for 2-way.
+// offsetX / offsetY place the grid's top-left corner. Shared by the Structure layout and the
+// Combined one, which draws smaller panels and so scales the plates down.
+function drawConnectingPlates(ctx, marks, { panelWidth, rowGeo, offsetX, offsetY, scale }) {
+  const plateThickness = 4 * scale; // Thickness of plate indicator
+  const plateLength = 12 * scale; // Length of 2-way plate indicator
+  const plate4WaySize = 8 * scale; // Size of 4-way plate square
+  const inset = 2 * scale;
+
+  for(const m of marks) {
+    const vx = offsetX + m.vc * panelWidth;
+    const vy = offsetY + rowGeo.y(m.vr);
+    let x, y, w, h;
+    if(m.kind === '4way') {
+      // Every 4-way sits centered on its grid vertex (vc, vr).
+      x = vx - plate4WaySize/2;
+      y = vy - plate4WaySize/2;
+      w = h = plate4WaySize;
+    } else if(m.place === 'hTop' || m.place === 'hBottom') {
+      x = vx - plateLength/2;
+      y = m.place === 'hTop' ? vy + inset : vy - plateThickness - inset;
+      w = plateLength; h = plateThickness;
+    } else {
+      // Upright 2-way: between two stacked panels, or at a bumper's end, where it straddles the
+      // panel/bumper interface so half of it shows beside the bumper, as the 4-ways do.
+      const onLeft = ['vLeft', 'endTopLeft', 'endBottomLeft'].includes(m.place);
+      x = onLeft ? vx + inset : vx - plateThickness - inset;
+      y = vy - plateLength/2;
+      w = plateThickness; h = plateLength;
+    }
+    ctx.fillStyle = m.kind === '4way' ? '#FF4444' : '#FFD700'; // Red for 4-way, gold for 2-way
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+  }
 }
 
 function calculateConnectingPlates(pw, ph, plate2wayKg, plate4wayKg) {

@@ -295,61 +295,7 @@ function generateStructureLayout(){
   const useConnectingPlates = shouldUseConnectingPlates(panelType);
 
   if(useConnectingPlates) {
-    const plateThickness = 4; // Thickness of plate indicator
-    const plateLength = 12; // Length of 2-way plate indicator
-    const plate4WaySize = 8; // Size of 4-way plate square
-
-    // Enumerate every plate from the shared source of truth (gap/bumper aware) and map each
-    // grid mark to pixels using the original inset formulas so the visual style is unchanged.
-    const { marks } = enumerateConnectingPlates(pw, ph);
-
-    for(const m of marks) {
-      if(m.kind === '4way') {
-        // Every 4-way sits centered on its grid vertex (vc, vr).
-        const x = m.vc * panelWidth - plate4WaySize/2;
-        const y = panelYOffset + rowGeo.y(m.vr) - plate4WaySize/2;
-        ctx.fillStyle = '#FF4444'; // Red for 4-way
-        ctx.fillRect(x, y, plate4WaySize, plate4WaySize);
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x, y, plate4WaySize, plate4WaySize);
-        continue;
-      }
-
-      // 2-way plate (gold). Resolve pixel position + orientation from the mark's placement.
-      let x, y, w, h;
-      if(m.place === 'vLeft') {
-        x = m.vc * panelWidth + 2;
-        y = panelYOffset + rowGeo.y(m.vr) - plateLength/2;
-        w = plateThickness; h = plateLength;
-      } else if(m.place === 'vRight') {
-        x = m.vc * panelWidth - plateThickness - 2;
-        y = panelYOffset + rowGeo.y(m.vr) - plateLength/2;
-        w = plateThickness; h = plateLength;
-      } else if(m.place === 'hTop') {
-        x = m.vc * panelWidth - plateLength/2;
-        y = panelYOffset + rowGeo.y(m.vr) + 2;
-        w = plateLength; h = plateThickness;
-      } else if(m.place === 'hBottom') {
-        x = m.vc * panelWidth - plateLength/2;
-        y = panelYOffset + rowGeo.y(m.vr) - plateThickness - 2;
-        w = plateLength; h = plateThickness;
-      } else {
-        // Bumper-end plate: a single straight VERTICAL 2-way at the outer corner of the edge
-        // panel, straddling the panel/bumper interface so its visible half shows below (top
-        // bumper) or above (bottom bumper) the bumper - same trick the 4-ways use.
-        const yBase = panelYOffset + rowGeo.y(m.vr); // the interface line at this vertex
-        const onLeft = (m.place === 'endTopLeft' || m.place === 'endBottomLeft');
-        x = onLeft ? m.vc * panelWidth + 2 : m.vc * panelWidth - plateThickness - 2;
-        y = yBase - plateLength/2;
-        w = plateThickness; h = plateLength;
-      }
-      ctx.fillStyle = '#FFD700'; // Gold/yellow for 2-way
-      ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x, y, w, h);
-    }
+    drawConnectingPlates(ctx, enumerateConnectingPlates(pw, ph).marks, { panelWidth, rowGeo, offsetX: 0, offsetY: panelYOffset, scale: 1 });
   }
 
   // Initialize bumpers if not already done and not previously customized

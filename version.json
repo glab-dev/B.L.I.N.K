@@ -1,5 +1,5 @@
 {
-  "version": "2.11.285",
+  "version": "2.11.286",
   "updated": "2026-12-06",
-  "changelog": "Join circuits across screens in Combined, with SOCAs filling up per block"
+  "changelog": "Show connecting plates on the Combined structure layout"
 }

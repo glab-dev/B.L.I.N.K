@@ -1,5 +1,5 @@
 {
-  "version": "2.11.278",
+  "version": "2.11.279",
   "updated": "2026-12-06",
-  "changelog": "Add separate zoom controls to the Combined power, data and structure layouts"
+  "changelog": "Center the Combined power, data and structure zoom controls above their options"
 }

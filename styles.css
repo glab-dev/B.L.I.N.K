@@ -7813,7 +7813,14 @@ input[type="number"].spare-qty-input::placeholder {
   padding: 0;
 }
 
-/* Beside the other toggles these match their height: 36px plus the toggle's border */
+/* Zoom sits centred in its own row, between the layout's header and its options */
+.combined-zoom-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+  text-align: center;
+}
+/* These match the other toggles' height: 36px plus the toggle's border */
 #combinedPowerZoomInput,
 #combinedDataZoomInput,
 #combinedStructureZoomInput {

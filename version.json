@@ -1,5 +1,5 @@
 {
-  "version": "2.11.273",
-  "updated": "2026-12-01",
-  "changelog": "Apply typed number fields on commit so the canvas never jumps mid-typing"
+  "version": "2.11.274",
+  "updated": "2026-12-06",
+  "changelog": "Speed up Combined view dragging, Share Distro, Undo and project loading on big projects"
 }

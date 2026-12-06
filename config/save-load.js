@@ -758,19 +758,24 @@ function applyConfiguration(config, fileNameOverride, opts) {
     if(!quiet) resetHistory();
     selectedPanels.clear();
 
-    // Recalculate current screen
-    calculate();
-
-    // Calculate ALL other screens so their calculatedData is populated
-    // (fixes gear list showing empty data for non-active screens)
     const originalScreenId = currentScreenId;
-    const allScreenIds = Object.keys(screens);
-    for (const screenId of allScreenIds) {
-      if (screenId === originalScreenId) continue;
-      saveCurrentScreenData();
-      currentScreenId = screenId;
-      loadScreenData(screenId);
+    isBulkRecalculating = true;
+    try {
+      // Recalculate current screen
       calculate();
+
+      // Calculate ALL other screens so their calculatedData is populated
+      // (fixes gear list showing empty data for non-active screens)
+      const allScreenIds = Object.keys(screens);
+      for (const screenId of allScreenIds) {
+        if (screenId === originalScreenId) continue;
+        saveCurrentScreenData();
+        currentScreenId = screenId;
+        loadScreenData(screenId);
+        calculate();
+      }
+    } finally {
+      isBulkRecalculating = false;
     }
     // Restore original screen
     saveCurrentScreenData();

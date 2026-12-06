@@ -339,11 +339,11 @@ function applyCombinedMarqueeSelection(isAdditive) {
   combinedSelectedPanel = null;
   syncCombinedSelectedPanel();
 
-  // Coalesce redraws — renderCombinedView() is a full re-render, too heavy per raw move event
+  // At most one redraw per frame
   if(combinedMarqueeRafId) return;
   combinedMarqueeRafId = requestAnimationFrame(function() {
     combinedMarqueeRafId = 0;
-    renderCombinedView();
+    redrawCombinedCanvas(combinedMarqueeCanvasId);
     drawCombinedMarqueeRect();
   });
 }
@@ -394,7 +394,7 @@ function toggleCombinedSelectMode(canvasId) {
   // Leaving Select Mode clears the working selection on THIS layout only
   if(!on) {
     clearCombinedSelectionFor(canvasId);
-    renderCombinedView();
+    redrawCombinedCanvas(canvasId);
   }
 
   vibrate(10);
@@ -689,6 +689,52 @@ let combinedDragState = {
   startPosX: 0,
   startPosY: 0
 };
+
+// Move the dragged screen to the pointer. Only the standard layout follows the drag, at most
+// once per frame; everything else is redrawn when the screen is dropped.
+let combinedDragRafId = 0;
+function moveCombinedDrag(canvas, clientX, clientY) {
+  combinedDragState.lastX = clientX;
+  combinedDragState.lastY = clientY;
+  combinedDragState.moved = true;
+  if(combinedDragRafId) return;
+  combinedDragRafId = requestAnimationFrame(function() {
+    combinedDragRafId = 0;
+    if(combinedDragState.isDragging) applyCombinedDrag(canvas);
+  });
+}
+
+function applyCombinedDrag(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  // Store positions in unzoomed units so they work correctly at any zoom level
+  // The drag movement is in screen pixels, convert to canvas pixels, then to unzoomed units
+  const zoomFactor = combinedZoomLevel / 100;
+  const dx = (combinedDragState.lastX - combinedDragState.startX) * (canvas.width / rect.width) / zoomFactor;
+  const dy = (combinedDragState.lastY - combinedDragState.startY) * (canvas.height / rect.height) / zoomFactor;
+  combinedScreenPositions[combinedDragState.screenDim.screenId] = {
+    x: combinedDragState.startPosX + dx,
+    y: combinedDragState.startPosY + dy
+  };
+  redrawCombinedCanvas('combinedStandardCanvas');
+}
+
+// Drop the dragged screen where the pointer left it and bring the other layouts in line
+function endCombinedDrag() {
+  if(!combinedDragState.isDragging) return;
+  const canvas = document.getElementById('combinedStandardCanvas');
+  if(combinedDragRafId) {
+    cancelAnimationFrame(combinedDragRafId);
+    combinedDragRafId = 0;
+  }
+  if(combinedDragState.moved) applyCombinedDrag(canvas);
+  combinedDragState.isDragging = false;
+  combinedDragState.screenDim = null;
+  canvas.style.cursor = '';
+  if(!combinedDragState.moved) return;
+  combinedDragState.moved = false;
+  saveCombinedPositions();
+  renderCombinedView();
+}
 
 // Setup drag handlers for Combined view screens (now handled by setupCombinedCanvasHandlers)
 function setupCombinedDragHandlers() {
@@ -1643,6 +1689,7 @@ function recalculateCombinedScreens(screenIds) {
   // borrowed screen's numbers into the open screen's calculatedData. One restore covers the
   // whole list -- an edit can span several screens, and each round trip is a full recalc.
   const prev = currentScreenId;
+  isBulkRecalculating = true;
   try {
     others.forEach(id => {
       saveCurrentScreenData();
@@ -1653,6 +1700,7 @@ function recalculateCombinedScreens(screenIds) {
   } catch(e) {
     console.error('recalculateCombinedScreens failed for ' + others.join(', ') + ':', e);
   } finally {
+    isBulkRecalculating = false;
     try {
       saveCurrentScreenData();
       currentScreenId = prev;
@@ -1767,13 +1815,7 @@ function bindCombinedDocumentSelectionHandlers() {
   });
 
   document.addEventListener('mouseup', function(e) {
-    if(combinedDragState.isDragging) {
-      combinedDragState.isDragging = false;
-      combinedDragState.screenDim = null;
-      const dragCanvas = document.getElementById('combinedStandardCanvas');
-      if(dragCanvas) dragCanvas.style.cursor = '';
-      saveCombinedPositions();
-    }
+    endCombinedDrag();
 
     if(combinedIsMouseSelecting && !combinedMarqueeMoved) {
       // No drag - treat as a plain click on the panel under the cursor
@@ -1804,7 +1846,7 @@ function bindCombinedDocumentSelectionHandlers() {
     const wasSelecting = combinedIsMouseSelecting;
     combinedIsMouseSelecting = false;
     endCombinedMarquee();
-    if(wasSelecting) renderCombinedView(); // final render without the box
+    if(wasSelecting) redrawCombinedCanvas(combinedMarqueeCanvasId); // final render without the box
   });
 }
 
@@ -1826,7 +1868,6 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
   let touchStartPos = { x: 0, y: 0 };
   let touchLastPos = { x: 0, y: 0 };
   let touchStartPanel = null;
-  let touchDragPending = false;
 
   // ===== MOUSE HANDLERS (Desktop) =====
 
@@ -1872,26 +1913,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
   // Mouse move - drag screen (standard canvas only; the box is handled on document)
   if(allowScreenDrag) {
     canvas.addEventListener('mousemove', function(e) {
-      if(!combinedDragState.isDragging) return;
-
-      const dx = e.clientX - combinedDragState.startX;
-      const dy = e.clientY - combinedDragState.startY;
-
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-
-      const screenId = combinedDragState.screenDim.screenId;
-      if(!combinedScreenPositions[screenId]) {
-        combinedScreenPositions[screenId] = { x: 0, y: 0 };
-      }
-      // Store positions in unzoomed units so they work correctly at any zoom level
-      // The drag movement is in screen pixels, convert to canvas pixels, then to unzoomed units
-      const zoomFactor = combinedZoomLevel / 100;
-      combinedScreenPositions[screenId].x = combinedDragState.startPosX + (dx * scaleX) / zoomFactor;
-      combinedScreenPositions[screenId].y = combinedDragState.startPosY + (dy * scaleY) / zoomFactor;
-
-      renderCombinedView();
+      if(combinedDragState.isDragging) moveCombinedDrag(canvas, e.clientX, e.clientY);
     });
   }
 
@@ -1911,7 +1933,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
       }
       combinedSelectedPanel = panelInfo;
       syncCombinedSelectedPanel();
-      renderCombinedView(); // Show highlight
+      redrawCombinedCanvas(canvasId); // Show highlight
       showCombinedPanelContextMenu(e.clientX, e.clientY, panelInfo, layoutKind);
     }
   });
@@ -1976,30 +1998,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
     touchLastPos.y = touch.clientY;
 
     if(allowScreenDrag && combinedManualAdjust && combinedDragState.isDragging) {
-      // Drag screen
-      if(!touchDragPending) {
-        touchDragPending = true;
-        requestAnimationFrame(function() {
-          touchDragPending = false;
-          if(!combinedDragState.isDragging) return;
-
-          const dx = touchLastPos.x - combinedDragState.startX;
-          const dy = touchLastPos.y - combinedDragState.startY;
-
-          const rect = canvas.getBoundingClientRect();
-          const scaleX = canvas.width / rect.width;
-          const scaleY = canvas.height / rect.height;
-
-          const screenId = combinedDragState.screenDim.screenId;
-          if(!combinedScreenPositions[screenId]) {
-            combinedScreenPositions[screenId] = { x: 0, y: 0 };
-          }
-          combinedScreenPositions[screenId].x = combinedDragState.startPosX + (dx * scaleX);
-          combinedScreenPositions[screenId].y = combinedDragState.startPosY + (dy * scaleY);
-
-          renderCombinedView();
-        });
-      }
+      moveCombinedDrag(canvas, touch.clientX, touch.clientY);
       e.preventDefault();
     } else if(combinedSelectModeByCanvas[canvasId] && !(allowScreenDrag && combinedManualAdjust)) {
       // Select Mode: drag a box to select panels instead of scrolling the canvas
@@ -2034,17 +2033,12 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
     if(combinedMarqueeActive) {
       endCombinedMarquee();
       touchStartPanel = null;
-      renderCombinedView(); // final render without the box
+      redrawCombinedCanvas(canvasId); // final render without the box
       return;
     }
 
     if(allowScreenDrag && combinedManualAdjust) {
-      // End screen drag
-      if(combinedDragState.isDragging) {
-        combinedDragState.isDragging = false;
-        combinedDragState.screenDim = null;
-        saveCombinedPositions();
-      }
+      endCombinedDrag();
     } else if(combinedSelectModeByCanvas[canvasId] && !(allowScreenDrag && combinedManualAdjust)) {
       // Panel selection mode: tap to select, tap again for menu. Gated on Select
       // Mode exactly like the drag path above — with it off the tap belongs to the
@@ -2074,7 +2068,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
           combinedSelectedPanel = touchStartPanel;
           syncCombinedSelectedPanel();
           vibrate(10);
-          renderCombinedView(); // Will highlight selected panel
+          redrawCombinedCanvas(canvasId); // Will highlight selected panel
         }
       }
     }
@@ -2084,11 +2078,10 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
 
   canvas.addEventListener('touchcancel', function(e) {
     const wasMarquee = combinedMarqueeActive;
-    combinedDragState.isDragging = false;
-    combinedDragState.screenDim = null;
+    endCombinedDrag();
     touchStartPanel = null;
     endCombinedMarquee();
-    if(wasMarquee) renderCombinedView(); // final render without the box
+    if(wasMarquee) redrawCombinedCanvas(canvasId); // final render without the box
   });
 }
 
@@ -2165,6 +2158,7 @@ function showCombinedPlaceholder() {
   // keep answering hit tests for screens that are no longer on the canvas, and drop
   // the selections that pointed at those screens.
   combinedHitGeometry = {};
+  combinedRenderArgs = null;
   clearAllCombinedSelections();
 
   const specsContent = document.getElementById('combinedSpecsContent');
@@ -2347,6 +2341,7 @@ function renderCombinedView() {
   combinedTopPadding = topPadding; // Don't scale padding - positions are not zoomed
 
   // Render each layout type
+  combinedRenderArgs = [screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding];
   renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding);
   renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding);
   renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding);
@@ -2364,6 +2359,17 @@ function renderCombinedView() {
   renderCombinedPhaseBalance(selectedScreenIds);
   renderCombinedSocaCircuitTable(selectedScreenIds);
   renderCombinedStructureInfo(selectedScreenIds);
+}
+
+// Redraw one layout as renderCombinedView() last drew it. Dragging a screen or selecting
+// panels only changes the canvas being worked on, and the full render also rebuilds every
+// other layout, the specs, the gear list and the tables.
+let combinedRenderArgs = null;
+function redrawCombinedCanvas(canvasId) {
+  if(!combinedRenderArgs) return;
+  if(canvasId === 'combinedStandardCanvas') renderCombinedStandardLayout(...combinedRenderArgs);
+  else if(canvasId === 'combinedPowerCanvas') renderCombinedPowerLayout(...combinedRenderArgs);
+  else if(canvasId === 'combinedDataCanvas') renderCombinedDataLayout(...combinedRenderArgs);
 }
 
 // Render combined standard layout
@@ -3496,22 +3502,35 @@ function renderCombinedSocaCircuitTable(selectedScreenIds) {
 // isBorrowingScreenData tells loadScreenData this is a borrow rather than a screen
 // switch, so it leaves the layout canvases and the specs readout alone — nothing
 // repaints them here, and wiping them blanked the open screen after a project load.
-function structureInfoLinesForScreen(screenId) {
-  if(typeof buildStructureInfoLines !== 'function') return [];
-  if(screenId === currentScreenId) return buildStructureInfoLines(screenId);
+// Takes the whole list so the open screen is put back once, not after every screen.
+// Returns Map<screenId, lines>.
+function structureInfoLinesForScreens(screenIds) {
+  const linesByScreen = new Map();
+  if(typeof buildStructureInfoLines !== 'function') return linesByScreen;
+  if(screenIds.includes(currentScreenId)) linesByScreen.set(currentScreenId, buildStructureInfoLines(currentScreenId));
+  const others = screenIds.filter(id => id !== currentScreenId);
+  if(others.length === 0) return linesByScreen;
 
   const prev = currentScreenId;
   isBorrowingScreenData = true;
   try {
-    loadScreenData(screenId);
-    return buildStructureInfoLines(screenId);
-  } catch(e) {
-    console.error('structureInfoLinesForScreen failed for ' + screenId + ':', e);
-    return [];
+    others.forEach(screenId => {
+      try {
+        loadScreenData(screenId);
+        linesByScreen.set(screenId, buildStructureInfoLines(screenId));
+      } catch(e) {
+        console.error('structureInfoLinesForScreens failed for ' + screenId + ':', e);
+      }
+    });
   } finally {
-    try { loadScreenData(prev); } catch(e) { console.error('structureInfoLinesForScreen restore failed:', e); }
+    try { loadScreenData(prev); } catch(e) { console.error('structureInfoLinesForScreens restore failed:', e); }
     isBorrowingScreenData = false;
   }
+  return linesByScreen;
+}
+
+function structureInfoLinesForScreen(screenId) {
+  return structureInfoLinesForScreens([screenId]).get(screenId) || [];
 }
 
 // Per-screen structure info cards below the combined structure canvas. The flat
@@ -3535,10 +3554,11 @@ function renderCombinedStructureInfo(selectedScreenIds) {
     return 'total-weight';
   };
 
+  const linesByScreen = structureInfoLinesForScreens(ids.filter(id => screens[id]));
   ids.forEach(screenId => {
     const screen = screens[screenId];
     if(!screen) return;
-    const lines = structureInfoLinesForScreen(screenId);
+    const lines = linesByScreen.get(screenId);
     if(!lines || !lines.length) return;
 
     // Split the flat list into {title, items} at each header line.

@@ -233,6 +233,11 @@ function calculateActualDataLines(pw, ph, panelsPerDataLine, startDir, deletedPa
   return Object.keys(ordering).length;
 }
 
+// True while a run of screens is being recalculated one after another. calculate() then
+// leaves out the Canvas tab, gear list and Combined view, which cover the whole project:
+// the calculate() that ends the run draws them once.
+let isBulkRecalculating = false;
+
 // ---- Share Distro helpers (cross-screen SOCA grouping + continuous numbering) ----
 // Screen IDs whose data.sharedDistro is on, in tab order (numeric screen_N suffix, as
 // renderScreenTabs sorts them) so the auto-numbering below runs in the order shown.
@@ -1389,13 +1394,15 @@ function calculate(){
   if(typeof renderPhaseBalanceLegend === 'function') renderPhaseBalanceLegend();
   if(typeof renderSocaCircuitTable === 'function') renderSocaCircuitTable();
   generateLayout('data');
-  showCanvasView();
-  generateGearList();
+  if(!isBulkRecalculating) {
+    showCanvasView();
+    generateGearList();
+  }
   updateColumnHeightWarning();
   if(typeof updateCanvasFitWarning === 'function') updateCanvasFitWarning();
 
   // If combined view is active, update it too
-  if(currentAppMode === 'combined' && combinedSelectedScreens.size > 0) {
+  if(!isBulkRecalculating && currentAppMode === 'combined' && combinedSelectedScreens.size > 0) {
     renderCombinedView();
   }
 

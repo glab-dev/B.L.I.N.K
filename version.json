@@ -1,5 +1,5 @@
 {
-  "version": "2.11.284",
+  "version": "2.11.285",
   "updated": "2026-12-06",
-  "changelog": "Make room for screen names between stacked screens on Combined Power and Data"
+  "changelog": "Join circuits across screens in Combined, with SOCAs filling up per block"
 }

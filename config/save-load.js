@@ -412,6 +412,7 @@ function newProject() {
       // Clear the Combined arrangement
       combinedZoomByBlock = {};
       resetCombinedBlocks();
+      applyJoinedRunsSaveState(null);
       if(typeof resetCombinedPositions === 'function') resetCombinedPositions();
       if(typeof initCombinedView === 'function') initCombinedView();
       if(typeof initGearView === 'function') initGearView();

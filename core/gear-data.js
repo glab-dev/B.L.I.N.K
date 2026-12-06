@@ -444,15 +444,16 @@ function buildGearListData(screenIds) {
       });
     }
 
+    const betweenScreens = joinedTrue1Cables(screenId);
     const powerCables = {
       powerJumperLen: powerJumperLen,
       jumperCount: (!jumpersBuiltin && powerJumperLen) ? activePanels : 0,
       socaSplays: socaCount,
       socaByLength: socaByLength,
       socaDetail: socaDetail,
-      true1_25: socaCount,
-      true1_10: socaCount,
-      true1_5: socaCount * 2,
+      true1_25: socaCount + betweenScreens.true1_25,
+      true1_10: socaCount + betweenScreens.true1_10,
+      true1_5: socaCount * 2 + betweenScreens.true1_5,
       true1Twofer: calcTrue1Twofers(data)
     };
 

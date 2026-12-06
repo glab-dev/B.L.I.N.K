@@ -359,6 +359,7 @@ function resetRasterScreenLayouts(screenId) {
   data.customSocaAssignments = new Map();
   data.customDataLineAssignments = new Map();
   data.customDataDestinations = new Map();
+  removeScreenFromJoinedRuns(screenId);
 
   // Typed limits belong to the old panel - fall back to the new panel's suggestions
   data.maxPanelsPerCircuit = '';
@@ -434,7 +435,9 @@ function updateRasterScreenDim(screenId, field, value) {
   // A taller or shorter wall moves the CB5 half rows below it, and their row-keyed data
   // with them. The current screen's keys live in the globals: re-keyed once its input is set.
   if(screenId !== currentScreenId) {
-    rebaseCB5StateKeys(dimData, fromLayout, cb5RowLayout(getCB5HalfRows(dimData, dimPanelType), Math.max(1, parseInt(dimData.panelsHigh) || 1)));
+    const toLayout = cb5RowLayout(getCB5HalfRows(dimData, dimPanelType), Math.max(1, parseInt(dimData.panelsHigh) || 1));
+    rebaseCB5StateKeys(dimData, fromLayout, toLayout);
+    rebaseJoinedRuns(screenId, fromLayout, toLayout);
   }
 
   // Cols/Rows are panel counts - re-derive the wall size so it can't outvote them later
@@ -532,7 +535,9 @@ function toggleRasterHalfRow(screenId) {
     var fullRows = Math.max(1, parseInt(screen.data.panelsHigh) || 1);
     var from = cb5RowLayout(getCB5HalfRows(screen.data, panelType), fullRows);
     screen.data.addCB5HalfRow = !screen.data.addCB5HalfRow;
-    rebaseCB5StateKeys(screen.data, from, cb5RowLayout(getCB5HalfRows(screen.data, panelType), fullRows));
+    const to = cb5RowLayout(getCB5HalfRows(screen.data, panelType), fullRows);
+    rebaseCB5StateKeys(screen.data, from, to);
+    rebaseJoinedRuns(screenId, from, to);
   }
 
   showCanvasView();

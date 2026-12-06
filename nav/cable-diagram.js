@@ -73,7 +73,8 @@ function renderCableDiagram(screenId) {
 
   // SOCA power cable data
   const calc = screen.calculatedData;
-  const socaCount = calc.socaCount || 1;
+  // None of its own when every circuit comes in from another screen's SOCA
+  const socaCount = calc.socaCount || (calc.socaFedFrom ? 0 : 1);
   const columnsPerCircuit = calc.columnsPerCircuit || 1;
   const circuitsNeeded = calc.circuitsNeeded || 1;
 

@@ -365,6 +365,86 @@ test.describe('Combined View @comprehensive @desktop', () => {
     }
   });
 
+  test.describe('circuits joined across screens', () => {
+    // Circuit and SOCA numbers as drawn, and what each screen counts
+    const power = (page) => page.evaluate(() => (window as any).eval(`({
+      one: joinedPowerMaps('screen_1') ? joinedPowerMaps('screen_1').circuit.get('0,0') : null,
+      two: joinedPowerMaps('screen_2') ? joinedPowerMaps('screen_2').circuit.get('0,0') : null,
+      runs: circuitRuns.length,
+      socas: ['screen_1', 'screen_2'].map(id => screens[id].calculatedData.socaCount),
+      shared: ['screen_1', 'screen_2'].map(id => !!screens[id].data.sharedDistro)
+    })`));
+    const select = (page, refs: string[]) => page.evaluate(refs => {
+      const w = window as any;
+      w.useCombinedSelection('combinedPowerCanvas');
+      w.eval(`combinedSelectedPanels.clear(); ${JSON.stringify(refs)}.forEach(r => combinedSelectedPanels.add(r))`);
+    }, refs);
+    const menuOnPanel = async (page, screenId: string) => {
+      const canvas = page.locator('#combinedPowerCanvas');
+      await canvas.scrollIntoViewIfNeeded();
+      await page.evaluate(id => {
+        const w = window as any;
+        const entry = w.eval('combinedHitGeometry').combinedPowerCanvas.find((e: any) => e.screenId === id);
+        w.showCombinedPanelContextMenu(200, 200, { screenId: id, screen: entry.screen, data: entry.data, col: 0, row: 0, key: '0,0' }, 'power');
+      }, screenId);
+    };
+    const refs = ['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0'];
+
+    test('should join panels on two screens, undo it and reset it', async ({ page }) => {
+      expect((await power(page)).runs).toBe(0);
+      await select(page, refs);
+      await menuOnPanel(page, 'screen_1');
+      await page.getByText('Join as One Circuit').click();
+      let now = await power(page);
+      expect(now.runs).toBe(1);
+      expect(now.one).toBe(now.two);
+      expect(now.shared).toEqual([true, true]);
+      expect(now.socas).toEqual([1, 0]); // one SOCA feeds both, counted once
+
+      await page.waitForTimeout(600);
+      await page.evaluate(() => (window as any).undo());
+      await page.waitForTimeout(1000);
+      now = await power(page);
+      expect(now.runs).toBe(0);
+      expect(now.socas).toEqual([1, 1]);
+
+      await page.evaluate(() => (window as any).redo());
+      await page.waitForTimeout(1000);
+      expect((await power(page)).runs).toBe(1);
+
+      await select(page, refs);
+      await menuOnPanel(page, 'screen_1');
+      await page.getByText('Reset selected panels').click();
+      now = await power(page);
+      expect(now.runs).toBe(0);
+      expect(now.socas).toEqual([1, 1]);
+    });
+
+    test('should refuse more panels than a circuit holds', async ({ page }) => {
+      await page.evaluate(() => (window as any).eval(`Object.values(screens).forEach(s => { s.data.maxPanelsPerCircuit = '2'; });
+        document.getElementById('maxPanelsPerCircuit').value = '2'; calculate()`));
+      await select(page, refs);
+      await menuOnPanel(page, 'screen_1');
+      await page.getByText('Join as One Circuit').click();
+      await expect(page.getByText('max per circuit is 2')).toBeVisible();
+      expect((await power(page)).runs).toBe(0);
+    });
+
+    test('should start each block on a fresh SOCA and survive save and load', async ({ page }) => {
+      await page.evaluate(() => {
+        const w = window as any;
+        w.eval(`joinCombinedPanels(['screen_1:0,0', 'screen_1:1,0'], null, null)`);
+        w.addCombinedBlock();
+        w.toggleCombinedScreen('screen_2'); // moves it to Block 2
+      });
+      const socas = () => page.evaluate(() => (window as any).eval(`['screen_1', 'screen_2'].map(id => joinedPowerMaps(id).soca.get('0,0'))`));
+      expect(await socas()).toEqual([1, 2]);
+      await page.evaluate(() => (window as any).eval('applyConfiguration(JSON.parse(JSON.stringify(buildCurrentConfig())))'));
+      await page.waitForTimeout(1000);
+      expect(await socas()).toEqual([1, 2]);
+    });
+  });
+
   test('should keep a separate zoom for each layout in each block', async ({ page }) => {
     const ids = ['#combinedZoomInput', '#combinedPowerZoomInput', '#combinedDataZoomInput', '#combinedStructureZoomInput'];
     const values = async () => Promise.all(ids.map(id => page.locator(id).inputValue()));

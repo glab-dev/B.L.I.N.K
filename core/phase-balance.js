@@ -220,7 +220,9 @@ function screenCircuitContributions(pw, ph, panelsPerCircuit, deletedPanels, cus
 // derivation (Set/Map coercion, panel-spec -> perPanelW, breaker -> panelsPerCircuit, wiring)
 // so the cross-screen Share-Distro passes don't each re-derive it. perPanelW honours the
 // screen's own powerType. Returns null when the screen has no usable grid/panel.
-function resolveScreenPowerInputs(data) {
+// customCircuit / customSoca are the numbers in force: with joined circuits (core/joined-runs.js)
+// they come from that plan, unless `typedOnly` asks for just what was typed.
+function resolveScreenPowerInputs(data, typedOnly) {
   if (!data) return null;
   const pw = data.panelsWide || 0, ph = data.panelsHigh || 0;
   if (pw <= 0 || ph <= 0) return null;
@@ -235,11 +237,12 @@ function resolveScreenPowerInputs(data) {
   const panelsPerCircuit = userMax > 0 ? userMax : Math.max(1, Math.floor((voltage * breaker * derate) / (perPanelW || 1)));
   const toSet = v => v instanceof Set ? v : new Set(Array.isArray(v) ? v : (v && v[Symbol.iterator] ? [...v] : []));
   const toMap = v => v instanceof Map ? v : new Map(Array.isArray(v) ? v : (v && v.entries ? [...v.entries()] : []));
+  const joined = typedOnly ? null : joinedPowerMapsForData(data);
   return {
     pw, ph, panelsPerCircuit,
     deletedPanels: toSet(data.deletedPanels),
-    customCircuit: toMap(data.customCircuitAssignments),
-    customSoca: toMap(data.customSocaAssignments),
+    customCircuit: joined ? joined.circuit : toMap(data.customCircuitAssignments),
+    customSoca: joined ? joined.soca : toMap(data.customSocaAssignments),
     perPanelW, voltage,
     wiring: (typeof resolveDistroWiring === 'function') ? resolveDistroWiring(voltage) : null,
     phase: parseInt(data.phase) || 1
@@ -461,6 +464,8 @@ function resolveGroupBalancedCircuits(members) {
 // Returns null when there is no shared-distro group, or none of it is being balanced.
 function sharedDistroBalancedPlan() {
   if (typeof screens === 'undefined' || typeof sharedDistroGroupIds !== 'function') return null;
+  const joined = joinedPowerPlan();
+  if (joined) return joinedBalancedPlan(joined);
   const ids = sharedDistroGroupIds();
   if (ids.length === 0) return null;
 

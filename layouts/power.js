@@ -365,7 +365,10 @@ function renderPowerLayout(params) {
   // On a shared distro the whole group is balanced together (each screen against the legs
   // the earlier SOCAs already loaded), so this screen takes its layout from that group plan
   // — otherwise the Complex canvas would disagree with the Combined one for the same screen.
-  const _sharedHere = !!(typeof screens !== 'undefined' && screens[currentScreenId]
+  const joinedMaps = joinedPowerMaps(currentScreenId);
+  const circuitNumbers = joinedMaps ? joinedMaps.circuit : customCircuitAssignments;
+  const socaNumbers = joinedMaps ? joinedMaps.soca : customSocaAssignments;
+  const _sharedHere = !!joinedMaps || !!(typeof screens !== 'undefined' && screens[currentScreenId]
     && screens[currentScreenId].data && screens[currentScreenId].data.sharedDistro);
   const _groupPlan = (_sharedHere && typeof sharedDistroBalancedPlan === 'function') ? sharedDistroBalancedPlan() : null;
   const _groupEntry = (_groupPlan && _groupPlan.useBalanced) ? _groupPlan.byScreen.get(currentScreenId) : null;
@@ -374,7 +377,7 @@ function renderPowerLayout(params) {
   if (_groupEntry) {
     panelToCircuit = _groupEntry.panelToCircuit;
     circuitCounts = _groupEntry.circuitCounts;
-  } else if (_balancedView) {
+  } else if (_balancedView && !joinedMaps) {
     const _vEl = document.getElementById('voltage');
     const _voltage = parseFloat(_vEl && _vEl.value) || 208;
     const _wiring = (typeof resolveDistroWiring === 'function') ? resolveDistroWiring(_voltage) : null;
@@ -386,7 +389,7 @@ function renderPowerLayout(params) {
     panelToCircuit = _res.panelToCircuit;
     circuitCounts = _res.circuitCounts;
   } else {
-    ({ panelToCircuit, circuitCounts } = assignCircuits(pw, ph, panelsPerCircuit, deletedPanels, customCircuitAssignments));
+    ({ panelToCircuit, circuitCounts } = assignCircuits(pw, ph, panelsPerCircuit, deletedPanels, circuitNumbers));
   }
 
   // STEP 4: Compute SOCA group per panel via the shared helper (explicit
@@ -395,7 +398,7 @@ function renderPowerLayout(params) {
   // same grouping, so only the slot within a SOCA moves. Custom SOCAs stay valid and must be
   // re-applied, or a balanced screen would restart at SOCA 1 even when that number is
   // already taken by another screen on the same distro.
-  const panelToSoca = assignSocas(panelToCircuit, customSocaAssignments);
+  const panelToSoca = assignSocas(panelToCircuit, socaNumbers);
 
   // Keep the per-SOCA amps table in sync with this canvas by recomputing the
   // breakdown from the same live assignments the canvas just used — so the table
@@ -407,7 +410,9 @@ function renderPowerLayout(params) {
     const _perPanelW = _panel ? (_powerType === 'max' ? (_panel.power_max_w || 0) : (_panel.power_avg_w || 0)) : 0;
     const _voltageEl = document.getElementById('voltage');
     const _voltage = parseFloat(_voltageEl && _voltageEl.value) || 208;
-    renderSocaCircuitTable(computeSocaBreakdown(circuitCounts, panelToCircuit, panelToSoca, _perPanelW, _voltage));
+    const _joinedPower = joinedScreenPower(currentScreenId);
+    renderSocaCircuitTable(_joinedPower ? _joinedPower.socaBreakdown
+      : computeSocaBreakdown(circuitCounts, panelToCircuit, panelToSoca, _perPanelW, _voltage));
   }
 
   // 3-phase leg-pair colouring (optional "Color by Leg" view). Reads the

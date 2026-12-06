@@ -663,14 +663,15 @@ function calculateCombinedCabling(selectedScreenIds, config) {
     const userMaxPanelsPerCircuit = parseInt(data.maxPanelsPerCircuit);
     const panelsPerCircuit = userMaxPanelsPerCircuit > 0 ? userMaxPanelsPerCircuit : calculatedPanelsPerCircuit;
     const columnsPerCircuit = Math.max(1, Math.floor(panelsPerCircuit / ph));
-    const circuitsNeeded = Math.ceil(pw / columnsPerCircuit);
-    const socaCount = Math.ceil(circuitsNeeded / 6);
+    const joinedPower = joinedScreenPower(screenId);
+    const circuitsNeeded = joinedPower ? joinedPower.circuitsNeeded : Math.ceil(pw / columnsPerCircuit);
+    const socaCount = joinedPower ? joinedPower.socaCount : Math.ceil(circuitsNeeded / 6);
 
     // SOCA column spans from the screen's as-assigned per-panel grouping, so a manual
     // Assign SOCA # routes here the same way it does on the power canvas. Circuiting still
     // uses this view's own combined config (voltage/breaker/powerType), not per-screen power.
-    let socaSpans = null;
-    if (typeof assignCircuits === 'function' && typeof assignSocas === 'function' && typeof computeSocaSpans === 'function') {
+    let socaSpans = joinedPower ? joinedPower.socaSpans : null;
+    if (!joinedPower && typeof assignCircuits === 'function' && typeof assignSocas === 'function' && typeof computeSocaSpans === 'function') {
       const toMap = v => v instanceof Map ? v : new Map(Array.isArray(v) ? v : []);
       // Circuits over the full rows only; they start below any half rows on top, so the
       // keys go in relative to the first full row and come back out in grid rows.

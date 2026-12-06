@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.285', date: '2026-12-06', notes: 'Join circuits across screens in Combined, with SOCAs filling up per block' },
   { version: '2.11.284', date: '2026-12-06', notes: 'Make room for screen names between stacked screens on Combined Power and Data' },
   { version: '2.11.283', date: '2026-12-06', notes: 'Keep a separate zoom for each layout in each Combined block' },
   { version: '2.11.282', date: '2026-12-06', notes: 'Match the Complex block names to the screen tab font' },

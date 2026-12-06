@@ -368,6 +368,7 @@ document.addEventListener('DOMContentLoaded', function() {
         customSocaAssignments.clear();
         customDataLineAssignments.clear();
         customDataDestinations.clear();
+        removeScreenFromJoinedRuns(currentScreenId);
 
         // Typed limits belong to the old panel - fall back to the new panel's suggestions.
         document.getElementById('maxPanelsPerCircuit').value = '';

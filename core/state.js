@@ -762,6 +762,7 @@ function syncCB5RowKeys() {
   customSocaAssignments = rebaseCB5RowKeys(customSocaAssignments, from, to);
   customDataLineAssignments = rebaseCB5RowKeys(customDataLineAssignments, from, to);
   customDataDestinations = rebaseCB5RowKeys(customDataDestinations, from, to);
+  rebaseJoinedRuns(currentScreenId, from, to);
   if(typeof screens !== 'undefined' && screens[currentScreenId]) {
     const data = screens[currentScreenId].data;
     data.deletedPanels = new Set(deletedPanels);

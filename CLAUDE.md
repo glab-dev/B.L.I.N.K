@@ -26,7 +26,7 @@ Modular PWA: `index.html` (~3,940 lines) + 49 external JS modules across 10 dire
 
 **JS module directories:**
 ```
-core/       — modals, utils, phase-balance, update, release-notes, supabase, auth-ui,
+core/       — modals, utils, phase-balance, joined-runs, update, release-notes, supabase, auth-ui,
               state, undo, calculate, gear-data, init
 specs/      — panels, processors, custom-panels, custom-processors
 layouts/    — standard, power, data, structure

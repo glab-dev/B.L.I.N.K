@@ -590,6 +590,7 @@ function getCombinedViewSaveState() {
     blocks: getCombinedBlocksSaveState(),
     currentBlockId: currentCombinedBlockId,
     placements: placements,
+    runs: getJoinedRunsSaveState(),
     manualAdjust: combinedManualAdjust
   };
 }
@@ -612,9 +613,11 @@ function readCombinedPositions(saved) {
 function applyCombinedViewSaveState(state) {
   if(!state || typeof state !== 'object' || Array.isArray(state)) {
     resetCombinedBlocks();
+    applyJoinedRunsSaveState(null);
     return;
   }
   applyCombinedBlocksSaveState(state);
+  applyJoinedRunsSaveState(state.runs);
 
   if(state.placements) {
     combinedScreenPositions = readCombinedPositions(state.placements);
@@ -751,7 +754,9 @@ function endCombinedDrag() {
   if(!combinedDragState.moved) return;
   combinedDragState.moved = false;
   keepCombinedArrangementOnCanvas();
-  renderCombinedView();
+  // Where the screens are decides where joined circuits start and how long their cables are
+  if(circuitRuns.length) calculate();
+  else renderCombinedView();
 }
 
 // Setup drag handlers for Combined view screens (now handled by setupCombinedCanvasHandlers)
@@ -1089,6 +1094,14 @@ function showCombinedPanelContextMenu(x, y, panelInfo, layoutKind) {
     );
     menu.appendChild(circuitOption);
 
+    // Put the whole selection on one circuit, numbered by the app
+    if(selectedCount > 1) {
+      menu.appendChild(createMenuOption('Join as One Circuit', '#2a4a6a', function() {
+        menu.remove();
+        joinCombinedSelection();
+      }));
+    }
+
     // Assign SOCA # option — only when the selection sits inside ONE screen and spans 2+
     // columns and 2+ rows, matching the Complex-view gate in interact/standard-canvas.js.
     const socaSel = combinedSelectionForSoca(screenId, key);
@@ -1263,6 +1276,14 @@ async function promptAssignCombinedCircuit() {
     panelsByScreen[p.screenId].push(p.panelKey);
   });
 
+  // Across several screens, or on a circuit already joined, a circuit number means one circuit
+  const refs = panelsToAssign.map(p => joinedPanelRef(p.screenId, p.panelKey));
+  const run = circuitRuns.find(r => r.panels.length === refs.length && refs.every(ref => r.panels.includes(ref)));
+  if(circNum !== null && (run || Object.keys(panelsByScreen).length > 1)) {
+    joinCombinedPanels(refs, socaNum, circNum);
+    return;
+  }
+
   // One circuit can only hold so many panels. The limit is per screen (each has its own
   // voltage/breaker/panel type), so check every screen the selection touches before
   // writing anything — a partial assignment would be worse than none.
@@ -1284,6 +1305,7 @@ async function promptAssignCombinedCircuit() {
   }
 
   // Apply to each screen's data
+  leaveCircuitRuns(refs);
   Object.keys(panelsByScreen).forEach(screenId => {
     const screen = screens[screenId];
     if(!screen || !screen.data) return;
@@ -1321,6 +1343,42 @@ async function promptAssignCombinedCircuit() {
   combinedSelectedPanel = null;
   syncCombinedSelectedPanel();
   renderCombinedView();
+}
+
+// Run one circuit through the selected panels, on however many screens
+function joinCombinedSelection() {
+  joinCombinedPanels([...combinedSelectedPanels], null, null);
+}
+
+function joinCombinedPanels(selected, socaNum, circNum) {
+  const refs = selected.filter(ref => {
+    const p = splitJoinedPanelRef(ref);
+    return !isCombinedPanelDeleted(screens[p.screenId].data, p.key);
+  });
+  if(!refs.length) return;
+  const blocked = joinCircuitBlocker(refs);
+  if(blocked) { showAlert(blocked); return; }
+
+  saveState();
+  saveCurrentScreenData();
+  // The run replaces any numbers typed on these panels
+  const screenIds = [...new Set(refs.map(ref => splitJoinedPanelRef(ref).screenId))];
+  screenIds.forEach(id => COMBINED_POWER_MAPS.forEach(m => { screens[id].data[m] = toCombinedSocaMap(screens[id].data[m]); }));
+  refs.map(splitJoinedPanelRef).forEach(p => COMBINED_POWER_MAPS.forEach(m => screens[p.screenId].data[m].delete(p.key)));
+  screenIds.forEach(syncCombinedOverridesToGlobals);
+  joinCircuit(refs, socaNum, circNum);
+
+  combinedSelectedPanels.clear();
+  combinedSelectedPanel = null;
+  syncCombinedSelectedPanel();
+
+  // Circuits that run through several screens mean one distro for the show
+  if(!combinedScreensAllHaveFlag('sharedDistro')) {
+    combinedShareDistroOn = true;
+    applyCombinedPowerFlag('sharedDistro', true);
+    return;
+  }
+  calculate(); // brings every screen's power numbers in line and redraws the Combined view
 }
 
 // Prompt user for custom data line number and assign to selected panels
@@ -1479,6 +1537,7 @@ function combinedSelectionHasOverrides(sel, kind) {
     const screen = screens[p.screenId];
     if(!screen || !screen.data) return false;
     if(clearsDeleted && toCombinedDeletedSet(screen.data.deletedPanels).has(p.panelKey)) return true;
+    if(maps.includes('customCircuitAssignments') && circuitRunAt(p.screenId, p.panelKey)) return true;
     return maps.some(m => toCombinedDestMap(screen.data[m]).has(p.panelKey));
   });
 }
@@ -1500,6 +1559,7 @@ function resetCombinedSelectedPanels(sel, kind) {
 
   const byScreen = {};
   sel.forEach(p => { (byScreen[p.screenId] = byScreen[p.screenId] || []).push(p.panelKey); });
+  if(maps.includes('customCircuitAssignments')) leaveCircuitRuns(sel.map(p => joinedPanelRef(p.screenId, p.panelKey)));
 
   Object.keys(byScreen).forEach(screenId => {
     const screen = screens[screenId];
@@ -1631,6 +1691,7 @@ async function promptAssignCombinedSoca(screenId, keys) {
     return;
   }
 
+  leaveJoinedRunsOnScreen(screenId, keys);
   const socaMap = toCombinedSocaMap(screen.data.customSocaAssignments);
   const circuitMap = toCombinedSocaMap(screen.data.customCircuitAssignments);
   const baseCircuit = (socaNum - 1) * 6 + 1;
@@ -2548,6 +2609,70 @@ function combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topP
   };
 }
 
+// Does a straight line [x1, y1, x2, y2] run over any panels besides the two it joins (a, b)?
+function combinedLineCrossesPanels(screenDimensions, panelSize, topPadding, line, a, b) {
+  const origins = screenDimensions.map(dim => combinedScreenOrigin(dim, panelSize, topPadding));
+  const inside = (box, x, y) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  for(let t = 0; t <= 1; t += 0.01) {
+    const x = line[0] + (line[2] - line[0]) * t, y = line[1] + (line[3] - line[1]) * t;
+    if(inside(a, x, y) || inside(b, x, y)) continue;
+    if(screenDimensions.some((dim, i) => x > origins[i].x && x < origins[i].x + dim.width
+      && y > origins[i].y && y < origins[i].y + dim.height)) return true;
+  }
+  return false;
+}
+
+// A line from screen to screen for each circuit that runs through several of them, left out
+// where it would run over other panels. The screens' names are drawn again on top.
+function drawCombinedCircuitJumps(ctx, screenDimensions, panelSize, topPadding) {
+  const boxOf = p => {
+    const dim = screenDimensions.find(d => d.screenId === p.screenId);
+    if(!dim) return null;
+    const origin = combinedScreenOrigin(dim, panelSize, topPadding);
+    const geo = combinedRowGeometry(dim.data, panelSize);
+    const [c, r] = p.key.split(',').map(Number);
+    const left = origin.x + c * panelSize, top = origin.y + geo.rowY(r);
+    return { cx: left + panelSize / 2, cy: top + geo.rowH(r) / 2, left, right: left + panelSize, top, bottom: top + geo.rowH(r) };
+  };
+  const inset = Math.min(6, panelSize * 0.2);
+  const reached = new Set();
+  ctx.save();
+  ctx.lineCap = 'round';
+  joinedCircuitJumps().forEach(jump => {
+    const a = boxOf(jump.from), b = boxOf(jump.to);
+    if(!a || !b) return;
+    // From just inside one panel's edge to just inside the other's, clear of their labels
+    const pts = (b.top >= a.bottom) ? [a.cx, a.bottom - inset, b.cx, b.top + inset]
+      : (a.top >= b.bottom) ? [a.cx, a.top + inset, b.cx, b.bottom - inset]
+      : (b.cx > a.cx) ? [a.right - inset, a.cy, b.left + inset, b.cy]
+      : [a.left + inset, a.cy, b.right - inset, b.cy];
+    if(combinedLineCrossesPanels(screenDimensions, panelSize, topPadding, pts, a, b)) return;
+    reached.add(jump.from.screenId).add(jump.to.screenId);
+    [['#000000', 4], ['#ffffff', 1.5]].forEach(([color, width]) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      ctx.lineTo(pts[2], pts[3]);
+      ctx.stroke();
+    });
+  });
+  const print = ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode;
+  ctx.font = 'bold 14px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = print ? '#fff' : '#000';
+  ctx.fillStyle = print ? '#000' : '#fff';
+  screenDimensions.filter(dim => reached.has(dim.screenId)).forEach(dim => {
+    const origin = combinedScreenOrigin(dim, panelSize, topPadding);
+    ctx.strokeText(dim.screen.name, origin.x + dim.width / 2, origin.y - 10);
+    ctx.fillText(dim.screen.name, origin.x + dim.width / 2, origin.y - 10);
+  });
+  ctx.restore();
+}
+
 // Render combined power layout
 function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding) {
   const canvas = document.getElementById('combinedPowerCanvas');
@@ -2651,20 +2776,21 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
     // balances against the legs the earlier SOCAs already loaded); otherwise the screen is
     // balanced on its own. Both fall back to as-wired when balancing wouldn't help.
     const _wiring = (typeof resolveDistroWiring === 'function') ? resolveDistroWiring(voltage) : null;
-    const _groupEntry = (_groupPlan && _groupPlan.useBalanced && data.sharedDistro)
+    const joinedMaps = joinedPowerMaps(screenId);
+    const _groupEntry = (_groupPlan && _groupPlan.useBalanced && (data.sharedDistro || joinedMaps))
       ? _groupPlan.byScreen.get(screenId) : null;
-    const _bal = (!_groupEntry && data.phaseBalance && typeof resolveBalancedCircuits === 'function')
+    const _bal = (!_groupEntry && !joinedMaps && data.phaseBalance && typeof resolveBalancedCircuits === 'function')
       ? resolveBalancedCircuits(pw, screenEffectivePh, panelsPerCircuit, screenDeletedPanels, _wiring, screenCustomCircuits, screenCustomSocas, perPanelW, voltage)
       : null;
     const panelToCircuit = _groupEntry ? _groupEntry.panelToCircuit
       : (_bal ? _bal.panelToCircuit
-              : assignCircuits(pw, screenEffectivePh, panelsPerCircuit, screenDeletedPanels, screenCustomCircuits).panelToCircuit);
+              : assignCircuits(pw, screenEffectivePh, panelsPerCircuit, screenDeletedPanels, joinedMaps ? joinedMaps.circuit : screenCustomCircuits).panelToCircuit);
     // Balancing PRESERVES SOCA membership — balanceCircuitsByLeg() re-numbers circuits as
     // soca*6 + slot using the same assignSocas() grouping, so only the slot within a SOCA
     // moves. Custom SOCAs and the shared-distro numbering therefore stay valid and MUST be
     // re-applied: dropping them would restart a balanced screen at SOCA A/B/C even when
     // those numbers are already taken by another screen on the same distro.
-    const panelToSoca = assignSocas(panelToCircuit, screenCustomSocas);
+    const panelToSoca = assignSocas(panelToCircuit, joinedMaps ? joinedMaps.soca : screenCustomSocas);
 
     // Share Distro: continuous SOCA numbering across the shared-distro group (if this screen is in it).
     const _socaLabelMap = (typeof sharedDistroSocaLabelMap === 'function') ? sharedDistroSocaLabelMap(screenId) : null;
@@ -2740,6 +2866,8 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
     ctx.textAlign = 'center';
     ctx.fillText(screen.name, screenX + (pw * panelSize) / 2, screenY - 10);
   });
+
+  drawCombinedCircuitJumps(ctx, screenDimensions, panelSize, topPadding);
 
   ctx.setTransform(1, 0, 0, 1, 0, 0); // the selection outlines use the canvas pixels recorded here
   recordCombinedHitGeometry('combinedPowerCanvas', hitEntries);
@@ -3313,17 +3441,22 @@ function renderCombinedSocaCircuitTable(selectedScreenIds) {
   const ids = _combinedOrderedScreenIds(selectedScreenIds);
   let any = false;
 
-  ids.forEach(screenId => {
-    const screen = screens[screenId];
-    const cd = screen && screen.calculatedData;
-    const sb = (cd && Array.isArray(cd.socaBreakdown)) ? cd.socaBreakdown : null;
-    if(!sb || !sb.length) return;
+  // With circuits joined across screens a SOCA belongs to the block, not to one screen
+  const plan = joinedPowerPlan();
+  const lists = plan
+    ? [{ name: combinedBlocks.find(b => b.id === currentCombinedBlockId).name, labelMap: null,
+         sb: joinedSocaBreakdown(plan, plan.circuits.filter(c => c.screenIds.some(id => ids.includes(id)))) }]
+    : ids.map(screenId => {
+        const cd = screens[screenId] && screens[screenId].calculatedData;
+        return { name: screens[screenId] && screens[screenId].name, sb: (cd && Array.isArray(cd.socaBreakdown)) ? cd.socaBreakdown : null,
+                 labelMap: (typeof sharedDistroSocaLabelMap === 'function') ? sharedDistroSocaLabelMap(screenId) : null };
+      });
 
-    const labelMap = (typeof sharedDistroSocaLabelMap === 'function')
-      ? sharedDistroSocaLabelMap(screenId) : null;
+  lists.forEach(({ name, sb, labelMap }) => {
+    if(!sb || !sb.length) return;
     const labelIdx = idx => (labelMap && labelMap.has(idx)) ? labelMap.get(idx) : idx;
 
-    const block = _combinedInfoBlock(host, screen.name);
+    const block = _combinedInfoBlock(host, name);
     const grid = document.createElement('div');
     grid.className = 'soca-circuit-table';
 
@@ -3725,9 +3858,10 @@ function computeCombinedLegAmps(selectedScreenIds) {
 
     // Phase Balance — same branch the combined canvas takes: group-wide on a shared distro,
     // per-screen otherwise.
-    const groupEntry = (groupPlan && groupPlan.useBalanced && data.sharedDistro)
+    const joined = !!joinedPowerMaps(screenId);
+    const groupEntry = (groupPlan && groupPlan.useBalanced && (data.sharedDistro || joined))
       ? groupPlan.byScreen.get(screenId) : null;
-    const bal = (!groupEntry && data.phaseBalance && typeof resolveBalancedCircuits === 'function')
+    const bal = (!groupEntry && !joined && data.phaseBalance && typeof resolveBalancedCircuits === 'function')
       ? resolveBalancedCircuits(inp.pw, inp.ph, inp.panelsPerCircuit, inp.deletedPanels, wiring, inp.customCircuit, inp.customSoca, inp.perPanelW, voltage)
       : null;
     const circuitCounts = groupEntry ? groupEntry.circuitCounts
@@ -4036,6 +4170,7 @@ function renderCombinedGearList(selectedScreenIds) {
   let totalCheeseye = 0;
   let totalSocaSplays = 0;
   let totalTrue1Twofers = 0;
+  const true1BetweenScreens = { true1_25: 0, true1_10: 0, true1_5: 0 }; // circuits joined across screens
   // Jumper lengths are a panel property, so a project mixing panel types has more than
   // one. Bucket by length rather than summing into a single total that could only carry
   // one screen's label.
@@ -4181,6 +4316,7 @@ function renderCombinedGearList(selectedScreenIds) {
 
     // True1 Twofers
     totalTrue1Twofers += calcTrue1Twofers(data);
+    Object.entries(joinedTrue1Cables(screenId)).forEach(([size, count]) => { true1BetweenScreens[size] += count; });
   });
 
   // Build processor groups for signal cable calculation (same logic as gear tab)
@@ -4445,9 +4581,9 @@ function renderCombinedGearList(selectedScreenIds) {
       }
     }
     colPower += `<div style="margin-top: 10px;"></div>`;
-    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_25)} True1:`, totalSocaSplays);
-    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_10)} True1:`, totalSocaSplays);
-    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_5)} True1:`, totalSocaSplays * 2);
+    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_25)} True1:`, totalSocaSplays + true1BetweenScreens.true1_25);
+    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_10)} True1:`, totalSocaSplays + true1BetweenScreens.true1_10);
+    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_5)} True1:`, totalSocaSplays * 2 + true1BetweenScreens.true1_5);
     colPower += addGearLine('True1 Twofer:', totalTrue1Twofers);
   }
 

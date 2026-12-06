@@ -341,6 +341,30 @@ test.describe('Combined View @comprehensive @desktop', () => {
     });
   }
 
+  test('should move a screen down on Power and Data when its name would sit on the one above', async ({ page }) => {
+    const tops = (id: string) => page.evaluate(id => {
+      const g = (window as any).eval('combinedHitGeometry')[id];
+      return g.map((e: any) => ({ top: e.screenY, bottom: e.screenY + e.geo.totalH, left: e.screenX }));
+    }, id);
+    const place = (x: number) => page.evaluate(x => {
+      (window as any).eval(`combinedScreenPositions = { screen_1: { x: 0, y: 0 }, screen_2: { x: ${x}, y: combinedBoxUnits('screen_1').h + 0.1 } }; renderCombinedView()`);
+    }, x);
+    // Screen 2 goes just under screen 1 (4 panels wide), then at the same height but clear of it
+    await place(0);
+    for (const id of ['combinedPowerCanvas', 'combinedDataCanvas']) {
+      const [a, b] = await tops(id);
+      expect(b.top - a.bottom).toBeGreaterThanOrEqual(23.9);
+      expect(b.left).toBe(a.left);
+    }
+    const [sa, sb] = await tops('combinedStandardCanvas');
+    expect(sb.top - sa.bottom).toBeLessThan(10);
+    await place(5);
+    for (const id of ['combinedPowerCanvas', 'combinedDataCanvas']) {
+      const [a, b] = await tops(id);
+      expect(b.top - a.bottom).toBeLessThan(10);
+    }
+  });
+
   test('should keep a separate zoom for each layout in each block', async ({ page }) => {
     const ids = ['#combinedZoomInput', '#combinedPowerZoomInput', '#combinedDataZoomInput', '#combinedStructureZoomInput'];
     const values = async () => Promise.all(ids.map(id => page.locator(id).inputValue()));

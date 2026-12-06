@@ -2471,10 +2471,38 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
 }
 
 // Where a screen sits on the power/data/structure canvases, before their zoom. Same placement as
-// renderCombinedStandardLayout(), so every combined layout arranges the screens exactly
-// like the standard one.
+// renderCombinedStandardLayout(), so every combined layout arranges the screens like the
+// standard one. They only differ in stacked screens, moved down to fit what is drawn between them.
 function combinedScreenOrigin(dim, panelSize, topPadding) {
   return { x: 20 + dim.x, y: topPadding + dim.y };
+}
+
+// Screens are placed on the standard layout, where nothing is drawn around them. Other layouts
+// need room between a screen and one directly above it, so the lower one is pushed down until
+// there's `room` between them; screens beside it stay put. boxes: { left, right, y, bottom,
+// above, below, shift }, above/below being what is drawn against the screen's edges. Sets shift.
+function pushDownStackedScreens(boxes, panelSize, room) {
+  boxes.sort((a, b) => a.y - b.y);
+  boxes.forEach((box, i) => {
+    for(let j = 0; j < i; j++) {
+      const upper = boxes[j];
+      // Screens are placed by hand, so edges that overlap slightly still count as touching
+      if(upper.bottom - box.y > panelSize / 2) continue;
+      if(Math.min(upper.right, box.right) - Math.max(upper.left, box.left) < panelSize / 4) continue;
+      box.shift = Math.max(box.shift, upper.bottom + upper.shift + upper.below + room + box.above - box.y);
+    }
+  });
+}
+
+// The screens as the power and data layouts place them: where the standard layout has them,
+// with a screen moved down when its name would sit on the screen above it
+const COMBINED_NAME_ROOM = 24;
+function combinedDimensionsWithNameRoom(screenDimensions, panelSize) {
+  const boxes = screenDimensions.map(dim => ({
+    dim, left: dim.x, right: dim.x + dim.width, y: dim.y, bottom: dim.y + dim.height, above: 0, below: 0, shift: 0
+  }));
+  pushDownStackedScreens(boxes.slice(), panelSize, COMBINED_NAME_ROOM);
+  return boxes.map(box => box.shift ? Object.assign({}, box.dim, { y: box.dim.y + box.shift }) : box.dim);
 }
 
 // Canvas size that fits every screen at its combinedScreenOrigin(), never smaller than the
@@ -2525,6 +2553,7 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
   const canvas = document.getElementById('combinedPowerCanvas');
   if(!canvas) return;
 
+  screenDimensions = combinedDimensionsWithNameRoom(screenDimensions, panelSize);
   ({ width: canvasWidth, height: canvasHeight } = combinedArrangedCanvasSize(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding));
   const zoom = combinedLayoutZoomFactor(canvas.id);
   canvas.width = canvasWidth * zoom;
@@ -3000,6 +3029,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
   const canvas = document.getElementById('combinedDataCanvas');
   if(!canvas) return;
 
+  screenDimensions = combinedDimensionsWithNameRoom(screenDimensions, panelSize);
   ({ width: canvasWidth, height: canvasHeight } = combinedArrangedCanvasSize(screenDimensions, canvasWidth, canvasHeight, panelSize, topPadding));
   const zoom = combinedLayoutZoomFactor(canvas.id);
   canvas.width = canvasWidth * zoom;
@@ -3470,16 +3500,8 @@ function renderCombinedStructureLayout(screenDimensions, canvasWidth, canvasHeig
       below: bumpers.some(b => b.position === 'bottom') ? bumperSpace : 0,
       shift: 0
     };
-  }).sort((a, b) => a.y - b.y);
-  structBoxes.forEach((box, i) => {
-    for(let j = 0; j < i; j++) {
-      const upper = structBoxes[j];
-      // Screens are placed by hand, so edges that overlap slightly still count as touching
-      if(upper.bottom - box.y > panelSize / 2) continue;
-      if(Math.min(upper.right, box.right) - Math.max(upper.left, box.left) < panelSize / 4) continue;
-      box.shift = Math.max(box.shift, upper.bottom + upper.shift + upper.below + stackGap + labelSpace + box.above - box.y);
-    }
   });
+  pushDownStackedScreens(structBoxes, panelSize, stackGap + labelSpace);
   const minStructTop = Math.min(...structBoxes.map(box => box.y + box.shift - box.above - labelSpace));
   const structLift = Math.max(0, 10 - minStructTop);
   const structTops = {}; // top of each screen's bumpers, or of its panels when it has none on top

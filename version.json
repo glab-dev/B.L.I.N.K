@@ -1,5 +1,5 @@
 {
-  "version": "2.11.292",
+  "version": "2.11.293",
   "updated": "2026-12-06",
-  "changelog": "List screens by block and name in the PDF and the Combined tables"
+  "changelog": "Draw joins between screens as coloured cables that carry the power and data flow through"
 }

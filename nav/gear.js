@@ -6,6 +6,7 @@ function activateGearView() {
   // Show gear list tab
   const gearListContainer = document.getElementById('gearListContainer');
   if(gearListContainer) gearListContainer.style.display = 'block';
+  document.getElementById('gearScreenToggles').style.display = 'flex';
   // Save current screen data first
   if(typeof saveCurrentScreenData === 'function') {
     saveCurrentScreenData();
@@ -959,22 +960,22 @@ function loadGearCablingInputs(screenId) {
 }
 
 function initGearView() {
-  const togglesContainer = document.getElementById('gearScreenToggles');
-  if(!togglesContainer) return;
-
   // Default to currentScreenId if not set or invalid
   if(!gearActiveScreenId || !screens[gearActiveScreenId]) {
     gearActiveScreenId = currentScreenId;
   }
 
-  const screenIds = getScreenIdsInOrder();
+  renderGearScreenTabs();
+  generateGearList();
+}
 
-  // Build screen-tab style tabs (matching complex page screen tabs)
-  let html = '';
-  screenIds.forEach(screenId => {
+// Screen tabs matching the Complex page's, grouped by block the same way
+function renderGearScreenTabs() {
+  const togglesContainer = document.getElementById('gearScreenToggles');
+  const html = screenTabsHtml(gearActiveScreenId, screenId => {
     const screen = screens[screenId];
     const isActive = screenId === gearActiveScreenId;
-    html += `<div class="screen-tab ${isActive ? 'active' : ''}" onclick="switchGearScreen('${screenId}')">` +
+    return `<div class="screen-tab ${isActive ? 'active' : ''}" onclick="switchGearScreen('${screenId}')">` +
       `<span class="screen-tab-name">${escapeHtml(screen.name)}</span>` +
       `</div>`;
   });
@@ -987,8 +988,6 @@ function initGearView() {
     togglesContainer.appendChild(tabsWrapper);
   }
   tabsWrapper.innerHTML = html;
-
-  generateGearList();
 }
 
 function switchGearScreen(screenId) {

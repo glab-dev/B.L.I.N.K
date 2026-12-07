@@ -3337,12 +3337,11 @@
   </div>
 
 <!-- Gear List Container (outside main-container so it can be shown as its own tab) -->
+<!-- Screen tabs, sitting on the container's top border -->
+<div id="gearScreenToggles" style="display: none;">
+  <!-- Dynamically generated screen-tab style tabs -->
+</div>
 <div class="layout-container gear-list-layout" id="gearListContainer" style="display:none;">
-  <!-- Screen Tabs (pulled above container border) -->
-  <div id="gearScreenToggles">
-    <!-- Dynamically generated screen-tab style tabs -->
-  </div>
-
   <!-- Cabling Section -->
   <div class="section-box mb-16" id="cablingSection">
     <div class="section-title">Cabling</div>
@@ -4201,8 +4200,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.296';
-const APP_CHANGELOG = 'Draw hand-drawn data lines behind the port and processor labels in the Combined view';
+const APP_VERSION = '2.11.297';
+const APP_CHANGELOG = 'Group the Cable tab screens by block, the same way as the Complex tab';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

@@ -271,6 +271,7 @@ function switchMobileView(view) {
   if(combinedContainer) combinedContainer.style.display = 'none';
   if(combinedTabsEl) combinedTabsEl.style.display = 'none';
   if(gearListContainer) gearListContainer.style.display = 'none';
+  document.getElementById('gearScreenToggles').style.display = 'none';
   if(rasterScreenTableContainer) rasterScreenTableContainer.style.display = 'none';
 
   switch(view) {

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.296",
+  "version": "2.11.297",
   "updated": "2026-12-06",
-  "changelog": "Draw hand-drawn data lines behind the port and processor labels in the Combined view"
+  "changelog": "Group the Cable tab screens by block, the same way as the Complex tab"
 }

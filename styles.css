@@ -7431,17 +7431,23 @@ body.tab-reordering {
 
 /* Gear list container (non-display props) */
 .gear-list-layout {
-  padding-top: 8px;
-  margin-top: 32px;
+  padding-top: 3.5px;
+  margin-top: 0;
 }
 
-/* Gear screen toggles */
+/* Gear screen toggles: above the container, the last row covering its top border */
 #gearScreenToggles {
-  display: flex;
+  position: relative;
+  z-index: 1;
   align-items: flex-end;
   gap: 4px;
-  margin-top: -56px;
-  margin-bottom: 16px;
+  margin: -12px 20px -3.5px;
+}
+@media (min-width: 768px) {
+  #gearScreenToggles {
+    max-width: 1160px;
+    margin-left: 40px;
+  }
 }
 
 /* Cable diagram */

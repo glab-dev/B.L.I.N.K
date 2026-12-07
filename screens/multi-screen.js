@@ -160,26 +160,45 @@ function screenTabGroups() {
     .filter(g => g.screenIds.length > 0);
 }
 
-// Groups opened by hand. The open screen's group also shows, until it is closed by hand
-// (foldedScreenTabGroup: that group and screen).
+// Groups opened by hand, in Complex or on the Cable tab. The open screen's group also shows, until
+// it is closed by hand (foldedScreenTabGroup: that group and screen).
 const openScreenTabGroups = new Set();
 let foldedScreenTabGroup = null;
 
-function isScreenTabGroupOpen(group) {
+// activeId: the screen open in that view (the Cable tab has its own)
+function isScreenTabGroupOpen(group, activeId) {
   return openScreenTabGroups.has(group.id) ||
-    (group.screenIds.includes(currentScreenId) && foldedScreenTabGroup !== `${group.id}:${currentScreenId}`);
+    (group.screenIds.includes(activeId) && foldedScreenTabGroup !== `${group.id}:${activeId}`);
 }
 
 function toggleScreenTabGroup(groupId) {
   const group = screenTabGroups().find(g => g.id === groupId);
   if(!group) return;
-  if(isScreenTabGroupOpen(group)) {
+  const activeId = currentAppMode === 'gear' ? gearActiveScreenId : currentScreenId;
+  if(isScreenTabGroupOpen(group, activeId)) {
     openScreenTabGroups.delete(groupId);
-    if(group.screenIds.includes(currentScreenId)) foldedScreenTabGroup = `${groupId}:${currentScreenId}`;
+    if(group.screenIds.includes(activeId)) foldedScreenTabGroup = `${groupId}:${activeId}`;
   } else {
     openScreenTabGroups.add(groupId);
   }
   renderScreenTabs();
+  if(currentAppMode === 'gear') renderGearScreenTabs();
+}
+
+// The screen tabs, under their blocks when there are several. tabHtml(screenId) gives one tab.
+function screenTabsHtml(activeId, tabHtml) {
+  const screenIds = getScreenIdsInOrder();
+  if(combinedBlocks.length < 2) return screenIds.map(tabHtml).join('');
+  // All the groups on top, then the open ones' tabs underneath
+  const groups = screenTabGroups();
+  let html = '';
+  groups.forEach(group => {
+    const open = isScreenTabGroupOpen(group, activeId);
+    html += `<button type="button" class="screen-tab-group" aria-expanded="${open}" onclick="toggleScreenTabGroup('${group.id}')" title="${open ? 'Hide' : 'Show'} these screens">${open ? '▼' : '▶'} ${escapeHtml(group.name)}${open ? '' : ` (${group.screenIds.length})`}</button>`;
+  });
+  if(groups.length > 0) html += '<div class="screen-tab-break"></div>';
+  groups.filter(group => isScreenTabGroupOpen(group, activeId)).forEach(group => { html += group.screenIds.map(tabHtml).join(''); });
+  return html + screenIds.filter(id => !combinedBlockOf(id)).map(tabHtml).join('');
 }
 
 // The full screen order after the tabs on show were dragged into a new one. Folded-away
@@ -197,11 +216,10 @@ function renderScreenTabs() {
   // Sort screen IDs numerically (screen_1, screen_2, ..., screen_10, screen_11)
   const screenIds = getScreenIdsInOrder();
 
-  let html = '';
-  const addTab = screenId => {
+  const html = screenTabsHtml(currentScreenId, screenId => {
     const screen = screens[screenId];
     const isActive = screenId === currentScreenId;
-    html += `
+    return `
       <div class="screen-tab ${isActive ? 'active' : ''}"
            data-screen-id="${escapeHtml(screenId)}"
            onclick="switchToScreen('${escapeJsString(screenId)}')">
@@ -210,21 +228,7 @@ function renderScreenTabs() {
         ${screenIds.length > 1 ? `<button class="screen-tab-close" onclick="event.stopPropagation(); deleteScreen('${escapeJsString(screenId)}')" title="Delete screen">×</button>` : ''}
       </div>
     `;
-  };
-
-  if(combinedBlocks.length > 1) {
-    // All the groups on top, then the open ones' tabs underneath
-    const groups = screenTabGroups();
-    groups.forEach(group => {
-      const open = isScreenTabGroupOpen(group);
-      html += `<button type="button" class="screen-tab-group" aria-expanded="${open}" onclick="toggleScreenTabGroup('${group.id}')" title="${open ? 'Hide' : 'Show'} these screens">${open ? '▼' : '▶'} ${escapeHtml(group.name)}${open ? '' : ` (${group.screenIds.length})`}</button>`;
-    });
-    if(groups.length > 0) html += '<div class="screen-tab-break"></div>';
-    groups.filter(isScreenTabGroupOpen).forEach(group => group.screenIds.forEach(addTab));
-    screenIds.filter(id => !combinedBlockOf(id)).forEach(addTab);
-  } else {
-    screenIds.forEach(addTab);
-  }
+  });
 
   // Render tabs into the screen-tabs wrapper, keep the static + button outside
   let tabsWrapper = container.querySelector('.screen-tabs');

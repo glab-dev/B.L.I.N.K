@@ -297,6 +297,20 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await expect(page.locator('#screenTabsContainer .screen-tab')).toHaveCount(1);
     });
 
+    test('group the Cable tab screens the same way', async ({ page }) => {
+      await page.evaluate(() => { addCombinedBlock(); toggleCombinedScreen('screen_2'); switchAppMode('complex'); switchToScreen('screen_1'); switchAppMode('gear'); });
+      const strip = page.locator('#gearScreenToggles');
+      await expect(strip.locator('.screen-tab-group')).toHaveCount(2);
+      await expect(strip.locator('.screen-tab')).toHaveCount(1);
+      await strip.locator('.screen-tab-group').nth(1).click();
+      await strip.locator('.screen-tab').nth(1).click();
+      expect(await page.evaluate(() => (window as any).eval('gearActiveScreenId'))).toBe('screen_2');
+      await strip.locator('.screen-tab-group').nth(1).click();
+      await expect(strip.locator('.screen-tab-group').nth(1)).toHaveAttribute('aria-expanded', 'false');
+      await page.evaluate(() => switchAppMode('complex'));
+      await expect(strip).toBeHidden();
+    });
+
     test('close the block holding the open screen', async ({ page }) => {
       await page.evaluate(() => { addCombinedBlock(); toggleCombinedScreen('screen_2'); switchAppMode('complex'); switchToScreen('screen_2'); });
       const group = page.locator('#screenTabsContainer .screen-tab-group').nth(1);

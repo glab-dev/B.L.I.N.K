@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.290', date: '2026-12-06', notes: 'Build the PDF report by block, with one gear list per block and a page for shared gear' },
   { version: '2.11.289', date: '2026-12-06', notes: 'Size cables between screens from 25 feet up, with a setting in the Combined gear list' },
   { version: '2.11.288', date: '2026-12-06', notes: 'List the cables between screens on their own in the gear list, with editable quantities' },
   { version: '2.11.287', date: '2026-12-06', notes: 'Draw data lines through several screens in Combined, with each block on its own distribution boxes' },

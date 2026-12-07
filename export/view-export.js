@@ -23,18 +23,18 @@ const VIEW_EXPORT_SPECS = {
   gearList:   { mask: { gearList: true, gearShared: false }, label: 'Gear_List' },
 
   // Combined views span the whole selection, so they are not screen-scoped.
-  combinedStandard:  { combined: true, mask: { combinedStandard: true },  label: 'Combined_Standard_Layout' },
-  combinedPower:     { combined: true, mask: { combinedPower: true },     label: 'Combined_Power_Layout' },
-  combinedData:      { combined: true, mask: { combinedData: true },      label: 'Combined_Data_Layout' },
-  combinedStructure: { combined: true, mask: { combinedStructure: true }, label: 'Combined_Structure_Layout' },
-  combinedCabling:   { combined: true, mask: { combinedCabling: true },   label: 'Combined_Cabling_Layout' },
+  combinedStandard:  { combined: true, mask: { combinedStandard: true },  blockPage: 'standard',  label: 'Combined_Standard_Layout' },
+  combinedPower:     { combined: true, mask: { combinedPower: true },     blockPage: 'power',     label: 'Combined_Power_Layout' },
+  combinedData:      { combined: true, mask: { combinedData: true },      blockPage: 'data',      label: 'Combined_Data_Layout' },
+  combinedStructure: { combined: true, mask: { combinedStructure: true }, blockPage: 'structure', label: 'Combined_Structure_Layout' },
+  combinedCabling:   { combined: true, mask: { combinedCabling: true },   blockPage: 'cabling',   label: 'Combined_Cabling_Layout' },
 
   // The project summary page IS the combined specs page — it aggregates power,
   // weight and panel counts across screens and carries the arrangement diagram.
   combinedSpecs:     { combined: true, mask: { combined: true, summary: true }, label: 'Combined_Specs' },
   // Likewise the gear section already spans every screen in the list, with a
   // shared system column — that is the combined gear list.
-  combinedGearList:  { combined: true, mask: { gearList: true }, label: 'Combined_Gear_List' }
+  combinedGearList:  { combined: true, mask: { gearList: true }, blockPage: 'gearList', label: 'Combined_Gear_List' }
 };
 
 function _viewExportBaseMask() {
@@ -111,6 +111,14 @@ async function exportViewPdf(view, screenIdOverride) {
       return;
     }
     opts.screenIds = sids;
+    // A show in blocks gets the open block's pages as the full report has them
+    if (combinedBlocks.length > 1 && spec.blockPage) {
+      opts.byBlock = true;
+      opts.blockIds = [currentCombinedBlockId];
+      opts.tables = true;
+      opts.showGear = false;
+      opts[spec.blockPage] = true;
+    }
     // Only the combined specs page wants the project summary; the rest are one
     // page of their own.
     if (opts.summary !== true) opts.summary = false;

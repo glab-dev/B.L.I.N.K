@@ -1,5 +1,5 @@
 {
-  "version": "2.11.289",
+  "version": "2.11.290",
   "updated": "2026-12-06",
-  "changelog": "Size cables between screens from 25 feet up, with a setting in the Combined gear list"
+  "changelog": "Build the PDF report by block, with one gear list per block and a page for shared gear"
 }

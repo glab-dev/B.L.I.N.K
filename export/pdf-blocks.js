@@ -1,0 +1,426 @@
+// ==================== PDF REPORT BY BLOCK ====================
+// The report for a show built in blocks (Combined view tabs, nav/combined-blocks.js): a project
+// summary, then for each block its layouts as arranged in the Combined standard layout, one
+// drawing to a page with its table on the next, and one gear list for the whole block. What the
+// show shares (processors, distribution boxes, distro, signal, utility, spares) is on a page of
+// its own at the end. The report by screen is buildComplexPdf() in export/pdf.js.
+// Depends on: the gear and table builders in export/pdf.js, PDF_TOKENS (export/pdfLayoutEngine.js).
+
+const PDF_BLOCK_LAYOUTS = [
+  { key: 'standard',  title: 'Standard',  color: '#4b5563', canvasId: 'combinedStandardCanvas' },
+  { key: 'power',     title: 'Power',     color: '#c2410c', canvasId: 'combinedPowerCanvas' },
+  { key: 'data',      title: 'Data',      color: '#1d4ed8', canvasId: 'combinedDataCanvas' },
+  { key: 'structure', title: 'Structure', color: '#15803d', canvasId: 'combinedStructureCanvas' },
+  { key: 'cabling',   title: 'Cabling',   color: '#7c3aed', canvasId: 'combinedCableDiagramCanvas' }
+];
+
+// The blocks with screens in them, in tab order, then any screens in no block:
+// [{ id, name, screenIds }]
+function pdfReportBlocks() {
+  const order = getScreenIdsInOrder().filter(id => (screens[id].data.panelsWide || 0) > 0 && (screens[id].data.panelsHigh || 0) > 0);
+  return combinedBlocks.map(b => ({ id: b.id, name: b.name, screenIds: order.filter(id => b.selected.has(id)) }))
+    .concat({ id: 'none', name: 'Other Screens', screenIds: order.filter(id => !combinedBlockOf(id)) })
+    .filter(b => b.screenIds.length);
+}
+
+// ---- Capture ----
+
+// A canvas without the empty paper round its drawing: { x, y, w, h }, or null when it is blank
+function pdfDrawingBounds(canvas) {
+  const { width, height } = canvas;
+  const px = new Uint32Array(canvas.getContext('2d').getImageData(0, 0, width, height).data.buffer);
+  const blank = px[0];
+  const rowHas = y => { for(let x = 0, i = y * width; x < width; x++, i++) if(px[i] !== blank) return true; return false; };
+  const colHas = x => { for(let y = 0, i = x; y < height; y++, i += width) if(px[i] !== blank) return true; return false; };
+  let top = 0, bottom = height - 1, left = 0, right = width - 1;
+  while(top < height && !rowHas(top)) top++;
+  if(top === height) return null;
+  while(!rowHas(bottom)) bottom--;
+  while(!colHas(left)) left++;
+  while(!colHas(right)) right--;
+  return { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
+}
+
+// Draw each block's Combined layouts for print and keep them as images:
+//   { [blockId]: { standard: { dataUrl, width, height }, power, ... }, screen_1_structureInfo, ... }
+// blockIds / layouts narrow it to what an export needs. The Combined view is put back after.
+function pdfCaptureBlocks(blockIds, layouts) {
+  const cache = {};
+  const blocks = pdfReportBlocks().filter(b => !blockIds || blockIds.includes(b.id));
+  const isMobile = (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) && window.innerWidth <= 1024;
+  const container = document.getElementById('combinedContainer');
+  const cableContainer = document.getElementById('combinedCableDiagramContainer');
+  const saved = { selected: combinedSelectedScreens, zoom: combinedLayoutZoom, display: container.style.display,
+                  cableWidth: cableContainer ? cableContainer.style.width : '', white: pdfWhiteBgMode };
+  try {
+    container.style.display = 'block';
+    if(cableContainer) cableContainer.style.width = '1400px';
+    pdfWhiteBgMode = true;
+    // Phones draw at half the detail, to keep the images small enough for their memory
+    combinedPrintScale = isMobile ? 1 : 2;
+    combinedLayoutZoom = { combinedStandardCanvas: 100, combinedPowerCanvas: 100, combinedDataCanvas: 100, combinedStructureCanvas: 100 };
+    blocks.forEach(block => {
+      combinedSelectedScreens = new Set(block.screenIds);
+      renderCombinedView();
+      const images = cache[block.id] = {};
+      PDF_BLOCK_LAYOUTS.filter(l => !layouts || layouts.includes(l.key)).forEach(layout => {
+        const canvas = document.getElementById(layout.canvasId);
+        const box = (canvas && canvas.width && canvas.height) ? pdfDrawingBounds(canvas) : null;
+        if(!box) return;
+        const cut = document.createElement('canvas');
+        cut.width = box.w;
+        cut.height = box.h;
+        cut.getContext('2d').drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+        images[layout.key] = { dataUrl: cut.toDataURL('image/jpeg', 0.92), width: box.w, height: box.h };
+        cut.width = cut.height = 0;
+      });
+    });
+    if(!layouts || layouts.includes('structure')) {
+      const lines = structureInfoLinesForScreens(blocks.flatMap(b => b.screenIds));
+      lines.forEach((info, id) => { cache[id + '_structureInfo'] = info; });
+    }
+  } finally {
+    combinedPrintScale = 0;
+    pdfWhiteBgMode = saved.white;
+    combinedSelectedScreens = saved.selected;
+    combinedLayoutZoom = saved.zoom;
+    container.style.display = saved.display;
+    if(cableContainer) cableContainer.style.width = saved.cableWidth;
+    renderCombinedView();
+  }
+  return cache;
+}
+
+// ---- Report by block or by screen ----
+// opts.byBlock picks which. Every export of the full report goes through these two.
+
+function pdfReportCapture(opts) {
+  return opts.byBlock ? pdfCaptureBlocks(opts.blockIds) : pdfCaptureCanvases();
+}
+
+function pdfReportDocument(opts, cache) {
+  return opts.byBlock ? buildBlocksPdf(opts, cache) : buildComplexPdf(opts, cache);
+}
+
+// ---- Gear ----
+
+// The order hardware and cables are listed in, as on a single screen (gearScreenItems)
+const GEAR_KIND_ORDER = ['1W Bumpers', '2W Bumpers', '4W Bumpers', '4W Connecting Plates', '2W Connecting Plates', '5/8" Shackles', 'Cheeseye',
+  'Data Jumpers', 'Cross Jumpers', 'Cat5 Couplers', 'Cat6', 'Power Jumpers', 'Soca Splays', 'Soca', 'True1', 'True1 Twofer'];
+
+// Several lists of gear rows as one, adding up the rows with the same name
+function mergeGearItems(lists) {
+  const out = new Map();
+  lists.flat().forEach(i => {
+    if(!out.has(i.item)) out.set(i.item, { qty: 0, item: i.item });
+    out.get(i.item).qty += Number(i.qty) || 0;
+  });
+  // Screens list different lengths, so put each kind of cable together, shortest first
+  const kindOf = item => item.replace(/[\d.]+(?:'| m\b)/, '').replace(/ \(.*\)$/, '').trim();
+  const lengthOf = item => parseFloat((item.match(/([\d.]+)(?:'| m\b)/) || [0, 0])[1]);
+  const rank = item => { const i = GEAR_KIND_ORDER.indexOf(kindOf(item)); return i === -1 ? -1 : i; };
+  return [...out.values()].sort((a, b) => (rank(a.item) - rank(b.item)) || (rank(a.item) === -1 ? 0 : lengthOf(a.item) - lengthOf(b.item)));
+}
+
+// A block's gear, all its screens together: [{ title, items }]
+function blockGearSections(screenIds) {
+  const gearData = buildGearListData(screenIds);
+  // Bumpers only fit the panels they are made for, so a block with several kinds lists them apart
+  const bumperPanels = new Set(gearData.screens.filter(sd => sd.rigging.hasRigging).map(sd => sd.equipment.panelName));
+  const perScreen = gearData.screens.map(sd => {
+    // The trunks from the processors go with the boxes, on the page for the whole show
+    const items = gearScreenItems(Object.assign({}, sd, { processorToDistBox: null }));
+    if(bumperPanels.size > 1) {
+      items.rigItems.forEach(i => { if(/Bumpers$/.test(i.item)) i.item += ' (' + sd.equipment.panelName + ')'; });
+    }
+    return items;
+  });
+  const section = (title, key) => ({ title, items: mergeGearItems(perScreen.map(i => i[key])) });
+  return [
+    section('Panels', 'eqItems'), section('Rigging Hardware', 'rigItems'),
+    section('Ground Support', 'gsItems'), section('Floor Hardware', 'fhItems'),
+    section('Data Cables', 'dcItems'), section('Power Cables', 'pcItems'),
+    { title: 'Between Screens', items: gearSharedItems(gearData).linkItems }
+  ].filter(s => s.items.length);
+}
+
+// What the whole show shares: [{ title, items, columns }]
+function showGearSections(screenIds) {
+  const gearData = buildGearListData(screenIds);
+  const shared = gearSharedItems(gearData);
+  const processors = [];
+  Object.keys(gearData.processorGroups).forEach(type => {
+    const group = gearData.processorGroups[type];
+    processors.push({ qty: group.processorCount, item: (getAllProcessors()[type] || {}).name || type });
+    processors.push({ qty: group.distBoxCount, item: group.distBoxName });
+  });
+  // Every screen reports the trunks for all the show's boxes, so take the longest set once
+  const trunks = gearData.screens.map(sd => sd.processorToDistBox).filter(t => t && t.count > 0)
+    .sort((a, b) => (b.count - a.count) || (b.cableLength - a.cableLength))[0];
+  if(trunks) {
+    processors.push({ qty: trunks.count, item: (trunks.cableType === 'Fiber' ? 'Fiber OpticalCON ' : 'CAT6A EtherCON ')
+      + cableLenLabel(trunks.cableLength || '') + ' to ' + (processors.length > 1 ? processors[1].item : 'boxes') });
+  }
+  const distro = showDistroTotals(screenIds);
+  return [
+    { title: 'Processors', items: mergeGearItems([processors.filter(i => i.qty > 0 && i.item)]) },
+    { title: 'Distro', items: [
+      { qty: 1, item: (distro.threePhase ? '3-Phase Distro' : 'Distro') + (distro.service ? ', ' + distro.service + ' service' : '') },
+      { qty: distro.socas, item: 'SOCA outputs' }
+    ] },
+    { title: 'Signal Cables', items: shared.scItems },
+    { title: 'Utility', items: shared.utilItems },
+    { title: 'Spares', items: shared.spareItems, columns: 2 }
+  ].filter(s => s.items.length);
+}
+
+function showDistroTotals(screenIds) {
+  const legs = computeCombinedLegAmps(screenIds);
+  const datas = screenIds.map(id => screens[id].data);
+  const factor = datas.some(d => d.derate) ? 0.8 : 1;
+  const watts = screenIds.reduce((sum, id) => {
+    const inp = resolveScreenPowerInputs(screens[id].data);
+    return sum + (inp ? (screens[id].calculatedData.activePanels || 0) * inp.perPanelW : 0);
+  }, 0);
+  const amps = legs.any3phase ? legs.peakLeg : watts / (parseInt(datas[0].voltage) || 208);
+  return { threePhase: legs.any3phase, legs: legs.legAmps, amps, watts, imbalance: legs.imbalancePct,
+           service: serviceNeededLabel(amps, factor), socas: countedOn(screenIds, 'socaCount') };
+}
+
+// A count each screen keeps for itself (calculatedData), added up
+function countedOn(screenIds, field) {
+  return screenIds.reduce((sum, id) => sum + ((screens[id].calculatedData || {})[field] || 0), 0);
+}
+
+// ---- Document ----
+
+// opts: the layouts (standard / power / data / structure / cabling), tables, gearList and specs to
+// include; blockIds to leave out the other blocks; showGear: false to leave out the shared page.
+function buildBlocksPdf(opts, cache) {
+  const format = pdfPageFormat || 'a4', orientation = pdfPageOrientation || 'p';
+  const { contentWidth: cw, usableHeight: uh } = pdfGetPageDimensions(format, orientation);
+  const m = PDF_TOKENS.layout, tc = PDF_TOKENS.colors;
+  const configName = document.getElementById('configName')?.value?.trim() || 'LED Wall';
+  const dateStr = new Date().toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' });
+  const logoData = (typeof projectLogo !== 'undefined') ? projectLogo : null;
+  const blocks = pdfReportBlocks().filter(b => !opts.blockIds || opts.blockIds.includes(b.id));
+  const allIds = blocks.flatMap(b => b.screenIds);
+  const muted = greyscalePrintMode || ecoPrintMode;
+
+  // Page break, report header, then the page's own title: the block's name, what the page shows and
+  // a line on the right with its numbers
+  const TITLE_H = 34;
+  const pageRoom = uh - m.headerBarH - m.afterHeaderGap - TITLE_H - 8;
+  const newPage = (pages, name, label, color, note) => {
+    pages.push([
+      buildPdfHeader(configName, dateStr, logoData),
+      {
+        columns: [
+          { text: name, fontSize: 17, bold: true, width: 'auto' },
+          label ? { width: 'auto', margin: [10, 2, 0, 0], table: { body: [[{ text: label.toUpperCase(), fontSize: 9, bold: true, color: '#ffffff',
+              fillColor: muted ? '#555555' : color, margin: [7, 2, 7, 2], border: [false, false, false, false] }]] }, layout: 'noBorders' } : { text: '', width: 'auto' },
+          { text: note || '', fontSize: 10, bold: true, alignment: 'right', width: '*', margin: [0, 5, 0, 0] }
+        ],
+        margin: [0, 0, 0, 3]
+      },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: cw, y2: 0, lineWidth: 1.2 }], margin: [0, 0, 0, 6] }
+    ]);
+    return pages[pages.length - 1];
+  };
+  const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+  // Rows of cards ({ node, h }) over as many pages as they need
+  const pushRows = (pages, rows, name, label, color, note) => {
+    let page = null, left = 0;
+    rows.forEach(row => {
+      if(!page || row.h > left) {
+        page = newPage(pages, name, label, color, page ? 'Continued' : note);
+        left = pageRoom;
+      }
+      page.push(row.node);
+      left -= row.h;
+    });
+  };
+
+  // Gear sections flowed into columns, each going to the shortest one so far
+  const pushGear = (pages, sections, name, label, note) => {
+    const perPage = orientation === 'l' ? 4 : 3;
+    const colW = Math.floor((cw - 12 * (perPage - 1)) / perPage);
+    let page = null, heights = [], stacks = [];
+    const open = () => {
+      page = newPage(pages, name, label, '#1a3a2a', page ? 'Continued' : note);
+      heights = new Array(perPage).fill(0);
+      stacks = heights.map(() => []);
+      page.push({ columns: stacks.map(stack => ({ width: colW, stack })), columnGap: 12 });
+    };
+    sections.forEach(section => {
+      // A section longer than a page goes over several
+      const perSection = Math.floor((pageRoom - 24) / 15);
+      for(let i = 0; i < section.items.length; i += perSection) {
+        const items = section.items.slice(i, i + perSection);
+        const h = 24 + items.reduce((sum, it) => sum + (it.item.length * 4.3 > colW - 40 ? 25 : 15), 0);
+        let col = heights.indexOf(Math.min(...(heights.length ? heights : [0])));
+        if(!page || heights[col] + h > pageRoom) { open(); col = 0; }
+        stacks[col].push(buildGearSection(section.title + (i ? ' (continued)' : ''), items));
+        heights[col] += h;
+      }
+    });
+  };
+
+  const simpleTable = (head, rows, widths) => ({
+    table: { headerRows: 1, widths, body: [head.map(text => ({ text, fontSize: 7, bold: true, color: tc.textMuted }))]
+      .concat(rows.map(row => row.map((cell, i) => ({ text: String(cell), fontSize: 8.5, bold: i === 0 })))) },
+    layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length) ? 0 : 0.4, vLineWidth: () => 0, hLineColor: () => tc.sectionBorder,
+              paddingLeft: () => 0, paddingRight: () => 10, paddingTop: () => 2.5, paddingBottom: () => 2.5 }
+  });
+  const TABLE_ROW_H = 16;
+
+  // ---- Numbers for a block ----
+  const plan = joinedPowerPlan();
+  const powerOf = ids => {
+    const circuits = plan ? plan.circuits.filter(c => ids.includes(c.startScreenId)) : null;
+    return { circuits: circuits ? circuits.length : ids.reduce((sum, id) => sum
+               + ((screens[id].calculatedData || {}).socaBreakdown || []).reduce((n, s) => n + s.circuits.length, 0), 0),
+             socas: countedOn(ids, 'socaCount'), breakdown: circuits ? joinedSocaBreakdown(plan, circuits) : null };
+  };
+  // Every data line that starts in the block, with where both ends land
+  const dataLinesOf = ids => ids.flatMap(id => {
+    const data = screens[id].data;
+    const info = screenDataLineDestinations(data);
+    return listedDataLines(info.endpoints).map(ep => {
+      const dest = dataLineDestinationParts(id, ep.line) || {};
+      const piece = info.drawn.get(ep.line);
+      const name = screens[id].name;
+      return {
+        number: dataLineDisplayNumber(id, ep.line), screenName: name,
+        start: `${name} ${formatDataLinePanel(ep.main)}`, unit: dest.unassigned ? 'No port' : (dest.unit || '—'), port: dest.port || '—',
+        end: ep.backupAt ? formatDataLineBackup(ep) : `${name} ${formatDataLinePanel(ep.backup)}`,
+        backupUnit: data.redundancy ? (dest.backupUnit || '—') : '—', backupPort: data.redundancy ? (dest.backupPort || '—') : '—',
+        panels: piece ? liveDataRunPanels(piece.run).length : ((screenLineLabels(id).linePanels.get(ep.line) || []).length)
+      };
+    });
+  });
+  const weightOf = ids => ids.reduce((sum, id) => {
+    const cd = screens[id].calculatedData || {};
+    return sum + (cd.panelWeightOnlyKg || 0) + (cd.bumperWeightKg || 0) + (cd.platesWeightKg || 0) + (cd.groundSupportWeightKg || 0)
+      + ((cd.floorFrames && cd.floorFrames.totalWeightKg) || 0);
+  }, 0);
+  const weightLabel = kg => displayWeightUnit === 'lbs' ? `${Math.ceil(kg * 2.20462).toLocaleString()} lbs` : `${Math.ceil(kg).toLocaleString()} kg`;
+
+  // ---- Each block ----
+  const blockPages = [];
+  const firstPageOf = new Map();
+  blocks.forEach(block => {
+    const ids = block.screenIds;
+    const images = cache[block.id] || {};
+    const power = powerOf(ids), lines = dataLinesOf(ids);
+    firstPageOf.set(block.id, blockPages.length);
+    const notes = {
+      standard: `${plural(ids.length, 'screen')} · ${plural(countedOn(ids, 'activePanels'), 'panel')}`,
+      power: `${plural(power.circuits, 'circuit')} · ${plural(power.socas, 'SOCA')}`,
+      data: plural(lines.length, 'data line'),
+      structure: weightLabel(weightOf(ids)),
+      cabling: `${plural(power.socas, 'SOCA')} · ${plural(lines.length, 'data line')}`
+    };
+
+    PDF_BLOCK_LAYOUTS.filter(layout => opts[layout.key]).forEach(layout => {
+      const img = images[layout.key];
+      if(img) {
+        const page = newPage(blockPages, block.name, layout.title, layout.color, notes[layout.key]);
+        const scale = Math.min(cw / img.width, pageRoom / img.height);
+        page.push({ image: img.dataUrl, width: Math.floor(img.width * scale), height: Math.floor(img.height * scale), alignment: 'center' });
+      }
+      if(!opts.tables) return;
+      const table = (rows, label) => pushRows(blockPages, rows, block.name, label, layout.color, notes[layout.key]);
+      const perRow = pdfCurrentCardsPerRow();
+      if(layout.key === 'power') {
+        if(!power.breakdown) table(pdfCombinedInfoRows('power', ids, cache, perRow), 'SOCA Loads');
+        else {
+          const rows = [];
+          for(let i = 0; i < power.breakdown.length; i += perRow) {
+            const list = power.breakdown.slice(i, i + perRow);
+            rows.push({ node: buildSocaCards(list, null, perRow), h: estCardHeight(Math.max(...list.map(s => s.circuits.length)) + 1) + 2 + EST_ROW_CHROME });
+          }
+          table(rows, 'SOCA Loads');
+        }
+      } else if(layout.key === 'data' && lines.length) {
+        // Lines count across the block when one is drawn through its screens, per screen otherwise
+        const perPage = Math.floor(pageRoom / TABLE_ROW_H) - 1;
+        const rows = [];
+        for(let i = 0; i < lines.length; i += perPage) {
+          const list = lines.slice(i, i + perPage);
+          rows.push({ h: (list.length + 1) * TABLE_ROW_H, node: simpleTable(
+            ['LINE', 'MAIN STARTS AT', 'MAIN UNIT', 'PORT', 'BACKUP STARTS AT', 'BACKUP UNIT', 'PORT', 'PANELS'],
+            list.map(l => [l.number, l.start, l.unit, l.port, l.end, l.backupUnit, l.backupPort, l.panels]),
+            ['auto', '*', '*', 'auto', '*', '*', 'auto', 'auto']) });
+        }
+        table(rows, 'Data Ports');
+      } else if(layout.key === 'structure') {
+        table(pdfCombinedInfoRows('structure', ids, cache, perRow), 'Weights');
+      }
+    });
+
+    if(opts.gearList) {
+      pushGear(blockPages, blockGearSections(ids), block.name, 'Gear List', notes.standard);
+    }
+  });
+
+  // ---- The whole show ----
+  const showPages = [];
+  if(opts.gearList && opts.showGear !== false) pushGear(showPages, showGearSections(allIds), configName, 'Show Gear', 'Shared by every block');
+
+  // ---- Summary, once the blocks' pages are known ----
+  const summaryPages = [];
+  if(opts.specs) {
+    const distro = showDistroTotals(allIds);
+    const panels = new Map();
+    buildGearListData(allIds).screens.forEach(sd => gearScreenItems(sd).eqItems.forEach(i => panels.set(i.item, (panels.get(i.item) || 0) + i.qty)));
+    const totals = [
+      ['Panels', [...panels].map(([name, n]) => `${n} × ${name}`).join(', ')],
+      ['Weight', weightLabel(weightOf(allIds))],
+      ['Power', `${Math.round(distro.watts).toLocaleString()} W`],
+      [distro.threePhase ? 'Amps per leg' : 'Amps', distro.threePhase
+        ? ['X', 'Y', 'Z'].map(l => `${l} ${distro.legs[l].toFixed(0)} A`).join('  ·  ') + `  (${distro.imbalance.toFixed(0)}% imbalance)` : `${distro.amps.toFixed(0)} A`],
+      ['Service needed', distro.service || '—'],
+      ['Processors', showGearSections(allIds).find(s => s.title === 'Processors').items.map(i => `${i.qty} × ${i.item}`).join(', ')]
+    ];
+    const screenRows = blocks.flatMap(b => b.screenIds.map(id => {
+      const d = screens[id].data, cd = screens[id].calculatedData || {};
+      const feet = v => displayLengthUnit === 'ft' ? `${(v * 3.28084).toFixed(1)}'` : `${v.toFixed(2)} m`;
+      return [screens[id].name, b.name, `${d.panelsWide}×${d.panelsHigh}`, `${feet(cd.wallWidthM || 0)} × ${feet(cd.wallHeightM || 0)}`, `${cd.resX || 0}×${cd.resY || 0}`, cd.activePanels || 0];
+    }));
+    const wide = orientation === 'l' ? 2 : 1;
+    const perColumn = Math.floor(pageRoom / TABLE_ROW_H) - 1;
+    const screenPageCount = Math.ceil(screenRows.length / (perColumn * wide));
+    const offset = 1 + screenPageCount;
+
+    const page = newPage(summaryPages, configName, 'Summary', '#1a3a2a', `${plural(blocks.length, 'block')} · ${plural(allIds.length, 'screen')}`);
+    page.push({ table: { widths: [90, '*'], body: totals.map(([k, v]) => [{ text: k, bold: true, fontSize: 9, color: tc.textMuted }, { text: v, fontSize: 9 }]) },
+                layout: { hLineWidth: () => 0.3, vLineWidth: () => 0, hLineColor: () => tc.sectionBorder, paddingLeft: () => 0, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3 },
+                margin: [0, 2, 0, 14] });
+    page.push(simpleTable(['BLOCK', 'SCREENS', 'PANELS', 'WEIGHT', 'CIRCUITS', 'SOCAS', 'DATA LINES', 'DATA UNITS', 'PAGE'], blocks.map(b => {
+      const power = powerOf(b.screenIds), lines = dataLinesOf(b.screenIds);
+      const units = [...new Set(lines.flatMap(l => [l.unit, l.backupUnit]))].filter(u => u !== '—');
+      return [b.name, b.screenIds.length, countedOn(b.screenIds, 'activePanels'), weightLabel(weightOf(b.screenIds)), power.circuits, power.socas,
+              lines.length, units.join(', ') || '—', offset + firstPageOf.get(b.id) + 1];
+    }), ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', '*', 'auto']));
+
+    for(let i = 0; i < screenPageCount; i++) {
+      const list = newPage(summaryPages, configName, 'Screens', '#1a3a2a', plural(allIds.length, 'screen'));
+      list.push({ columnGap: 24, columns: Array.from({ length: wide }, (_, c) => {
+        const rows = screenRows.slice((i * wide + c) * perColumn, (i * wide + c + 1) * perColumn);
+        return rows.length ? Object.assign({ width: '*' }, simpleTable(['SCREEN', 'BLOCK', 'SIZE', 'DIMENSIONS', 'PIXELS', 'PANELS'], rows, ['*', 'auto', 'auto', 'auto', 'auto', 'auto'])) : { width: '*', text: '' };
+      }) });
+    }
+  }
+
+  const pages = summaryPages.concat(blockPages, showPages);
+  return {
+    pageSize: format === 'letter' ? 'LETTER' : 'A4',
+    pageOrientation: orientation === 'l' ? 'landscape' : 'portrait',
+    pageMargins: [m.pageMarginLeft, m.pageMarginTop, m.pageMarginRight, m.pageMarginBottom],
+    content: pages.map((page, i) => ({ stack: page, pageBreak: i ? 'before' : undefined })),
+    footer: (currentPage, pageCount) => ({ text: 'Page ' + currentPage + ' of ' + pageCount, fontSize: 8, color: tc.textFaint, alignment: 'center', margin: [0, 4, 0, 4] }),
+    defaultStyle: { font: 'Roboto', fontSize: 9, color: tc.textPrimary }
+  };
+}

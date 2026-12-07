@@ -167,6 +167,8 @@ let combinedLeftPadding = 20;
 
 // Zoom percentages: each block has its own, one per layout. combinedLayoutZoom is the open
 // block's (useCombinedBlock points it there). Kept by block id, so Undo leaves them alone.
+// While a block is drawn for the PDF (export/pdf-blocks.js): how many times the normal detail. 0 otherwise.
+let combinedPrintScale = 0;
 let combinedZoomByBlock = {};
 let combinedLayoutZoom = null;
 
@@ -824,7 +826,7 @@ function setCombinedLayoutZoom(canvasId, level) {
 
 // PDFs always get the layout at its normal size
 function combinedLayoutZoomFactor(canvasId) {
-  return pdfWhiteBgMode ? 1 : combinedLayoutZoom[canvasId] / 100;
+  return pdfWhiteBgMode ? (combinedPrintScale || 1) : combinedLayoutZoom[canvasId] / 100;
 }
 
 // Show the open block's zooms in the four zoom boxes
@@ -2257,7 +2259,7 @@ function renderCombinedView() {
   // Calculate panel size to fit all screens (with minimum size of 15px, max of 40px)
   const totalGapWidth = gapCount * minGap;
   const maxPanelSize = Math.floor((availableWidth - totalGapWidth) / totalPanelsWide);
-  const panelSize = Math.max(15, Math.min(40, maxPanelSize));
+  const panelSize = combinedPrintScale ? 40 : Math.max(15, Math.min(40, maxPanelSize));
   const gap = Math.max(minGap, Math.min(20, panelSize / 2)); // Scale gap with panel size
 
   // Calculate combined dimensions with dynamic panel size

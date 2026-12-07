@@ -34,7 +34,7 @@ structure/  — bumpers, plates, weight, drawing
 interact/   — standard-canvas, touch-gestures, combined-data-draw
 nav/        — gear, cable-diagram, combined-cable-diagram, canvas, raster, combined,
               combined-blocks, navigation, welcome
-export/     — canvas-export, title-block, resolume, pdfLayoutEngine, pdf, pdf-preview,
+export/     — canvas-export, title-block, resolume, pdfLayoutEngine, pdf, pdf-blocks, pdf-preview,
               export-all, export-modal
 config/     — setup, save-load, gear-codes, distro-wiring, dom-setup
 screens/    — multi-screen

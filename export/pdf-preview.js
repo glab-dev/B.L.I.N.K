@@ -15,6 +15,10 @@ let ppPageHeight = 297;
 let _ppCanvasCache = null;
 let _ppLastEco = false;
 let _ppLastGreyscale = false;
+let _ppLastByBlock = false;
+
+// The report's pages: by block (export/pdf-blocks.js) or by screen
+let pdfReportBy = 'screen';
 
 // Tracks the currently rendered PDF.js document so we can destroy() it before discarding
 let _ppCurrentPdf = null;
@@ -48,7 +52,10 @@ function openPrintPreview() {
 
   // Reset page format/orientation
   setPdfPageSize('a4');
-  setPdfOrientation('p');
+  document.getElementById('ppTables').checked = true;
+  // A show in blocks starts by block
+  const severalBlocks = !isSimple && pdfStartsByBlock();
+  document.getElementById('ppReportBySection').style.display = severalBlocks ? '' : 'none';
 
   // Show/hide combined section based on screen count
   const combinedSection = document.getElementById('ppCombinedSection');
@@ -58,6 +65,7 @@ function openPrintPreview() {
   }
   const combinedCb = document.getElementById('ppCombined');
   if (combinedCb) combinedCb.checked = false;
+  setPdfReportBy(severalBlocks ? 'block' : 'screen');
 
   // Sync logo UI with current projectLogo state
   const logoData = (typeof projectLogo !== 'undefined') ? projectLogo : null;
@@ -135,6 +143,23 @@ function setPdfPageSize(format) {
   if (a4Btn) a4Btn.classList.toggle('active', format === 'a4');
   if (letterBtn) letterBtn.classList.toggle('active', format === 'letter');
   updatePageDimensions();
+}
+
+// Does this project's report start by block?
+function pdfStartsByBlock() {
+  return combinedBlocks.filter(b => b.selected.size).length > 1;
+}
+
+// Pages by block are drawings of several screens, so they start landscape
+function setPdfReportBy(by) {
+  pdfReportBy = by;
+  const byBlock = by === 'block';
+  document.getElementById('ppByBlock').classList.toggle('active', byBlock);
+  document.getElementById('ppByScreen').classList.toggle('active', !byBlock);
+  document.getElementById('ppTablesRow').style.display = byBlock ? '' : 'none';
+  document.getElementById('ppCombinedSection').style.display =
+    (!byBlock && Object.keys(screens).length > 1 && currentAppMode !== 'simple') ? 'block' : 'none';
+  setPdfOrientation(byBlock ? 'l' : 'p');
 }
 
 function setPdfOrientation(orient) {
@@ -332,6 +357,8 @@ function getPrintPreviewOptions() {
     structure: document.getElementById('ppStructure').checked,
     cabling: document.getElementById('ppCabling').checked,
     combined: document.getElementById('ppCombined') ? document.getElementById('ppCombined').checked : false,
+    byBlock: pdfReportBy === 'block',
+    tables: document.getElementById('ppTables').checked,
     ecoFriendly: document.getElementById('ppEcoFriendly').checked,
     greyscale: document.getElementById('ppGreyscale').checked
   };
@@ -365,6 +392,7 @@ function ppToggleSocaDiagonalLabel(checked) {
 // function so we avoid the loading-overlay flash on SOCA toggles.
 function _ppRefreshPowerCache() {
   if (!_ppCanvasCache) return;
+  if (_ppLastByBlock) { _ppCanvasCache = null; return; } // the blocks are quick to draw again
   const originalScreenId = currentScreenId;
   const screenIds = getScreenIdsInOrder();
 
@@ -494,7 +522,8 @@ function rebuildPreview() {
   const isSimple = (typeof currentAppMode !== 'undefined' && currentAppMode === 'simple');
   const needsCapture = !_ppCanvasCache ||
     opts.ecoFriendly !== _ppLastEco ||
-    opts.greyscale !== _ppLastGreyscale;
+    opts.greyscale !== _ppLastGreyscale ||
+    opts.byBlock !== _ppLastByBlock;
 
   // Capture pre-rebuild scroll position so we can restore it after the swap.
   // Same-origin DOM, so this works reliably.
@@ -508,7 +537,8 @@ function rebuildPreview() {
     setTimeout(function() {
       ecoPrintMode = opts.ecoFriendly;
       greyscalePrintMode = opts.greyscale;
-      _ppCanvasCache = pdfCaptureCanvases();
+      _ppCanvasCache = pdfReportCapture(opts);
+      _ppLastByBlock = opts.byBlock;
       _ppLastEco = opts.ecoFriendly;
       _ppLastGreyscale = opts.greyscale;
       ecoPrintMode = false;
@@ -522,7 +552,7 @@ function rebuildPreview() {
 
       ecoPrintMode = opts.ecoFriendly;
       greyscalePrintMode = opts.greyscale;
-      const docDef = isSimple ? buildSimplePdf(_ppCanvasCache) : buildComplexPdf(opts, _ppCanvasCache);
+      const docDef = isSimple ? buildSimplePdf(_ppCanvasCache) : pdfReportDocument(opts, _ppCanvasCache);
       ecoPrintMode = false;
       greyscalePrintMode = false;
 
@@ -536,7 +566,7 @@ function rebuildPreview() {
     // Fast path: cache valid — build PDF and swap in silently, no overlay, no flash
     ecoPrintMode = opts.ecoFriendly;
     greyscalePrintMode = opts.greyscale;
-    const docDef = isSimple ? buildSimplePdf(_ppCanvasCache) : buildComplexPdf(opts, _ppCanvasCache);
+    const docDef = isSimple ? buildSimplePdf(_ppCanvasCache) : pdfReportDocument(opts, _ppCanvasCache);
     ecoPrintMode = false;
     greyscalePrintMode = false;
 
@@ -841,7 +871,7 @@ async function exportFromPreview() {
   greyscalePrintMode = opts.greyscale;
 
   // Capture high-res canvas images (same path as simple mode export)
-  const canvasCache = pdfCaptureCanvases();
+  const canvasCache = pdfReportCapture(opts);
 
   // Restore normal colors after capture
   ecoPrintMode = false;
@@ -860,7 +890,7 @@ async function exportFromPreview() {
   ecoPrintMode = opts.ecoFriendly;
   greyscalePrintMode = opts.greyscale;
 
-  const docDef = isSimple ? buildSimplePdf(canvasCache) : buildComplexPdf(opts, canvasCache);
+  const docDef = isSimple ? buildSimplePdf(canvasCache) : pdfReportDocument(opts, canvasCache);
 
   ecoPrintMode = false;
   greyscalePrintMode = false;

@@ -1360,6 +1360,171 @@ function buildStructureInfoPdf(screenId, canvasCache, perRowOverride) {
   return blocks.length === 1 ? blocks[0] : { stack: blocks };
 }
 
+// One screen's gear as PDF rows ({ qty, item }) per section. Processors and distribution boxes
+// belong to the rig, so they are not here.
+function gearScreenItems(sd) {
+  const eq  = sd.equipment          || {};
+  const rig = sd.rigging            || {};
+  const gs  = sd.groundSupport      || {};
+  const fh  = sd.floorHardware      || {};
+  const dc  = sd.dataCables         || {};
+  const pc  = sd.powerCables        || {};
+  const p2d = sd.processorToDistBox || {};
+
+  const eqItems = [];
+  if (eq.activeFullPanels > 0) eqItems.push({ qty: eq.activeFullPanels, item: ((eq.panelBrand || '') + ' ' + (eq.panelName || '')).trim() });
+  if (eq.activeHalfPanels > 0) eqItems.push({ qty: eq.activeHalfPanels, item: ((eq.panelBrand || '') + ' ' + (eq.halfPanelName || '')).trim() });
+
+  const rigItems = [];
+  if (rig.hasRigging) {
+    if (rig.bumper1w   > 0) rigItems.push({ qty: rig.bumper1w,   item: '1W Bumpers' });
+    if (rig.bumper2w   > 0) rigItems.push({ qty: rig.bumper2w,   item: '2W Bumpers' });
+    if (rig.bumper4w   > 0) rigItems.push({ qty: rig.bumper4w,   item: '4W Bumpers' });
+    if (rig.plates4way > 0) rigItems.push({ qty: rig.plates4way, item: '4W Connecting Plates' });
+    if (rig.plates2way > 0) rigItems.push({ qty: rig.plates2way, item: '2W Connecting Plates' });
+    if (rig.shackles   > 0) rigItems.push({ qty: rig.shackles,   item: '5/8" Shackles' });
+    if (rig.cheeseye   > 0) rigItems.push({ qty: rig.cheeseye,   item: 'Cheeseye' });
+  }
+
+  const gsItems = [];
+  if (gs.hasGS) {
+    if (gs.rearTruss          > 0) gsItems.push({ qty: gs.rearTruss,          item: 'Rear Truss' });
+    if (gs.baseTruss          > 0) gsItems.push({ qty: gs.baseTruss,          item: 'Base Truss' });
+    if (gs.bridgeClamps       > 0) gsItems.push({ qty: gs.bridgeClamps,       item: 'Bridge Clamps' });
+    if (gs.rearBridgeAdapters > 0) gsItems.push({ qty: gs.rearBridgeAdapters, item: 'Rear Bridge Adapter' });
+    if (gs.sandbags           > 0) gsItems.push({ qty: gs.sandbags,           item: 'Sandbags' });
+    if (gs.swivelCheeseboroughs > 0) gsItems.push({ qty: gs.swivelCheeseboroughs, item: 'Swivel Cheeseborough' });
+    if (gs.pipes              > 0) gsItems.push({ qty: gs.pipes,              item: 'Pipe' + (gs.pipeLengthStr || '') });
+  }
+
+  const fhItems = [];
+  if (fh.hasFloorFrames) {
+    if (fh.frame3x2 > 0) fhItems.push({ qty: fh.frame3x2, item: '3x2 Frame' });
+    if (fh.frame2x2 > 0) fhItems.push({ qty: fh.frame2x2, item: '2x2 Frame' });
+    if (fh.frame2x1 > 0) fhItems.push({ qty: fh.frame2x1, item: '2x1 Frame' });
+    if (fh.frame1x1 > 0) fhItems.push({ qty: fh.frame1x1, item: '1x1 Frame' });
+  }
+
+  const dcItems = [];
+  if (dc.jumperCount > 0) dcItems.push({ qty: dc.jumperCount, item: ('Data Jumpers ' + (cableJumperLabel(dc.dataJumperLen) || '')).trim() });
+  if (dc.crossJumperLen && dc.crossJumperCount > 0) dcItems.push({ qty: dc.crossJumperCount, item: "Cross Jumpers " + cableJumperLabel(dc.crossJumperLen) });
+  if (dc.jumpersBuiltin && dc.cat5CouplerCount > 0) dcItems.push({ qty: dc.cat5CouplerCount, item: 'Cat5 Couplers' });
+  Object.entries(dc.cat6ByLength || {}).sort(function(a, b) { return Number(a[0]) - Number(b[0]); }).forEach(function(e) {
+    if (Number(e[1]) > 0) dcItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' Cat6' });
+  });
+  if (p2d && p2d.count > 0) {
+    dcItems.push({ qty: '— — —', item: 'Proc → Dist Box' });
+    dcItems.push({ qty: p2d.count, item: p2d.cableType === 'Fiber'
+      ? ('Fiber OpticalCON ' + cableLenLabel(p2d.cableLength || '')).trim()
+      : ('CAT6A EtherCON ' + cableLenLabel(p2d.cableLength || '')).trim() });
+  }
+
+  const pcItems = [];
+  if (pc.jumperCount  > 0) pcItems.push({ qty: pc.jumperCount,  item: ('Power Jumpers ' + (cableJumperLabel(pc.powerJumperLen) || '')).trim() });
+  if (pc.socaSplays   > 0) pcItems.push({ qty: pc.socaSplays,   item: 'Soca Splays' });
+  Object.entries(pc.socaByLength || {}).sort(function(a, b) { return Number(a[0]) - Number(b[0]); }).forEach(function(e) {
+    if (Number(e[1]) > 0) pcItems.push({ qty: e[1], item: 'Soca ' + cableLenLabel(e[0]) });
+  });
+  if (pc.true1_25    > 0) pcItems.push({ qty: pc.true1_25,    item: cableLenLabel(cableKit().true1.true1_25) + ' True1' });
+  if (pc.true1_10    > 0) pcItems.push({ qty: pc.true1_10,    item: cableLenLabel(cableKit().true1.true1_10) + ' True1' });
+  if (pc.true1_5     > 0) pcItems.push({ qty: pc.true1_5,     item: cableLenLabel(cableKit().true1.true1_5) + ' True1'  });
+  if (pc.true1Twofer > 0) pcItems.push({ qty: pc.true1Twofer, item: 'True1 Twofer' });
+
+  return { eqItems, rigItems, gsItems, fhItems, dcItems, pcItems };
+}
+
+// The gear that covers the whole list rather than one screen, as PDF rows ({ qty, item })
+function gearSharedItems(gearData) {
+  const linkItems = (gearData.betweenScreens ? gearData.betweenScreens.items : []).map(function(l) { return { qty: l.qty, item: l.label }; });
+  const sc = gearData.signalCables || {};
+  const scItems = [];
+  if (sc.serverFiberLine && sc.serverFiberLine.count > 0) scItems.push({ qty: sc.serverFiberLine.count, item: sc.serverFiberLine.label });
+  Object.entries(sc.sdiByLength || {}).forEach(function(e) {
+    if (Number(e[1]) > 0) scItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' ' + (sc.sdiType || 'SDI') });
+  });
+  Object.entries(sc.hdmi || {}).forEach(function(e) {
+    if (Number(e[1]) > 0) scItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' HDMI' });
+  });
+
+  const u = gearData.utility || {};
+  const utilItems = [];
+  if (u.ug10     > 0) utilItems.push({ qty: u.ug10,     item: cableLenLabel(cableKit().ug.ug10) + ' UG' });
+  if (u.ug25     > 0) utilItems.push({ qty: u.ug25,     item: cableLenLabel(cableKit().ug.ug25) + ' UG' });
+  if (u.ug50     > 0) utilItems.push({ qty: u.ug50,     item: cableLenLabel(cableKit().ug.ug50) + ' UG' });
+  if (u.ugTwofers > 0) utilItems.push({ qty: u.ugTwofers, item: 'UG Twofers' });
+  if (u.powerBars > 0) utilItems.push({ qty: u.powerBars, item: 'Power Bars' });
+
+  const sp = gearData.spares || {};
+  const spareItems = [];
+  Object.entries(sp.panelsByType || {}).forEach(function(e) {
+    if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: e[0] });
+  });
+  if (sp.shackles    > 0) spareItems.push({ qty: sp.shackles,    item: 'Shackles' });
+  if (sp.cheeseyes   > 0) spareItems.push({ qty: sp.cheeseyes,   item: 'Cheeseyes' });
+  Object.entries(sp.crossJumpersByLength || {}).forEach(function(e) {
+    if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: cableJumperLabel(e[0]) + ' Cross Jumpers' });
+  });
+  if (sp.cat5Couplers > 0) spareItems.push({ qty: sp.cat5Couplers, item: 'Cat5 Couplers' });
+  Object.entries(sp.cat6ByLength || {}).forEach(function(e) {
+    if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' Cat6' });
+  });
+  if (sp.socaSplays  > 0) spareItems.push({ qty: sp.socaSplays,  item: 'Soca Splays' });
+  Object.entries(sp.socaByLength || {}).sort(function(a, b) { return Number(a[0]) - Number(b[0]); }).forEach(function(e) {
+    if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' Soca' });
+  });
+  if (sp.true1_50    > 0) spareItems.push({ qty: sp.true1_50,    item: cableLenLabel(cableKit().true1.true1_50) + ' True1' });
+  if (sp.true1_25    > 0) spareItems.push({ qty: sp.true1_25,    item: cableLenLabel(cableKit().true1.true1_25) + ' True1' });
+  if (sp.true1_10    > 0) spareItems.push({ qty: sp.true1_10,    item: cableLenLabel(cableKit().true1.true1_10) + ' True1' });
+  if (sp.true1_5     > 0) spareItems.push({ qty: sp.true1_5,     item: cableLenLabel(cableKit().true1.true1_5) + ' True1'  });
+  if (sp.true1Twofer > 0) spareItems.push({ qty: sp.true1Twofer, item: 'True1 Twofer' });
+
+  return { linkItems, scItems, utilItems, spareItems };
+}
+
+// The per-screen tables the combined view shows below its canvas in the app, as rows
+// [{ node, h }] of perRow screens. Each screen contributes a name heading plus its own card
+// table, reusing the same builders the per-screen layout pages use — so a screen's SOCA card
+// reads identically whether you find it on its own page or on the combined one.
+// Power and structure run four screens across, with each screen's cards stacked inside its own
+// block — a card at a quarter of the page still holds "2W #1: 265 lbs" on one line, and a row
+// of four costs the height one screen used to. The data map runs two across and keeps its
+// Mains/Backups pair side by side inside the block, which leaves those cards the width they
+// have today while halving the height the section needs, so it stays on the layout's page.
+function pdfCombinedInfoRows(kind, sids, canvasCache, perRow) {
+  const tc = PDF_TOKENS.colors;
+  // Left to right, matching the canvas above it. pdfScreenOrder() sorts by the
+  // combined arrangement's x — where each screen actually sits, manual drags
+  // included — rather than the tab order opts.screenIds carries.
+  const ordered = pdfScreenOrder().filter(function(id) { return sids.indexOf(id) !== -1; });
+  const list = (ordered.length === sids.length) ? ordered : sids;
+
+  const blocks = [];
+  list.forEach(function(sid) {
+    let node = null, h = 0;
+    if (kind === 'data')           { node = buildDataLineMapTable(sid, 2);                  h = estDataMapHeight(sid); }
+    else if (kind === 'power')     { node = buildSocaCircuitTable(sid, 1);                  h = estSocaTableHeight(sid, 1); }
+    else if (kind === 'structure') { node = buildStructureInfoPdf(sid, canvasCache, 1);     h = estStructureInfoHeight(sid, canvasCache, 1); }
+    if (!node) return;
+    const sc = screens[sid];
+    blocks.push({ name: ((sc && sc.name) ? sc.name : sid).toUpperCase(), node: node, h: h });
+  });
+
+  const rows = [];
+  for (let i = 0; i < blocks.length; i += perRow) {
+    const row = blocks.slice(i, i + perRow);
+    const cells = [];
+    for (let k = 0; k < perRow; k++) {
+      const b = row[k];
+      cells.push(b
+        ? { width: '*', stack: [{ text: b.name, fontSize: 8, bold: true, color: tc.textMuted, margin: [0, 6, 0, 2] }, b.node] }
+        : { width: '*', text: '' });
+    }
+    // A row is as tall as its tallest screen.
+    rows.push({ node: { columns: cells, columnGap: 10 }, h: row.reduce(function(mx, b) { return Math.max(mx, b.h); }, 0) + 18 });
+  }
+  return rows;
+}
+
 /**
  * Builds the complete COMPLEX MODE pdfmake document definition. Identical in portrait
  * and landscape — only the page dimensions differ.
@@ -1961,7 +2126,6 @@ function buildComplexPdf(opts, canvasCache) {
       content.push(buildPdfHeader(configName, dateStr, logoData));
       content.push(sectionLabel('Gear List — All Screens'));
 
-      const numCols = gearScreenIds.length;
       const colGap = 8;
 
       // One entry per screen: { name, sections: { TITLE -> node } }. Assembled into a
@@ -1982,76 +2146,14 @@ function buildComplexPdf(opts, canvasCache) {
         const scr = screens[sid];
         const sIdx = screenIds.indexOf(sid);
         const sd = gearData.screens[sIdx] || {};
-        const eq  = sd.equipment          || {};
-        const rig = sd.rigging            || {};
-        const gs  = sd.groundSupport      || {};
-        const fh  = sd.floorHardware      || {};
-        const dc  = sd.dataCables         || {};
-        const pc  = sd.powerCables        || {};
-        const p2d = sd.processorToDistBox || {};
-
-        const eqItems = [];
+        const eq  = sd.equipment     || {};
+        const gs  = sd.groundSupport || {};
+        const fh  = sd.floorHardware || {};
         if (eq.isFirstScreenInGroup) {
           if (eq.processorCount > 0) addProcItem(eq.processorCount, eq.processorName || 'Processor');
           if (eq.distBoxCount   > 0) addProcItem(eq.distBoxCount,   eq.distBoxName   || 'Dist Box');
         }
-        if (eq.activeFullPanels > 0) eqItems.push({ qty: eq.activeFullPanels, item: ((eq.panelBrand || '') + ' ' + (eq.panelName || '')).trim() });
-        if (eq.activeHalfPanels > 0) eqItems.push({ qty: eq.activeHalfPanels, item: ((eq.panelBrand || '') + ' ' + (eq.halfPanelName || '')).trim() });
-
-        const rigItems = [];
-        if (rig.hasRigging) {
-          if (rig.bumper1w   > 0) rigItems.push({ qty: rig.bumper1w,   item: '1W Bumpers' });
-          if (rig.bumper2w   > 0) rigItems.push({ qty: rig.bumper2w,   item: '2W Bumpers' });
-          if (rig.bumper4w   > 0) rigItems.push({ qty: rig.bumper4w,   item: '4W Bumpers' });
-          if (rig.plates4way > 0) rigItems.push({ qty: rig.plates4way, item: '4W Connecting Plates' });
-          if (rig.plates2way > 0) rigItems.push({ qty: rig.plates2way, item: '2W Connecting Plates' });
-          if (rig.shackles   > 0) rigItems.push({ qty: rig.shackles,   item: '5/8" Shackles' });
-          if (rig.cheeseye   > 0) rigItems.push({ qty: rig.cheeseye,   item: 'Cheeseye' });
-        }
-
-        const gsItems = [];
-        if (gs.hasGS) {
-          if (gs.rearTruss          > 0) gsItems.push({ qty: gs.rearTruss,          item: 'Rear Truss' });
-          if (gs.baseTruss          > 0) gsItems.push({ qty: gs.baseTruss,          item: 'Base Truss' });
-          if (gs.bridgeClamps       > 0) gsItems.push({ qty: gs.bridgeClamps,       item: 'Bridge Clamps' });
-          if (gs.rearBridgeAdapters > 0) gsItems.push({ qty: gs.rearBridgeAdapters, item: 'Rear Bridge Adapter' });
-          if (gs.sandbags           > 0) gsItems.push({ qty: gs.sandbags,           item: 'Sandbags' });
-          if (gs.swivelCheeseboroughs > 0) gsItems.push({ qty: gs.swivelCheeseboroughs, item: 'Swivel Cheeseborough' });
-          if (gs.pipes              > 0) gsItems.push({ qty: gs.pipes,              item: 'Pipe' + (gs.pipeLengthStr || '') });
-        }
-
-        const fhItems = [];
-        if (fh.hasFloorFrames) {
-          if (fh.frame3x2 > 0) fhItems.push({ qty: fh.frame3x2, item: '3x2 Frame' });
-          if (fh.frame2x2 > 0) fhItems.push({ qty: fh.frame2x2, item: '2x2 Frame' });
-          if (fh.frame2x1 > 0) fhItems.push({ qty: fh.frame2x1, item: '2x1 Frame' });
-          if (fh.frame1x1 > 0) fhItems.push({ qty: fh.frame1x1, item: '1x1 Frame' });
-        }
-
-        const dcItems = [];
-        if (dc.jumperCount > 0) dcItems.push({ qty: dc.jumperCount, item: ('Data Jumpers ' + (cableJumperLabel(dc.dataJumperLen) || '')).trim() });
-        if (dc.crossJumperLen && dc.crossJumperCount > 0) dcItems.push({ qty: dc.crossJumperCount, item: "Cross Jumpers " + cableJumperLabel(dc.crossJumperLen) });
-        if (dc.jumpersBuiltin && dc.cat5CouplerCount > 0) dcItems.push({ qty: dc.cat5CouplerCount, item: 'Cat5 Couplers' });
-        Object.entries(dc.cat6ByLength || {}).sort(function(a, b) { return Number(a[0]) - Number(b[0]); }).forEach(function(e) {
-          if (Number(e[1]) > 0) dcItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' Cat6' });
-        });
-        if (p2d && p2d.count > 0) {
-          dcItems.push({ qty: '— — —', item: 'Proc → Dist Box' });
-          dcItems.push({ qty: p2d.count, item: p2d.cableType === 'Fiber'
-            ? ('Fiber OpticalCON ' + cableLenLabel(p2d.cableLength || '')).trim()
-            : ('CAT6A EtherCON ' + cableLenLabel(p2d.cableLength || '')).trim() });
-        }
-
-        const pcItems = [];
-        if (pc.jumperCount  > 0) pcItems.push({ qty: pc.jumperCount,  item: ('Power Jumpers ' + (cableJumperLabel(pc.powerJumperLen) || '')).trim() });
-        if (pc.socaSplays   > 0) pcItems.push({ qty: pc.socaSplays,   item: 'Soca Splays' });
-        Object.entries(pc.socaByLength || {}).sort(function(a, b) { return Number(a[0]) - Number(b[0]); }).forEach(function(e) {
-          if (Number(e[1]) > 0) pcItems.push({ qty: e[1], item: 'Soca ' + cableLenLabel(e[0]) });
-        });
-        if (pc.true1_25    > 0) pcItems.push({ qty: pc.true1_25,    item: cableLenLabel(cableKit().true1.true1_25) + ' True1' });
-        if (pc.true1_10    > 0) pcItems.push({ qty: pc.true1_10,    item: cableLenLabel(cableKit().true1.true1_10) + ' True1' });
-        if (pc.true1_5     > 0) pcItems.push({ qty: pc.true1_5,     item: cableLenLabel(cableKit().true1.true1_5) + ' True1'  });
-        if (pc.true1Twofer > 0) pcItems.push({ qty: pc.true1Twofer, item: 'True1 Twofer' });
+        const { eqItems, rigItems, gsItems, fhItems, dcItems, pcItems } = gearScreenItems(sd);
 
         screenCols.push({
           name: (scr && scr.name) ? scr.name.toUpperCase() : sid,
@@ -2076,78 +2178,52 @@ function buildComplexPdf(opts, canvasCache) {
 
       // Row 0 = screen names, then one row per section type that any screen has. A screen
       // without that section gets an empty cell, so the next heading still lines up.
+      // Only so many columns fit across the page, so the screens past that carry on over the page.
       const GEAR_SECTION_ORDER = ['EQUIPMENT', 'RIGGING HARDWARE', 'GROUND SUPPORT',
                                   'FLOOR HARDWARE', 'DATA CABLES', 'POWER CABLES'];
-      const gearBody = [ screenCols.map(function(c) {
-        return { text: c.name, fontSize: 9, bold: true, margin: [0, 0, colGap, 4] };
-      }) ];
-      var perScreenH = 18; // the screen-name row
-      GEAR_SECTION_ORDER.forEach(function(title) {
-        if (!screenCols.some(function(c) { return c.sections[title]; })) return;
-        gearBody.push(screenCols.map(function(c) {
-          const sec = c.sections[title];
-          // colGap lives in the cell's right margin — pdfmake table cells have no gutter.
-          return sec ? { stack: [sec], margin: [0, 0, colGap, 6] } : { text: '' };
-        }));
-        // A table row is as tall as its tallest cell; +6 for the cell's own bottom margin.
-        perScreenH += screenCols.reduce(function(mx, c) {
-          return Math.max(mx, estGearSectionHeight(c.counts[title], 1));
-        }, 0) + 6;
-      });
+      const MIN_COL_W = 76; // below this a section's item names push the table wider than the page
+      const colsPerPage = Math.floor(cw / MIN_COL_W);
+      var perScreenH = 0;
+      for (let from = 0; from < screenCols.length; from += colsPerPage) {
+        const cols = screenCols.slice(from, from + colsPerPage);
+        if (from > 0) {
+          content.push({ text: '', pageBreak: 'before' });
+          content.push(buildPdfHeader(configName, dateStr, logoData));
+          content.push(sectionLabel('Gear List — All Screens (Continued)'));
+        }
+        // The last page keeps the width its screens had on the pages before
+        const numCols = from > 0 ? colsPerPage : cols.length;
+        const pad = row => row.concat(Array.from({ length: numCols - cols.length }, () => ({ text: '' })));
+        const gearBody = [ pad(cols.map(function(c) {
+          return { text: c.name, fontSize: 9, bold: true, margin: [0, 0, colGap, 4] };
+        })) ];
+        perScreenH = 18; // the screen-name row
+        GEAR_SECTION_ORDER.forEach(function(title) {
+          if (!cols.some(function(c) { return c.sections[title]; })) return;
+          gearBody.push(pad(cols.map(function(c) {
+            const sec = c.sections[title];
+            // colGap lives in the cell's right margin — pdfmake table cells have no gutter.
+            return sec ? { stack: [sec], margin: [0, 0, colGap, 6] } : { text: '' };
+          })));
+          // A table row is as tall as its tallest cell; +6 for the cell's own bottom margin.
+          perScreenH += cols.reduce(function(mx, c) {
+            return Math.max(mx, estGearSectionHeight(c.counts[title], 1));
+          }, 0) + 6;
+        });
 
-      content.push({
-        table: { widths: new Array(numCols).fill('*'), body: gearBody },
-        layout: {
-          hLineWidth: function() { return 0; }, vLineWidth: function() { return 0; },
-          paddingLeft: function() { return 0; }, paddingRight: function() { return 0; },
-          paddingTop: function() { return 0; }, paddingBottom: function() { return 0; }
-        },
-        margin: [0, 0, 0, 12]
-      });
+        content.push({
+          table: { widths: new Array(numCols).fill('*'), body: gearBody },
+          layout: {
+            hLineWidth: function() { return 0; }, vLineWidth: function() { return 0; },
+            paddingLeft: function() { return 0; }, paddingRight: function() { return 0; },
+            paddingTop: function() { return 0; }, paddingBottom: function() { return 0; }
+          },
+          margin: [0, 0, 0, 12]
+        });
+      }
 
       // Shared: Between Screens, Signal Cables, Utility, Spares (appear once for the whole rig)
-      const linkItems = (gearData.betweenScreens ? gearData.betweenScreens.items : []).map(function(l) { return { qty: l.qty, item: l.label }; });
-      const sc = gearData.signalCables || {};
-      const scItems = [];
-      if (sc.serverFiberLine && sc.serverFiberLine.count > 0) scItems.push({ qty: sc.serverFiberLine.count, item: sc.serverFiberLine.label });
-      Object.entries(sc.sdiByLength || {}).forEach(function(e) {
-        if (Number(e[1]) > 0) scItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' ' + (sc.sdiType || 'SDI') });
-      });
-      Object.entries(sc.hdmi || {}).forEach(function(e) {
-        if (Number(e[1]) > 0) scItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' HDMI' });
-      });
-
-      const u = gearData.utility || {};
-      const utilItems = [];
-      if (u.ug10     > 0) utilItems.push({ qty: u.ug10,     item: cableLenLabel(cableKit().ug.ug10) + ' UG' });
-      if (u.ug25     > 0) utilItems.push({ qty: u.ug25,     item: cableLenLabel(cableKit().ug.ug25) + ' UG' });
-      if (u.ug50     > 0) utilItems.push({ qty: u.ug50,     item: cableLenLabel(cableKit().ug.ug50) + ' UG' });
-      if (u.ugTwofers > 0) utilItems.push({ qty: u.ugTwofers, item: 'UG Twofers' });
-      if (u.powerBars > 0) utilItems.push({ qty: u.powerBars, item: 'Power Bars' });
-
-      const sp = gearData.spares || {};
-      const spareItems = [];
-      Object.entries(sp.panelsByType || {}).forEach(function(e) {
-        if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: e[0] });
-      });
-      if (sp.shackles    > 0) spareItems.push({ qty: sp.shackles,    item: 'Shackles' });
-      if (sp.cheeseyes   > 0) spareItems.push({ qty: sp.cheeseyes,   item: 'Cheeseyes' });
-      Object.entries(sp.crossJumpersByLength || {}).forEach(function(e) {
-        if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: cableJumperLabel(e[0]) + ' Cross Jumpers' });
-      });
-      if (sp.cat5Couplers > 0) spareItems.push({ qty: sp.cat5Couplers, item: 'Cat5 Couplers' });
-      Object.entries(sp.cat6ByLength || {}).forEach(function(e) {
-        if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' Cat6' });
-      });
-      if (sp.socaSplays  > 0) spareItems.push({ qty: sp.socaSplays,  item: 'Soca Splays' });
-      Object.entries(sp.socaByLength || {}).sort(function(a, b) { return Number(a[0]) - Number(b[0]); }).forEach(function(e) {
-        if (Number(e[1]) > 0) spareItems.push({ qty: e[1], item: cableLenLabel(e[0]) + ' Soca' });
-      });
-      if (sp.true1_50    > 0) spareItems.push({ qty: sp.true1_50,    item: cableLenLabel(cableKit().true1.true1_50) + ' True1' });
-      if (sp.true1_25    > 0) spareItems.push({ qty: sp.true1_25,    item: cableLenLabel(cableKit().true1.true1_25) + ' True1' });
-      if (sp.true1_10    > 0) spareItems.push({ qty: sp.true1_10,    item: cableLenLabel(cableKit().true1.true1_10) + ' True1' });
-      if (sp.true1_5     > 0) spareItems.push({ qty: sp.true1_5,     item: cableLenLabel(cableKit().true1.true1_5) + ' True1'  });
-      if (sp.true1Twofer > 0) spareItems.push({ qty: sp.true1Twofer, item: 'True1 Twofer' });
+      const { linkItems, scItems, utilItems, spareItems } = gearSharedItems(gearData);
 
       // Spares is much the longest of the three, and landscape has ~250pt less usable
       // height than portrait, so it ran off the page there. Split it over two columns
@@ -2200,66 +2276,9 @@ function buildComplexPdf(opts, canvasCache) {
   // Opt-in only (=== true, not !== false): every existing caller leaves these
   // undefined, so the report they get today is unchanged.
 
-  // The per-screen tables the combined view shows below its canvas in the app.
-  // Each screen contributes a name heading plus its own card table, reusing the
-  // same builders the per-screen layout pages use — so a screen's SOCA card reads
-  // identically whether you find it on its own page or on the combined one.
   function combinedInfoStack(kind, sids) {
-    // Power and structure run four screens across, with each screen's cards stacked
-    // inside its own block — a card at a quarter of the page still holds
-    // "2W #1: 265 lbs" on one line, and a row of four costs the height one screen
-    // used to. The data map runs two across and keeps its Mains/Backups pair side
-    // by side inside the block, which leaves those cards the width they have today
-    // while halving the height the section needs, so it stays on the layout's page.
-    const perRow = (kind === 'data') ? 2 : 4;
-
-    // Left to right, matching the canvas above it. pdfScreenOrder() sorts by the
-    // combined arrangement's x — where each screen actually sits, manual drags
-    // included — rather than the tab order opts.screenIds carries.
-    const arranged = (typeof pdfScreenOrder === 'function') ? pdfScreenOrder() : [];
-    const ordered = arranged.filter(function(id) { return sids.indexOf(id) !== -1; });
-    const list = (ordered.length === sids.length) ? ordered : sids;
-
-    const blocks = [];
-    list.forEach(function(sid) {
-      let node = null, h = 0;
-      if (kind === 'data')           { node = buildDataLineMapTable(sid, 2);                  h = estDataMapHeight(sid); }
-      else if (kind === 'power')     { node = buildSocaCircuitTable(sid, 1);                  h = estSocaTableHeight(sid, 1); }
-      else if (kind === 'structure') { node = buildStructureInfoPdf(sid, canvasCache, 1);     h = estStructureInfoHeight(sid, canvasCache, 1); }
-      if (!node) return;
-      const sc = screens[sid];
-      blocks.push({ name: ((sc && sc.name) ? sc.name : sid).toUpperCase(), node: node, h: h });
-    });
-    if (!blocks.length) return null;
-
-    function heading(text) {
-      return { text: text, fontSize: 8, bold: true, color: tc.textMuted, margin: [0, 6, 0, 2] };
-    }
-
-    const stack = [];
-    let est = 0;
-    if (perRow === 1) {
-      blocks.forEach(function(b) {
-        stack.push(heading(b.name));
-        stack.push(b.node);
-        est += b.h + 16; // + heading and its margins
-      });
-    } else {
-      for (let i = 0; i < blocks.length; i += perRow) {
-        const row = blocks.slice(i, i + perRow);
-        const cells = [];
-        for (let k = 0; k < perRow; k++) {
-          const b = row[k];
-          cells.push(b
-            ? { width: '*', stack: [heading(b.name), b.node] }
-            : { width: '*', text: '' });
-        }
-        stack.push({ columns: cells, columnGap: 10 });
-        // A row is as tall as its tallest screen.
-        est += row.reduce(function(mx, b) { return Math.max(mx, b.h); }, 0) + 18;
-      }
-    }
-    return { stack: stack, est: est };
+    const rows = pdfCombinedInfoRows(kind, sids, canvasCache, (kind === 'data') ? 2 : 4);
+    return rows.length ? { stack: rows.map(r => r.node), est: rows.reduce((t, r) => t + r.h, 0) } : null;
   }
 
   [
@@ -2590,10 +2609,14 @@ function buildSocaCircuitTable(screenId, perRowOverride) {
   const cd = screen && screen.calculatedData;
   const sb = cd && cd.socaBreakdown;
   if (!sb || !sb.length) return null;
+  return buildSocaCards(sb, (cd && Array.isArray(cd.socaLabelMap)) ? new Map(cd.socaLabelMap) : null, perRowOverride);
+}
+
+// The cards themselves, from a breakdown as computeSocaBreakdown() returns it.
+// labelMap: continuous SOCA numbering across a shared distro (calculatedData.socaLabelMap), or null.
+function buildSocaCards(sb, labelMap, perRowOverride) {
   const tc = PDF_TOKENS.colors;
 
-  // Share Distro: continuous SOCA numbering across the group (calculatedData.socaLabelMap).
-  const labelMap = (cd && Array.isArray(cd.socaLabelMap)) ? new Map(cd.socaLabelMap) : null;
   const socaLabelIdx = idx => (labelMap && labelMap.has(idx)) ? labelMap.get(idx) : idx;
   const fmtLabel = idx => (typeof formatSocaLabel === 'function') ? formatSocaLabel(idx) : (idx + 1);
 
@@ -3430,7 +3453,16 @@ function exportComplexMobileDirect() {
     if (el) el.remove();
   }
 
-  const canvasCache = pdfCaptureCanvases();
+  // All elements enabled for mobile direct export
+  const opts = {
+    specs: true, gearList: true, standard: true,
+    power: true, data: true, structure: true, cabling: true,
+    byBlock: pdfStartsByBlock(), tables: true,
+    ecoFriendly: false, greyscale: false
+  };
+  if (opts.byBlock) pdfPageOrientation = 'l';
+
+  const canvasCache = pdfReportCapture(opts);
 
   // Restore normal colors after capture
   ecoPrintMode = false;
@@ -3445,14 +3477,8 @@ function exportComplexMobileDirect() {
 
   setStatus('Building PDF\u2026');
 
-  // All elements enabled for mobile direct export
-  const opts = {
-    specs: true, gearList: true, standard: true,
-    power: true, data: true, structure: true, cabling: true,
-    ecoFriendly: false, greyscale: false
-  };
-
-  const docDef = buildComplexPdf(opts, canvasCache);
+  const docDef = pdfReportDocument(opts, canvasCache);
+  if (opts.byBlock) pdfPageOrientation = 'p';
 
   setStatus('Saving\u2026');
 
@@ -3576,7 +3602,10 @@ function getPdfBlobForExportAll(callback) {
     ecoPrintMode = false;
     greyscalePrintMode = false;
 
-    var canvasCache = pdfCaptureCanvases();
+    var opts = { specs: true, gearList: true, standard: true, power: true, data: true, structure: true, cabling: true, combined: true, byBlock: pdfStartsByBlock(), tables: true, ecoFriendly: false, greyscale: false };
+    var savedOrientation = pdfPageOrientation;
+    if (opts.byBlock) pdfPageOrientation = 'l';
+    var canvasCache = pdfReportCapture(opts);
 
     // Restore normal colors and regenerate layouts (same as exportFromPreview)
     ecoPrintMode = false;
@@ -3589,8 +3618,8 @@ function getPdfBlobForExportAll(callback) {
       switchMobileView(currentAppMode);
     }
 
-    var opts = { specs: true, gearList: true, standard: true, power: true, data: true, structure: true, cabling: true, combined: true, ecoFriendly: false, greyscale: false };
-    var docDef = buildComplexPdf(opts, canvasCache);
+    var docDef = pdfReportDocument(opts, canvasCache);
+    pdfPageOrientation = savedOrientation;
     ecoPrintMode = false;
     greyscalePrintMode = false;
 

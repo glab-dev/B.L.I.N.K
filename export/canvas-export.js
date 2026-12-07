@@ -768,6 +768,22 @@ function renderPdfBlobToPngBlobs(pdfBlob, opts, callback) {
 // Build a section-only PDF blob using the existing pdfmake pipeline. Mirrors
 // getPdfBlobForExportAll() but applies the supplied opts mask.
 function _getSectionOnlyPdfBlob(opts, callback) {
+  if (opts.byBlock) {
+    const savedOrientation = pdfPageOrientation;
+    try {
+      saveCurrentScreenData();
+      pdfPageOrientation = 'l';
+      const layouts = PDF_BLOCK_LAYOUTS.map(l => l.key).filter(key => opts[key]);
+      const docDef = buildBlocksPdf(opts, layouts.length ? pdfCaptureBlocks(opts.blockIds, layouts) : {});
+      pdfMake.createPdf(docDef).getBlob(callback);
+    } catch(e) {
+      console.error('_getSectionOnlyPdfBlob error:', e);
+      callback(null);
+    } finally {
+      pdfPageOrientation = savedOrientation;
+    }
+    return;
+  }
   try {
     if (!window.pdfMake || typeof buildComplexPdf !== 'function') { callback(null); return; }
     if (typeof saveCurrentScreenData === 'function') saveCurrentScreenData();

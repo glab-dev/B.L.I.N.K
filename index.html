@@ -2138,6 +2138,14 @@
     <div class="print-preview-content">
       <!-- LEFT: Options Panel -->
       <div class="print-preview-options">
+        <div id="ppReportBySection" style="display: none;">
+          <p class="modal-hint">Pages</p>
+          <div class="slider-toggle pp-toggle pp-report-by" role="group" aria-label="Pages">
+            <button type="button" class="slider-toggle-btn" id="ppByBlock" onclick="setPdfReportBy('block'); onPreviewOptionChange();">By Block</button>
+            <button type="button" class="slider-toggle-btn" id="ppByScreen" onclick="setPdfReportBy('screen'); onPreviewOptionChange();">By Screen</button>
+          </div>
+          <hr class="modal-divider">
+        </div>
         <p class="modal-hint" id="ppSectionsHint">Sections</p>
         <div class="checkbox-list" id="ppSectionsList">
           <label class="checkbox-label">
@@ -2167,6 +2175,10 @@
           <label class="checkbox-label">
             <input type="checkbox" id="ppCabling" checked onchange="onPreviewOptionChange()">
             <span>Cabling Layout</span>
+          </label>
+          <label class="checkbox-label" id="ppTablesRow" style="display: none;">
+            <input type="checkbox" id="ppTables" checked onchange="onPreviewOptionChange()">
+            <span>Tables</span>
           </label>
         </div>
         <div id="ppCombinedSection" style="display: none;">
@@ -4167,6 +4179,7 @@
 <script defer src="export/resolume.js"></script>
 <script defer src="export/pdfLayoutEngine.js"></script>
 <script defer src="export/pdf.js"></script>
+<script defer src="export/pdf-blocks.js"></script>
 <script defer src="export/pdf-preview.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -4186,8 +4199,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.289';
-const APP_CHANGELOG = 'Size cables between screens from 25 feet up, with a setting in the Combined gear list';
+const APP_VERSION = '2.11.290';
+const APP_CHANGELOG = 'Build the PDF report by block, with one gear list per block and a page for shared gear';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

@@ -8171,6 +8171,13 @@ input[type="number"].spare-qty-input::placeholder {
 .pp-toggle {
   flex-shrink: 0;
 }
+.pp-toggle.pp-report-by {
+  display: flex;
+  width: 100%;
+}
+.pp-toggle.pp-report-by .slider-toggle-btn {
+  flex: 1;
+}
 .pp-toggle .slider-toggle-btn {
   padding: 4px 10px;
   min-height: 28px;

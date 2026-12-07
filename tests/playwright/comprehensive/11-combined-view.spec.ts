@@ -527,6 +527,51 @@ test.describe('Combined View @comprehensive @desktop', () => {
     });
   });
 
+  test('should snap a dragged screen to the one above it, and leave it alone with Snap off', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'mouse dragging');
+    // Screen 2 (3 wide) under screen 1 (4 wide), a little out of line
+    const place = () => page.evaluate(() => (window as any).eval(`combinedManualAdjust = true; updateManualAdjustButton();
+      combinedScreenPositions = { screen_1: { x: 1, y: 0 }, screen_2: { x: 6, y: combinedBoxUnits('screen_1').h + 1 } }; renderCombinedView()`));
+    const drag = async (dx: number) => {
+      const from = await page.evaluate(dx => {
+        const canvas = document.getElementById('combinedStandardCanvas') as HTMLCanvasElement;
+        canvas.scrollIntoView({ block: 'center' });
+        const rect = canvas.getBoundingClientRect(), scale = rect.width / canvas.width;
+        const e = (window as any).eval('combinedHitGeometry').combinedStandardCanvas.find((x: any) => x.screenId === 'screen_2');
+        return { x: rect.left + (e.screenX + e.panelWidth / 2) * scale, y: rect.top + (e.screenY + 10) * scale, move: dx * e.panelWidth * scale };
+      }, dx);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.move / 2, from.y + 3);
+      await page.mouse.move(from.x + from.move, from.y + 3);
+      const guides = await page.evaluate(() => (window as any).eval('combinedSnapGuides.length'));
+      await page.waitForTimeout(50);
+      const shown = Math.max(guides, await page.evaluate(() => (window as any).eval('combinedSnapGuides.length')));
+      await page.mouse.up();
+      return { x: await page.evaluate(() => (window as any).eval('combinedScreenPositions.screen_2.x - combinedScreenPositions.screen_1.x')), shown };
+    };
+
+    await expect(page.locator('#combinedSnapBtn')).toHaveClass(/active/);
+    await place();
+    const snapped = await drag(-4.9); // 5 would be exactly under the first column
+    expect(snapped.x).toBeCloseTo(0, 5);
+    expect(snapped.shown).toBeGreaterThan(0);
+    expect(await page.evaluate(() => (window as any).eval('combinedSnapGuides.length'))).toBe(0);
+
+    await page.evaluate(() => (window as any).eval('captureHistory()'));
+    await page.locator('#combinedSnapBtn').click();
+    await place();
+    expect((await drag(-4.9)).x).toBeCloseTo(0.1, 1);
+    expect(await page.evaluate(() => (window as any).eval('buildCurrentConfig().combinedView.snap'))).toBe(false);
+
+    // Undo takes back the move, not the Snap setting
+    await page.waitForTimeout(600);
+    await page.evaluate(() => (window as any).eval('undo()'));
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => (window as any).eval('combinedScreenPositions.screen_2.x - combinedScreenPositions.screen_1.x'))).toBeCloseTo(0, 5);
+    await expect(page.locator('#combinedSnapBtn')).not.toHaveClass(/active/);
+  });
+
   test('should keep a separate zoom for each layout in each block', async ({ page }) => {
     const ids = ['#combinedZoomInput', '#combinedPowerZoomInput', '#combinedDataZoomInput', '#combinedStructureZoomInput'];
     const values = async () => Promise.all(ids.map(id => page.locator(id).inputValue()));

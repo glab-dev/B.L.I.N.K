@@ -1,5 +1,5 @@
 {
-  "version": "2.11.294",
+  "version": "2.11.295",
   "updated": "2026-12-06",
-  "changelog": "Show joins between screens as a plain line and arrow"
+  "changelog": "Add Snap to line up screens while dragging them in the Combined standard layout"
 }

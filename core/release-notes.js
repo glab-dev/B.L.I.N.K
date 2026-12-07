@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.295', date: '2026-12-06', notes: 'Add Snap to line up screens while dragging them in the Combined standard layout' },
   { version: '2.11.294', date: '2026-12-06', notes: 'Show joins between screens as a plain line and arrow' },
   { version: '2.11.293', date: '2026-12-06', notes: 'Draw joins between screens as coloured cables that carry the power and data flow through' },
   { version: '2.11.292', date: '2026-12-06', notes: 'List screens by block and name in the PDF and the Combined tables' },

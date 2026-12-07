@@ -22,6 +22,7 @@ function historySnapshot() {
   config.currentScreenId = null;
   config.currentCanvasId = null;
   config.combinedView.currentBlockId = null;
+  config.combinedView.snap = null;
   Object.values(config.canvases || {}).forEach(c => { delete c.data.zoom; delete c.data.panX; delete c.data.panY; });
   // A grid bumper also carries where it was last drawn (x, y, width, height, for picking it),
   // which changes with the view it was drawn in
@@ -73,6 +74,7 @@ function restoreHistoryStep(step) {
   if(config.screens[currentScreenId]) config.currentScreenId = currentScreenId;
   if(typeof currentCanvasId !== 'undefined' && config.canvases && config.canvases[currentCanvasId]) config.currentCanvasId = currentCanvasId;
   if(config.combinedView.blocks.some(b => b.id === currentCombinedBlockId)) config.combinedView.currentBlockId = currentCombinedBlockId;
+  config.combinedView.snap = combinedSnapOn;
   Object.keys(config.canvases || {}).forEach(id => {
     const now = (typeof canvases !== 'undefined' && canvases[id] && canvases[id].data) || null;
     if(!now) return;

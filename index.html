@@ -1176,6 +1176,7 @@
               <li>Select which screens to include</li>
               <li><strong>Zoom</strong> &mdash; 50%&ndash;200% to see detail or overview</li>
               <li><strong>Manual Adjust</strong> &mdash; drag screens to custom positions in the Standard layout</li>
+              <li><strong>Snap</strong> &mdash; line a screen up with the edges, middles and panel columns of the ones near it while you drag it</li>
               <li><strong>Select Mode</strong> &mdash; turn it on before selecting panels, same as the Complex layouts</li>
               <li>Click panels to select across screens; Ctrl+click for multi-select; drag a box to select a region</li>
               <li>Right-click selected panels to assign circuits, SOCAs, or data ports, or to reset that layout</li>
@@ -3535,6 +3536,7 @@
           <div class="slider-toggle d-inline-flex">
             <button type="button" class="slider-toggle-btn" id="resetPositionsBtn" onclick="resetCombinedPositions()">Reset</button>
             <button type="button" class="slider-toggle-btn" id="manualAdjustBtn" onclick="toggleManualAdjust()">Manual Adjust</button>
+            <button type="button" class="slider-toggle-btn active" id="combinedSnapBtn" aria-pressed="true" title="Line a screen up with the ones near it while you drag it" onclick="toggleCombinedSnap()">Snap</button>
           </div>
           <!-- Zoom Controls (slider-toggle style to match Reset/Manual Adjust) -->
           <div class="slider-toggle d-inline-flex">
@@ -4199,8 +4201,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.294';
-const APP_CHANGELOG = 'Show joins between screens as a plain line and arrow';
+const APP_VERSION = '2.11.295';
+const APP_CHANGELOG = 'Add Snap to line up screens while dragging them in the Combined standard layout';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

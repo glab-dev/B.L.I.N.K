@@ -593,7 +593,8 @@ function getCombinedViewSaveState() {
     currentBlockId: currentCombinedBlockId,
     placements: placements,
     runs: getJoinedRunsSaveState(),
-    manualAdjust: combinedManualAdjust
+    manualAdjust: combinedManualAdjust,
+    snap: combinedSnapOn
   };
 }
 
@@ -628,6 +629,8 @@ function applyCombinedViewSaveState(state) {
   }
 
   combinedManualAdjust = state.manualAdjust === true;
+  combinedSnapOn = state.snap !== false;
+  updateCombinedSnapButton();
   updateManualAdjustButton();
 }
 
@@ -737,8 +740,98 @@ function applyCombinedDrag(canvas) {
   dim.x = combinedDragState.startPosX + (combinedDragState.lastX - combinedDragState.startX) * (canvas.width / rect.width) / zoomFactor;
   dim.y = combinedDragState.startPosY + (combinedDragState.lastY - combinedDragState.startY) * (canvas.height / rect.height) / zoomFactor;
   const panelSize = dim.width / dim.pw;
-  combinedScreenPositions[dim.screenId] = { x: dim.x / panelSize, y: dim.y / panelSize };
+  let at = { x: dim.x / panelSize, y: dim.y / panelSize };
+  combinedSnapGuides = [];
+  if(combinedSnapOn) {
+    // Near is about 10 pixels on screen (more for a finger), and never as much as half a panel
+    const panelPx = panelSize * zoomFactor * rect.width / canvas.width;
+    const snapped = snapCombinedScreen(dim.screenId, at, Math.min(0.4, (_blinkIsMobileDevice() ? 16 : 10) / panelPx));
+    at = snapped.at;
+    combinedSnapGuides = snapped.guides;
+    dim.x = at.x * panelSize;
+    dim.y = at.y * panelSize;
+  }
+  combinedScreenPositions[dim.screenId] = at;
   redrawCombinedCanvas('combinedStandardCanvas');
+}
+
+// ---- Snap ----
+// Lines a dragged screen up with the ones near it: edges and middles, touching, and panel columns
+// and rows, so joined circuits and data lines run straight from screen to screen.
+let combinedSnapOn = true;
+let combinedSnapGuides = []; // what it is lined up on, in panel units: { x, from, to } upright, { y, from, to } across
+
+function toggleCombinedSnap() {
+  combinedSnapOn = !combinedSnapOn;
+  updateCombinedSnapButton();
+}
+
+function updateCombinedSnapButton() {
+  const btn = document.getElementById('combinedSnapBtn');
+  btn.classList.toggle('active', combinedSnapOn);
+  btn.setAttribute('aria-pressed', combinedSnapOn ? 'true' : 'false');
+}
+
+// Where a screen goes when dropped near pos ({ x, y } in panel units), and the guides that show why.
+// reach is how close counts as near.
+function snapCombinedScreen(screenId, pos, reach) {
+  const own = combinedBoxUnits(screenId);
+  const others = combinedScreenDimensions.filter(dim => dim.screenId !== screenId).map(dim =>
+    Object.assign({}, combinedBoxUnits(dim.screenId), { x: combinedScreenPositions[dim.screenId].x, y: combinedScreenPositions[dim.screenId].y }));
+  const gapOf = (a, aSize, b, bSize) => Math.max(0, b - (a + aSize), a - (b + bSize));
+  const best = { x: null, y: null };
+  const offer = (axis, value, guide, o) => {
+    const off = Math.abs(value - pos[axis]);
+    if(off > reach) return;
+    // The nearest screen wins between lines about as close
+    const score = off + 0.02 * (gapOf(pos.x, own.w, o.x, o.w) + gapOf(pos.y, own.h, o.y, o.h));
+    if(!best[axis] || score < best[axis].score) best[axis] = { value, guide, score, o };
+  };
+  others.forEach(o => {
+    offer('x', o.x, o.x, o);
+    offer('x', o.x + o.w - own.w, o.x + o.w, o);
+    offer('x', o.x + (o.w - own.w) / 2, o.x + o.w / 2, o);
+    offer('y', o.y, o.y, o);
+    offer('y', o.y + o.h - own.h, o.y + o.h, o);
+    offer('y', o.y + (o.h - own.h) / 2, o.y + o.h / 2, o);
+    const stacked = gapOf(pos.x, own.w, o.x, o.w) === 0, beside = gapOf(pos.y, own.h, o.y, o.h) === 0;
+    if(beside) {
+      offer('x', o.x + o.w, o.x + o.w, o);
+      offer('x', o.x - own.w, o.x, o);
+      if(o.heightRatio === own.heightRatio) {
+        const y = o.y + Math.round((pos.y - o.y) / own.heightRatio) * own.heightRatio;
+        offer('y', y, y, o);
+      }
+    }
+    if(stacked) {
+      offer('y', o.y + o.h, o.y + o.h, o);
+      offer('y', o.y - own.h, o.y, o);
+      const x = o.x + Math.round(pos.x - o.x);
+      offer('x', x, x, o);
+    }
+  });
+  const at = { x: best.x ? best.x.value : pos.x, y: best.y ? best.y.value : pos.y };
+  const guides = [];
+  if(best.x) guides.push({ x: best.x.guide, from: Math.min(at.y, best.x.o.y), to: Math.max(at.y + own.h, best.x.o.y + best.x.o.h) });
+  if(best.y) guides.push({ y: best.y.guide, from: Math.min(at.x, best.y.o.x), to: Math.max(at.x + own.w, best.y.o.x + best.y.o.w) });
+  return { at, guides };
+}
+
+// The yellow guide lines, as on the Canvas tab. unit = one panel width as drawn.
+function drawCombinedSnapGuides(ctx, left, top, unit) {
+  if(!combinedSnapGuides.length) return;
+  ctx.save();
+  ctx.strokeStyle = '#FFD700';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  combinedSnapGuides.forEach(g => {
+    const upright = g.x !== undefined, from = g.from - 0.5, to = g.to + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(left + (upright ? g.x : from) * unit, top + (upright ? from : g.y) * unit);
+    ctx.lineTo(left + (upright ? g.x : to) * unit, top + (upright ? to : g.y) * unit);
+    ctx.stroke();
+  });
+  ctx.restore();
 }
 
 // Drop the dragged screen where the pointer left it and bring the other layouts in line
@@ -752,6 +845,7 @@ function endCombinedDrag() {
   if(combinedDragState.moved) applyCombinedDrag(canvas);
   combinedDragState.isDragging = false;
   combinedDragState.screenDim = null;
+  combinedSnapGuides = [];
   canvas.style.cursor = '';
   if(!combinedDragState.moved) return;
   combinedDragState.moved = false;
@@ -2561,6 +2655,7 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
 
   // Selection outlines, drawn from the geometry recorded just above so this canvas
   // and the power/data canvases all highlight the same cells.
+  drawCombinedSnapGuides(ctx, leftPadding, topPadding, zoomedPanelSize);
   drawCombinedSelectionOverlay(ctx, 'combinedStandardCanvas');
 }
 

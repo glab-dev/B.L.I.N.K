@@ -262,7 +262,7 @@ async function saveConfiguration() {
     description: 'LED Config Files',
     accept: { 'application/json': ['.blinkled', '.led', '.ledconfig'] }
   });
-  if(saved) showAlert(`Configuration "${configName}" saved successfully!`);
+  if(saved === true) showAlert(`Configuration "${configName}" saved successfully!`);
 }
 
 // Quick Save: save the project into the app (localStorage + cloud when signed in)

@@ -1162,7 +1162,7 @@ async function saveRasterFile() {
     description: 'Raster Layout Files',
     accept: { 'application/json': ['.blinkrast', '.raster'] }
   });
-  if(saved) await showAlert('Raster layout "' + baseName + '" saved successfully!');
+  if(saved === true) await showAlert('Raster layout "' + baseName + '" saved successfully!');
 }
 
 function loadRasterFile(event) {

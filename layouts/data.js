@@ -561,12 +561,13 @@ function drawDataOverlay(ctx, o) {
     }
   }
 
+  if(o.drawDrawnPaths) o.drawDrawnPaths();
   if(showArrows){
     const arrowOpts = { lineWidth: arrowLineWidth, headSize: arrowHeadSize, hideArrowhead: showLabels };
-    // Drawn lines go from panel to panel as drawn. The Combined layout draws them itself, right
-    // through the screens they run on (drawnPathsElsewhere).
+    // Drawn lines go from panel to panel as drawn. The Combined layout draws its own, which run on
+    // to the next screen (drawDrawnPaths).
     const drawnLines = o.drawnLines || new Map();
-    if(!o.drawnPathsElsewhere) {
+    if(!o.drawDrawnPaths) {
       groups.forEach((grp, gi) => {
         const piece = drawnLines.get(sortedDataLines[gi]);
         let from = 0;

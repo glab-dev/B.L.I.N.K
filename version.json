@@ -1,5 +1,5 @@
 {
-  "version": "2.11.295",
+  "version": "2.11.296",
   "updated": "2026-12-06",
-  "changelog": "Add Snap to line up screens while dragging them in the Combined standard layout"
+  "changelog": "Draw hand-drawn data lines behind the port and processor labels in the Combined view"
 }

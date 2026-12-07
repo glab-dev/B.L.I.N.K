@@ -527,6 +527,24 @@ test.describe('Combined View @comprehensive @desktop', () => {
     });
   });
 
+  test('should draw data lines behind the port numbers and processor labels', async ({ page }) => {
+    const order = await page.evaluate(() => (window as any).eval(`(() => {
+      startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,1', 'screen_2:0,0']);
+      calculate();
+      Object.values(screens).forEach(s => { s.data.dataLineLabels = true; s.data.showArrows = true; });
+      const ctx = document.getElementById('combinedDataCanvas').getContext('2d');
+      const calls = [], arrow = drawArrowPath, text = ctx.strokeText;
+      drawArrowPath = function() { calls.push('line'); return arrow.apply(this, arguments); };
+      ctx.strokeText = function(t) { if(!Object.values(screens).some(s => s.name === t)) calls.push('label'); return text.apply(this, arguments); };
+      try { renderCombinedView(); } finally { drawArrowPath = arrow; delete ctx.strokeText; }
+      return calls;
+    })()`));
+    // Screen by screen: its lines, then its labels
+    expect(order).toContain('line');
+    expect(order[order.length - 1]).toBe('label');
+    expect(order.filter((c: string, i: number) => c === 'label' && order[i - 1] === 'line').length).toBe(2);
+  });
+
   test('should snap a dragged screen to the one above it, and leave it alone with Snap off', async ({ page, isMobile }) => {
     test.skip(!!isMobile, 'mouse dragging');
     // Screen 2 (3 wide) under screen 1 (4 wide), a little out of line

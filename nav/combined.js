@@ -2900,14 +2900,14 @@ function drawCombinedDataJoins(ctx, runPaths, panelSize) {
   return reached;
 }
 
-// The drawn data lines through the panels, over the screens: each runs on to the edge of its panel
-// where a join takes over, and in from the edge on the other side
-function drawCombinedDataRuns(ctx, runPaths, panelSize) {
+// The drawn data lines through one screen's panels, under its labels: each runs on to the edge of its
+// panel where a join takes over, and in from the edge on the other side
+function drawCombinedDataRuns(ctx, runPaths, panelSize, screenId) {
   const arrow = { lineWidth: combinedDataLineWidth(panelSize), headSize: Math.max(5, panelSize * 0.3) };
   runPaths.forEach(({ path, boxes, joins, labels }) => {
     let segment = [];
-    const close = isEnd => {
-      if(segment.length >= 2) drawArrowPath(ctx, segment, '#000000', Object.assign({ hideArrowhead: labels || !isEnd }, arrow));
+    const close = (isEnd, last) => {
+      if(segment.length >= 2 && last.screenId === screenId) drawArrowPath(ctx, segment, '#000000', Object.assign({ hideArrowhead: labels || !isEnd }, arrow));
       segment = [];
     };
     path.forEach((p, i) => {
@@ -2923,7 +2923,7 @@ function drawCombinedDataRuns(ctx, runPaths, panelSize) {
             segment.push({ x: join.path.start.x, y: last });
           } else segment.push(join.path.start);
         }
-        close(false);
+        close(false, path[i - 1]);
         if(join.path && boxes[i]) {
           segment.push(join.path.end);
           if(join.shift) segment.push({ x: join.path.end.x, y: boxes[i].cy });
@@ -2931,7 +2931,7 @@ function drawCombinedDataRuns(ctx, runPaths, panelSize) {
       }
       if(boxes[i]) segment.push({ x: boxes[i].cx, y: boxes[i].cy });
     });
-    close(true);
+    close(true, path[path.length - 1]);
   });
 }
 
@@ -3536,7 +3536,8 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.restore();
 
     drawDataOverlay(ctx, {
-      groups, sortedDataLines, drawnLines, drawnPathsElsewhere: true, endpoints,
+      groups, sortedDataLines, drawnLines, endpoints,
+      drawDrawnPaths: () => drawCombinedDataRuns(ctx, runPaths, panelSize, screenId),
       deletedPanels: screenDeletedPanels,
       startDir,
       pw, ph: screenEffectivePh,
@@ -3597,7 +3598,6 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.fillText(screen.name, screenX + (pw * drawPanelWidth) / 2, screenY - combinedNameLift(joinedScreens, screenId));
   });
 
-  drawCombinedDataRuns(ctx, runPaths, panelSize);
   redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joinedScreens);
 
   ctx.setTransform(1, 0, 0, 1, 0, 0); // the selection outlines use the canvas pixels recorded here

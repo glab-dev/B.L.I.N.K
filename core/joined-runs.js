@@ -523,21 +523,24 @@ function screensLeftWithJoinedPower() {
 
 // ---- Cables between screens ----
 
-// Each place a circuit goes from one screen to the next: [{ from: {screenId, key}, to: {...}, feet }],
-// between the two screens' closest panels on that circuit
+// Each place a circuit goes from one screen to the next: [{ label, from: {screenId, key}, to: {...}, feet }],
+// label being its SOCA and circuit ("A.1"), between the two screens' closest panels on that circuit
 function joinedCircuitJumps() {
   const plan = joinedPowerPlan();
   if(!plan) return [];
   if(plan.jumps) return plan.jumps;
   plan.jumps = [];
+  const balanced = joinedBalancedPlan(plan);
   plan.circuits.filter(c => c.screenIds.length > 1).forEach(c => {
+    const number = (balanced && balanced.useBalanced && balanced.renumber.has(c.number)) ? balanced.renumber.get(c.number) : c.number;
+    const label = formatSocaLabel(c.soca) + '.' + (number % 6 + 1);
     const boxes = c.panels.map(p => ({ p, box: joinedPanelBox(p.screenId, p.key) })).filter(e => e.box);
     for(let i = 1; i < c.screenIds.length; i++) {
       let best = null;
       boxes.filter(a => a.p.screenId === c.screenIds[i - 1]).forEach(a => {
         boxes.filter(b => b.p.screenId === c.screenIds[i]).forEach(b => {
           const feet = joinedPanelDistance(a.box, b.box);
-          if(!best || feet < best.feet) best = { from: a.p, to: b.p, feet };
+          if(!best || feet < best.feet) best = { label, from: a.p, to: b.p, feet };
         });
       });
       if(best) plan.jumps.push(best);
@@ -546,18 +549,64 @@ function joinedCircuitJumps() {
   return plan.jumps;
 }
 
-// True1 cables for a screen's jumps to the next screen: { true1_25, true1_10, true1_5 }.
-// A jump longer than the longest one takes several.
-function joinedTrue1Cables(screenId) {
-  const out = { true1_25: 0, true1_10: 0, true1_5: 0 };
-  const kit = cableKit().true1;
-  joinedCircuitJumps().filter(jump => jump.from.screenId === screenId).forEach(jump => {
-    const length = cableUnit === 'm' ? jump.feet / FT_PER_M : jump.feet;
-    const fits = ['true1_5', 'true1_10', 'true1_25'].find(size => length <= kit[size]);
-    if(fits) out[fits]++;
-    else out.true1_25 += Math.ceil(length / kit.true1_25);
+// The cables that carry circuits and data lines from screen to screen, for the gear list's
+// Between Screens section, or null when there are none. screenIds is what the gear list covers;
+// a block counts only when all of it is there, since its quantities are edited as a whole.
+//   blocks: [{ id, name, rows: [{ key, kind, label, gearKey, auto, qty }], power, data }]
+//           qty is auto unless typed; power / data list each jump: { name, from, to, feet, label }
+//   items:  [{ label, gearKey, kind, qty }], every block added up, without the zeros
+function buildLinkCables(screenIds) {
+  if(screenIds.length < 2 || (!circuitRuns.length && !dataRuns.length)) return null;
+  const kit = cableKit();
+  const inUnit = feet => cableUnit === 'm' ? feet / FT_PER_M : feet;
+  const blocks = new Map();
+  const blockFor = screenId => {
+    const block = combinedBlockOf(screenId);
+    const id = block ? block.id : 'none';
+    if(!blocks.has(id)) blocks.set(id, { id, name: block ? block.name : 'Other screens', screenIds: new Set(), auto: new Map(), power: [], data: [] });
+    return blocks.get(id);
+  };
+  const add = (jump, list, name, size, count, label) => {
+    const block = blockFor(jump.from.screenId);
+    block.screenIds.add(jump.from.screenId).add(jump.to.screenId);
+    block.auto.set(size, (block.auto.get(size) || 0) + count);
+    block[list].push({ name, from: screens[jump.from.screenId].name, to: screens[jump.to.screenId].name, feet: jump.feet,
+                       label: (count > 1 ? count + ' x ' : '') + label });
+  };
+
+  const true1Sizes = ['true1_5', 'true1_10', 'true1_25', 'true1_50'];
+  joinedCircuitJumps().forEach(jump => {
+    const length = inUnit(jump.feet);
+    const size = true1Sizes.find(key => length <= kit.true1[key]) || 'true1_50';
+    add(jump, 'power', jump.label, size, Math.max(1, Math.ceil(length / kit.true1[size])), cableLenLabel(kit.true1[size]) + ' True1');
   });
-  return out;
+  joinedDataJumps().forEach(jump => {
+    const shortest = kit.spareCat6[0]; // shorter than roundUpToStandard() starts at
+    const size = inUnit(jump.feet) <= shortest ? shortest : roundUpToStandard(jump.feet);
+    add(jump, 'data', 'Line ' + dataRunInfo(jump.run).label, 'cat6:' + size, 1, cableLenLabel(size) + ' Cat6');
+  });
+
+  const order = combinedBlocks.map(block => block.id).concat('none');
+  const out = order.filter(id => blocks.has(id)).map(id => blocks.get(id))
+    .filter(block => [...block.screenIds].every(id => screenIds.includes(id)))
+    .map(block => {
+      const row = (size, kind, label, gearKey) => {
+        const key = `link:${block.id}:${size}`, auto = block.auto.get(size) || 0;
+        return { key, kind, label, gearKey, auto, qty: resolveSpareOverride(key, auto) };
+      };
+      const cat6 = new Set(kit.linkCat6.concat([...block.auto.keys()].filter(k => k.startsWith('cat6:')).map(k => Number(k.slice(5)))));
+      return { id: block.id, name: block.name, power: block.power, data: block.data, rows:
+        (block.power.length ? true1Sizes.map(size => row(size, 'power', cableLenLabel(kit.true1[size]) + ' True1', 'power.true1.' + size.slice(6))) : [])
+        .concat(block.data.length ? [...cat6].sort((a, b) => a - b).map(len => row('cat6:' + len, 'data', cableLenLabel(len) + ' Cat6', 'data.cat6a.' + len)) : []) };
+    });
+  if(!out.length) return null;
+
+  const items = new Map();
+  out.forEach(block => block.rows.forEach(r => {
+    if(!items.has(r.label)) items.set(r.label, { label: r.label, gearKey: r.gearKey, kind: r.kind, qty: 0 });
+    items.get(r.label).qty += r.qty;
+  }));
+  return { blocks: out, items: [...items.values()].filter(item => item.qty > 0) };
 }
 
 // ---- Data runs ----
@@ -654,15 +703,6 @@ function joinedDataJumps() {
         const a = joinedPanelBox(jump.from.screenId, jump.from.key), b = joinedPanelBox(jump.to.screenId, jump.to.key);
         return Object.assign(jump, { feet: (a && b) ? joinedPanelDistance(a, b) : 0 });
       });
-  });
-}
-
-// Cat6 for a screen's jumps to the next screen: [{ lengthFt, roundedFt }]
-function joinedCat6Cables(screenId) {
-  return joinedDataJumps().filter(jump => jump.from.screenId === screenId).map(jump => {
-    const shortest = cableKit().spareCat6[0]; // shorter than roundUpToStandard() starts at
-    const length = cableUnit === 'm' ? jump.feet / FT_PER_M : jump.feet;
-    return { lengthFt: Math.round(jump.feet * 10) / 10, roundedFt: length <= shortest ? shortest : roundUpToStandard(jump.feet) };
   });
 }
 

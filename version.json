@@ -1,5 +1,5 @@
 {
-  "version": "2.11.287",
+  "version": "2.11.288",
   "updated": "2026-12-06",
-  "changelog": "Draw data lines through several screens in Combined, with each block on its own distribution boxes"
+  "changelog": "List the cables between screens on their own in the gear list, with editable quantities"
 }

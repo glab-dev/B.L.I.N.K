@@ -494,16 +494,24 @@ test.describe('Combined View @comprehensive @desktop', () => {
         for(let c = 0; c < d.panelsWide; c++) for(let r = 0; r < d.panelsHigh; r++) out.push(id + ':' + c + ',' + (c % 2 ? d.panelsHigh - 1 - r : r)); return out; };
         startDataRun(keys('screen_1').concat(keys('screen_2')), null); recalculateCombinedScreens(Object.keys(screens)); })()`;
       const cables = `['screen_1', 'screen_2'].map(id => { const c = calculateCabling(id);
-        return [c.dataCables.filter(x => !x.backup).length, c.dataCables.filter(x => x.backup).length, c.screenLinkCables.length]; })`;
+        return [c.dataCables.filter(x => !x.backup).length, c.dataCables.filter(x => x.backup).length]; })`;
       await evalIn(page, everything);
       const before = await evalIn(page, cables);
       expect(before[0][0]).toBe(1); // main at the start
       expect(before[1][0]).toBe(0);
       expect(before[0][1]).toBe(0); // backup, if any, at the end
-      expect(before[0][2]).toBe(1); // one cable from screen to screen
+
+      // One cable from screen to screen, listed on its own and editable
+      const links = `buildGearListData(Object.keys(screens)).betweenScreens.items.map(i => [i.qty, i.kind])`;
+      expect(await evalIn(page, links)).toEqual([[1, 'data']]);
+      const input = page.locator('#combinedGearListContent input[data-spare-key^="link:block_1:cat6:"]').first();
+      await expect(input).toHaveCount(1);
+      await input.evaluate((el: HTMLInputElement) => { el.value = '4'; (window as any).updateSpareOverride(el); });
+      expect(await evalIn(page, `buildGearListData(Object.keys(screens)).betweenScreens.items.reduce((s, i) => s + i.qty, 0)`)).toBe(5);
       await evalIn(page, 'applyConfiguration(JSON.parse(JSON.stringify(buildCurrentConfig())))');
       await page.waitForTimeout(1000);
       expect(await evalIn(page, cables)).toEqual(before);
+      expect(await evalIn(page, `buildGearListData(Object.keys(screens)).betweenScreens.items.reduce((s, i) => s + i.qty, 0)`)).toBe(5);
     });
 
     test('should start each block on its own distribution box', async ({ page }) => {

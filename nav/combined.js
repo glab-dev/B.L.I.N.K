@@ -4258,7 +4258,6 @@ function renderCombinedGearList(selectedScreenIds) {
   let totalCheeseye = 0;
   let totalSocaSplays = 0;
   let totalTrue1Twofers = 0;
-  const true1BetweenScreens = { true1_25: 0, true1_10: 0, true1_5: 0 }; // circuits joined across screens
   // Jumper lengths are a panel property, so a project mixing panel types has more than
   // one. Bucket by length rather than summing into a single total that could only carry
   // one screen's label.
@@ -4404,7 +4403,6 @@ function renderCombinedGearList(selectedScreenIds) {
 
     // True1 Twofers
     totalTrue1Twofers += calcTrue1Twofers(data);
-    Object.entries(joinedTrue1Cables(screenId)).forEach(([size, count]) => { true1BetweenScreens[size] += count; });
   });
 
   // Build processor groups for signal cable calculation (same logic as gear tab)
@@ -4609,9 +4607,6 @@ function renderCombinedGearList(selectedScreenIds) {
     (cabling.dataCables || []).forEach(c => {
       combinedDataByLength[c.roundedFt] = (combinedDataByLength[c.roundedFt] || 0) + 1;
     });
-    cabling.screenLinkCables.forEach(c => {
-      combinedDataByLength[c.roundedFt] = (combinedDataByLength[c.roundedFt] || 0) + 1;
-    });
     (cabling.knockoutBridgeCables || []).forEach(c => {
       combinedDataByLength[c.roundedFt] = (combinedDataByLength[c.roundedFt] || 0) + 1;
     });
@@ -4672,9 +4667,9 @@ function renderCombinedGearList(selectedScreenIds) {
       }
     }
     colPower += `<div style="margin-top: 10px;"></div>`;
-    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_25)} True1:`, totalSocaSplays + true1BetweenScreens.true1_25);
-    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_10)} True1:`, totalSocaSplays + true1BetweenScreens.true1_10);
-    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_5)} True1:`, totalSocaSplays * 2 + true1BetweenScreens.true1_5);
+    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_25)} True1:`, totalSocaSplays);
+    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_10)} True1:`, totalSocaSplays);
+    colPower += addGearLine(`${cableLenLabel(cableKit().true1.true1_5)} True1:`, totalSocaSplays * 2);
     colPower += addGearLine('True1 Twofer:', totalTrue1Twofers);
   }
 
@@ -4770,7 +4765,23 @@ function gearSystemSparesHtml(screenIds) {
     colUtility += editRow('util:powerBars', utilAuto.powerBars, 'Power Bars');
   }
 
-  let html = '<div class="gear-band">System</div>';
+  // Between Screens — the cables on the white lines that join screens on the power and data
+  // layouts, editable per block, with each line's own cable under Detail.
+  let html = '';
+  (gearOverrideData.betweenScreens ? gearOverrideData.betweenScreens.blocks : []).forEach((block, i) => {
+    if(i === 0) html += '<div class="gear-band">Between Screens</div>' + editHint;
+    const column = (kind, title) => {
+      const rows = block.rows.filter(r => r.kind === kind);
+      if(!rows.length) return '';
+      return gearHeaderHtml(title) + rows.map(r => editRow(r.key, r.auto, r.label)).join('')
+        + '<details style="margin-left: 12px; margin-top: 4px;"><summary style="cursor: pointer; color: #fff; font-size: 12px;">Detail</summary>'
+        + block[kind].map(jump => `<div style="margin-left: 12px; font-size: 12px; color: #fff;">${escapeHtml(jump.name)}: ${escapeHtml(jump.from)} → ${escapeHtml(jump.to)}, ${cableLabel(jump.feet)} → ${escapeHtml(jump.label)}</div>`).join('')
+        + '</details>';
+    };
+    html += gearGridHtml([column('power', 'Power Cables'), column('data', 'Data Cables')], 'gear-grid-2');
+  });
+
+  html += '<div class="gear-band">System</div>';
   html += editHint;
   html += gearGridHtml([colSignal, colUtility], 'gear-grid-2');
 

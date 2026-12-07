@@ -12,7 +12,8 @@
 // editable in the Combined view gear list. Overrides live with the project — they
 // are written into the .blinkled by config/save-load.js and applied below inside
 // buildGearListData(), so every consumer (gear .txt, email body, PDF) inherits them.
-// Keys: 'panel:<Brand Name>', 'cat6:<len>', or the spares field name itself.
+// Keys: 'panel:<Brand Name>', 'cat6:<len>', or the spares field name itself. The cables between
+// screens use the same overrides, per block: 'link:<block id>:<size>' (core/joined-runs.js).
 
 let projectSpareOverrides = {};
 
@@ -414,7 +415,6 @@ function buildGearListData(screenIds) {
     if(cabling) {
       const allDataCables = cabling.dataCables || [];
       const knockoutCables = cabling.knockoutBridgeCables || [];
-      cabling.screenLinkCables.forEach(c => { cat6ByLength[c.roundedFt] = (cat6ByLength[c.roundedFt] || 0) + 1; });
       allDataCables.forEach(c => { cat6ByLength[c.roundedFt] = (cat6ByLength[c.roundedFt] || 0) + 1; });
       knockoutCables.forEach(c => { cat6ByLength[c.roundedFt] = (cat6ByLength[c.roundedFt] || 0) + 1; });
       // Detail for expandable sections — every main line, then every backup line
@@ -452,16 +452,15 @@ function buildGearListData(screenIds) {
       });
     }
 
-    const betweenScreens = joinedTrue1Cables(screenId);
     const powerCables = {
       powerJumperLen: powerJumperLen,
       jumperCount: (!jumpersBuiltin && powerJumperLen) ? activePanels : 0,
       socaSplays: socaCount,
       socaByLength: socaByLength,
       socaDetail: socaDetail,
-      true1_25: socaCount + betweenScreens.true1_25,
-      true1_10: socaCount + betweenScreens.true1_10,
-      true1_5: socaCount * 2 + betweenScreens.true1_5,
+      true1_25: socaCount,
+      true1_10: socaCount,
+      true1_5: socaCount * 2,
       true1Twofer: calcTrue1Twofers(data)
     };
 
@@ -592,6 +591,10 @@ function buildGearListData(screenIds) {
     powerBars: resolveSpareOverride('util:powerBars', utilityAuto.powerBars)
   } : null;
 
+  // === BETWEEN SCREENS ===
+  // Cables for circuits and data lines that run from one screen to the next
+  const betweenScreens = buildLinkCables(screenIds);
+
   // === COMBINED SPARES (panels 10%, cables/rigging 40%) ===
   let combinedSpares = null;
   let combinedSparesAuto = null;
@@ -603,7 +606,7 @@ function buildGearListData(screenIds) {
     let totShackles = 0, totCheeseyes = 0;
     const totCrossJumpersByLen = {};
     let totCat5Couplers = 0;
-    let totSocaSplays = 0, totTrue1_25 = 0, totTrue1_10 = 0, totTrue1_5 = 0, totTrue1Twofer = 0;
+    let totSocaSplays = 0, totTrue1_50 = 0, totTrue1_25 = 0, totTrue1_10 = 0, totTrue1_5 = 0, totTrue1Twofer = 0;
     const totCat6 = {};
     const totSoca = {};
 
@@ -635,6 +638,15 @@ function buildGearListData(screenIds) {
       totTrue1_10 += sd.powerCables.true1_10 || 0;
       totTrue1_5 += sd.powerCables.true1_5 || 0;
       totTrue1Twofer += sd.powerCables.true1Twofer || 0;
+    });
+
+    (betweenScreens ? betweenScreens.items : []).forEach(item => {
+      const size = item.gearKey.split('.').pop();
+      if(item.kind === 'data') totCat6[size] = (totCat6[size] || 0) + item.qty;
+      else if(size === '25') totTrue1_25 += item.qty;
+      else if(size === '10') totTrue1_10 += item.qty;
+      else if(size === '5') totTrue1_5 += item.qty;
+      else totTrue1_50 += item.qty;
     });
 
     // Auto-calculated quantities, before any user override. Returned alongside the
@@ -670,7 +682,7 @@ function buildGearListData(screenIds) {
       cat6ByLength: autoCat6,
       socaByLength: autoSoca,
       socaSplays: spareCable(totSocaSplays),
-      true1_50: 0,
+      true1_50: spareCable(totTrue1_50),
       true1_25: spareCable(totTrue1_25),
       true1_10: spareCable(totTrue1_10),
       true1_5: spareCable(totTrue1_5),
@@ -718,6 +730,7 @@ function buildGearListData(screenIds) {
     screens: screenDataList,
     signalCables: signalCables,
     signalCablesAuto: signalCablesAuto,
+    betweenScreens: betweenScreens,
     utility: utility,
     utilityAuto: utilityAuto,
     spares: combinedSpares,

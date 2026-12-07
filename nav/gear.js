@@ -60,6 +60,7 @@ const CABLE_KIT_LENGTHS = {
     sdiHD: [100, 50, 25, 10, 3], sdi4K: [100, 50, 25], hdmi: [25, 10, 6],
     ug: { ug10: 10, ug25: 25, ug50: 50 },
     true1: { true1_50: 50, true1_25: 25, true1_10: 10, true1_5: 5 },
+    linkCat6: [3, 6, 10, 25, 50], // offered for drawn data lines going from screen to screen
     spareCat6: [10, 25, 50, 75, 100, 200, 300], spareSoca: [25, 50, 75, 100],
     fiberMin: 500, fiberStep: 100
   },
@@ -67,6 +68,7 @@ const CABLE_KIT_LENGTHS = {
     sdiHD: [30, 15, 10, 3, 1], sdi4K: [30, 15, 10], hdmi: [7.5, 3, 2],
     ug: { ug10: 3, ug25: 10, ug50: 15 },
     true1: { true1_50: 15, true1_25: 10, true1_10: 3, true1_5: 1.5 },
+    linkCat6: [1, 2, 3, 10, 15],
     spareCat6: [3, 10, 15, 20, 30, 50, 100], spareSoca: [10, 15, 25, 30],
     fiberMin: 150, fiberStep: 50
   }
@@ -855,7 +857,6 @@ function calculateCabling(screenId) {
     dataCables,
     distBoxCables,
     knockoutBridgeCables,
-    screenLinkCables: joinedCat6Cables(screenId), // drawn data lines going on to the next screen
     serverCable: {lengthFt: sourceFeed.distance, name: sourceFeed.name},
     wallHeightFt: Math.round(wallHeightFt * 10) / 10,
     wallWidthFt: Math.round(wallWidthFt * 10) / 10,

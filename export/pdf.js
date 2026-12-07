@@ -211,6 +211,13 @@ function buildGearListText(gearData) {
     }
   });
 
+  if(gearData.betweenScreens && gearData.betweenScreens.items.length > 0) {
+    text += nl + nl;
+    text += 'BETWEEN SCREENS' + nl;
+    text += '======================================' + nl;
+    gearData.betweenScreens.items.forEach(function(item) { text += line(item.label + ':', item.qty); });
+  }
+
   var sig = gearData.signalCables;
   if(sig) {
     text += nl + nl;
@@ -395,6 +402,14 @@ function sendGearListToJared(includeRP) {
     }
 
   });
+
+  // Cables joining one screen to the next
+  if(gearData.betweenScreens && gearData.betweenScreens.items.length > 0) {
+    text += `${nl}${nl}`;
+    text += `BETWEEN SCREENS${nl}`;
+    text += `======================================${nl}`;
+    gearData.betweenScreens.items.forEach(item => { text += line(`${item.label}:`, item.qty); });
+  }
 
   // System-wide: Signal Cables
   const sig = gearData.signalCables;
@@ -642,6 +657,20 @@ function buildGearInventoryContent(gearData) {
       writeGroup(categories[i]);
     }
   });
+
+  // Cables joining one screen to the next
+  if(gearData.betweenScreens && gearData.betweenScreens.items.length > 0) {
+    var linkGroup = newGroup();
+    gearData.betweenScreens.items.forEach(function(item) {
+      var length = item.label.replace(/ (True1|Cat6)$/, '');
+      addToGroup(linkGroup, gc(item.gearKey, (item.kind === 'power' ? 'True1 ' : 'CAT6A EtherCON Cable ') + length), item.qty);
+    });
+    if(linkGroup.size > 0) {
+      writeSeparator();
+      writeHeader('Between Screens');
+      writeGroup(linkGroup);
+    }
+  }
 
   // Signal Cables (system-wide)
   var sig = gearData.signalCables;
@@ -2076,7 +2105,8 @@ function buildComplexPdf(opts, canvasCache) {
         margin: [0, 0, 0, 12]
       });
 
-      // Shared: Signal Cables, Utility, Spares (appear once for the whole rig)
+      // Shared: Between Screens, Signal Cables, Utility, Spares (appear once for the whole rig)
+      const linkItems = (gearData.betweenScreens ? gearData.betweenScreens.items : []).map(function(l) { return { qty: l.qty, item: l.label }; });
       const sc = gearData.signalCables || {};
       const scItems = [];
       if (sc.serverFiberLine && sc.serverFiberLine.count > 0) scItems.push({ qty: sc.serverFiberLine.count, item: sc.serverFiberLine.label });
@@ -2130,6 +2160,7 @@ function buildComplexPdf(opts, canvasCache) {
       // these four cover the whole rig, so they would misrepresent a one-screen sheet.
       const sharedSections = opts.gearShared === false ? [] : [
         procItems.length  > 0 ? { node: buildGearSection('PROCESSORS',    procItems), w: 1 } : null,
+        linkItems.length  > 0 ? { node: buildGearSection('BETWEEN SCREENS', linkItems), w: 1 } : null,
         scItems.length    > 0 ? { node: buildGearSection('SIGNAL CABLES', scItems),   w: 1 } : null,
         utilItems.length  > 0 ? { node: buildGearSection('UTILITY',       utilItems), w: 1 } : null,
         spareItems.length > 0 ? { node: buildGearSection('SPARES',        spareItems, spareCols), w: spareCols } : null,
@@ -2141,6 +2172,7 @@ function buildComplexPdf(opts, canvasCache) {
         // report header, because headers are pushed into the content per page.
         const sharedH = Math.max(
           estGearSectionHeight(procItems.length, 1),
+          estGearSectionHeight(linkItems.length, 1),
           estGearSectionHeight(scItems.length, 1),
           estGearSectionHeight(utilItems.length, 1),
           estGearSectionHeight(spareItems.length, spareCols)
@@ -3080,6 +3112,10 @@ function buildPdfDocDefinition(opts, canvasCache) {
   // --- SYSTEM GEAR STACK (Signal Cables, Utility, Spares) — built once, placed in col3 of first screen ---
   const sysStack = [];
   if (opts.gearList) {
+    if (gearData.betweenScreens && gearData.betweenScreens.items.length > 0) {
+      sysStack.push(pdfSectionBar('Between Screens', colors));
+      sysStack.push(pdfBuildGearTable(gearData.betweenScreens.items.map(l => ({ qty: l.qty, item: l.label })), colors));
+    }
     if (gearData.signalCables) {
       const sc = gearData.signalCables;
       const scRows = [];

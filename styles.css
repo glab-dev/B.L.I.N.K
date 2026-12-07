@@ -7507,6 +7507,23 @@ body.tab-reordering {
   .gear-grid-2 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
 
+/* Cable length used between screens, at the top of the gear list's Between Screens section */
+.link-start-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 8px 12px;
+}
+.link-start-row label {
+  margin: 0;
+  color: #fff;
+  font-size: 13px;
+}
+.link-start-row select {
+  width: auto;
+  margin: 0;
+}
+
 /* Editable spare quantities — combined gear list only.
    Scoped to unique .spare-* names so nothing else can pick these up. */
 .spare-row {

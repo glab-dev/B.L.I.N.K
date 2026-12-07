@@ -4769,7 +4769,15 @@ function gearSystemSparesHtml(screenIds) {
   // layouts, editable per block, with each line's own cable under Detail.
   let html = '';
   (gearOverrideData.betweenScreens ? gearOverrideData.betweenScreens.blocks : []).forEach((block, i) => {
-    if(i === 0) html += '<div class="gear-band">Between Screens</div>' + editHint;
+    if(i === 0) {
+      const lengths = cableKit().true1;
+      const startLabel = v => v === 'gap' ? 'The gap on the layout' : `At least ${cableLenLabel(lengths['true1_' + v])}`;
+      html += '<div class="gear-band">Between Screens</div>'
+        + '<div class="link-start-row"><label for="linkCableStart">Cable length</label>'
+        + '<select id="linkCableStart" onchange="setLinkCableStart(this.value)">'
+        + LINK_CABLE_STARTS.map(v => `<option value="${v}"${v === linkCableStart ? ' selected' : ''}>${escapeHtml(startLabel(v))}</option>`).join('')
+        + '</select></div>' + editHint;
+    }
     const column = (kind, title) => {
       const rows = block.rows.filter(r => r.kind === kind);
       if(!rows.length) return '';

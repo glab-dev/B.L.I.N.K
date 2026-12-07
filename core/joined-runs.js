@@ -23,6 +23,11 @@
 
 let circuitRuns = [];
 let dataRuns = [];
+
+// The shortest cable used between screens. Cables go round the structure behind the screens, so the
+// gap on the layout says little about the run. 'gap' sizes them from the gap alone.
+const LINK_CABLE_STARTS = ['gap', '5', '10', '25', '50'];
+let linkCableStart = '25';
 let _joinedPowerPlanCache; // undefined = not worked out yet, null = no joined circuits
 
 let _drawnDataLinesCache = null; // Map<screenId, pieces> for every screen a data run touches
@@ -176,12 +181,14 @@ function setDataRunDestination(runId, dest) {
 function getJoinedRunsSaveState() {
   return {
     circuits: circuitRuns.map(run => ({ id: run.id, panels: run.panels.slice(), soca: run.soca, circuit: run.circuit })),
+    cableStart: linkCableStart,
     data: dataRuns.map(run => ({ id: run.id, panels: run.panels.slice(), dest: run.dest ? Object.assign({}, run.dest) : null }))
   };
 }
 
 // Restore runs from a project file (untrusted input)
 function applyJoinedRunsSaveState(state) {
+  linkCableStart = (state && LINK_CABLE_STARTS.includes(state.cableStart)) ? state.cableStart : '25';
   const number = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max) ? v : null;
   const read = (list, rest) => {
     const taken = new Set(), ids = new Set(), runs = [];
@@ -205,6 +212,13 @@ function applyJoinedRunsSaveState(state) {
       ? { proc: number(saved.dest.proc, 1, 99), box: number(saved.dest.box, 1, 99), port: number(saved.dest.port, 0, 999) } : null
   }));
   invalidateJoinedRuns();
+}
+
+function setLinkCableStart(value) {
+  if(!LINK_CABLE_STARTS.includes(value)) return;
+  saveState();
+  linkCableStart = value;
+  renderCombinedGearList(combinedSelectedScreenIdsInOrder());
 }
 
 // ---- Where panels are ----
@@ -574,15 +588,18 @@ function buildLinkCables(screenIds) {
                        label: (count > 1 ? count + ' x ' : '') + label });
   };
 
+  // linkCableStart as a place in each list of sizes, shortest first
+  const start = Math.max(0, LINK_CABLE_STARTS.indexOf(linkCableStart) - 1);
   const true1Sizes = ['true1_5', 'true1_10', 'true1_25', 'true1_50'];
   joinedCircuitJumps().forEach(jump => {
     const length = inUnit(jump.feet);
-    const size = true1Sizes.find(key => length <= kit.true1[key]) || 'true1_50';
+    const size = true1Sizes.slice(start).find(key => length <= kit.true1[key]) || 'true1_50';
     add(jump, 'power', jump.label, size, Math.max(1, Math.ceil(length / kit.true1[size])), cableLenLabel(kit.true1[size]) + ' True1');
   });
   joinedDataJumps().forEach(jump => {
-    const shortest = kit.spareCat6[0]; // shorter than roundUpToStandard() starts at
-    const size = inUnit(jump.feet) <= shortest ? shortest : roundUpToStandard(jump.feet);
+    const length = inUnit(jump.feet);
+    const cat6Sizes = kit.linkCat6.slice(1); // in step with true1Sizes; a 3' is only used when typed
+    const size = cat6Sizes.slice(linkCableStart === 'gap' ? 1 : start).find(len => length <= len) || roundUpToStandard(jump.feet);
     add(jump, 'data', 'Line ' + dataRunInfo(jump.run).label, 'cat6:' + size, 1, cableLenLabel(size) + ' Cat6');
   });
 

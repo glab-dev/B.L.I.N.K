@@ -1,5 +1,5 @@
 {
-  "version": "2.11.288",
+  "version": "2.11.289",
   "updated": "2026-12-06",
-  "changelog": "List the cables between screens on their own in the gear list, with editable quantities"
+  "changelog": "Size cables between screens from 25 feet up, with a setting in the Combined gear list"
 }

@@ -559,6 +559,23 @@ test.describe('Combined View @comprehensive @desktop', () => {
     expect(order.filter((c: string, i: number) => c === 'label' && order[i - 1] === 'line').length).toBe(2);
   });
 
+  test('should keep the processor label off the port numbers', async ({ page }) => {
+    const r = await page.evaluate(() => (window as any).eval(`(() => {
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = 'bold 100px Arial';
+      const lines = ['SX40 1', 'XD A'], rect = { left: 0, top: 0, right: 104, bottom: 52 }; // 4 panels by 1
+      const ports = [{ left: 5, right: 21, top: 18, bottom: 34 }, { left: 80, right: 102, top: 18, bottom: 34 }];
+      const spot = placeLabelClearOf(ctx, lines, 24, 0.9, rect, ports);
+      const half = Math.max(...spot.lines.map(t => ctx.measureText(t).width)) / 200 * spot.size;
+      return { spot, left: spot.x - half, right: spot.x + half, clear: placeLabelClearOf(ctx, lines, 24, 0.9, rect, []) };
+    })()`));
+    expect(r.clear).toEqual({ lines: ['SX40 1', 'XD A'], size: 24, x: 52, y: 26 }); // nothing in the way: as it was
+    expect(r.spot.size).toBeLessThan(24);
+    expect(r.spot.size).toBeGreaterThan(10);
+    expect(r.left).toBeGreaterThan(21);
+    expect(r.right).toBeLessThan(80);
+  });
+
   test('should snap a dragged screen to the one above it, and leave it alone with Snap off', async ({ page, isMobile }) => {
     test.skip(!!isMobile, 'mouse dragging');
     // Screen 2 (3 wide) under screen 1 (4 wide), a little out of line

@@ -3535,7 +3535,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     }
     ctx.restore();
 
-    drawDataOverlay(ctx, {
+    const portLabelBoxes = drawDataOverlay(ctx, {
       groups, sortedDataLines, drawnLines, endpoints,
       drawDrawnPaths: () => drawCombinedDataRuns(ctx, runPaths, panelSize, screenId),
       deletedPanels: screenDeletedPanels,
@@ -3580,6 +3580,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
           labelColor: '#10b981',
           labelDiagonal: false,
           labelPlateBelow: 40,
+          keepClear: portLabelBoxes,
           holeBlocked: combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topPadding)
         });
       }

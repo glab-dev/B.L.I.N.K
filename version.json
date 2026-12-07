@@ -1,5 +1,5 @@
 {
-  "version": "2.11.297",
+  "version": "2.11.298",
   "updated": "2026-12-06",
-  "changelog": "Group the Cable tab screens by block, the same way as the Complex tab"
+  "changelog": "Keep processor labels off the port numbers in the Combined data layout"
 }

@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.298', date: '2026-12-06', notes: 'Keep processor labels off the port numbers in the Combined data layout' },
   { version: '2.11.297', date: '2026-12-06', notes: 'Group the Cable tab screens by block, the same way as the Complex tab' },
   { version: '2.11.296', date: '2026-12-06', notes: 'Draw hand-drawn data lines behind the port and processor labels in the Combined view' },
   { version: '2.11.295', date: '2026-12-06', notes: 'Add Snap to line up screens while dragging them in the Combined standard layout' },

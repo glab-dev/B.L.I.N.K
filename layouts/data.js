@@ -451,6 +451,7 @@ function computeDataLineEndpoints(groups, sortedDataLines, flip, drawnLines) {
 // Draws the panels, flow arrows and data-line start labels for one wall.
 // Works in cell coordinates offset by offsetX/offsetY, so the Complex canvas
 // (offset 0,0) and each screen on the Combined canvas share this one path.
+// Returns the boxes its start labels take up, for anything drawn over them to keep clear of.
 function drawDataOverlay(ctx, o) {
   const {
     groups, sortedDataLines, endpoints, deletedPanels, startDir,
@@ -676,6 +677,7 @@ function drawDataOverlay(ctx, o) {
   // drawArrowPath). All labels share one uniform font size: base it on the
   // smallest labelled panel (so none overflow vertically), shrink to fit the
   // widest label horizontally, then apply that single size to every label.
+  const labelBoxes = [];
   if (bigLabelDraws.length) {
     ctx.save();
     const _minLabelH = Math.min.apply(null, bigLabelDraws.map(function(b){ return b.h; }));
@@ -696,9 +698,12 @@ function drawDataOverlay(ctx, o) {
       ctx.strokeText(bl.label, bl.cx, bl.cy);
       ctx.fillStyle = bl.color;
       ctx.fillText(bl.label, bl.cx, bl.cy);
+      const halfW = ctx.measureText(bl.label).width / 2 + ctx.lineWidth / 2, halfH = _fs * 0.4 + ctx.lineWidth / 2;
+      labelBoxes.push({ left: bl.cx - halfW, right: bl.cx + halfW, top: bl.cy - halfH, bottom: bl.cy + halfH });
     });
     ctx.restore();
   }
+  return labelBoxes;
 }
 
 function renderDataLayout(params) {

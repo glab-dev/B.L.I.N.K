@@ -2,6 +2,43 @@
 // Renders the power (circuit/SOCA grouping) layout view.
 // Called by generateLayout() dispatcher in index.html.
 
+// ==================== LABEL PLACEMENT ====================
+// Places an upright label (lines, one above the other) in rect without covering any of the boxes in
+// `clear`: { lines, size, x, y }, x / y being its middle. It stays in the middle at `size` if that is
+// clear, and otherwise goes where it can be biggest, on one line if that helps. Boxes are
+// { left, top, right, bottom }. null when there is no clear spot.
+function placeLabelClearOf(ctx, lines, size, lineHeight, rect, clear) {
+  const em = text => ctx.measureText(text).width / 100; // the font is at 100px
+  const shapes = [lines].concat(lines.length > 1 ? [[lines.join(' ')]] : []).map(shape => ({ lines: shape, widths: shape.map(em) }));
+  // Each line's box, with its black edge, at least `edge` inside rect
+  const fits = (shape, fs, x, y, edge) => shape.widths.every((w, i) => {
+    const half = (w / 2 + 0.1) * fs, mid = y + (i - (shape.lines.length - 1) / 2) * lineHeight * fs;
+    const box = { left: x - half, right: x + half, top: mid - 0.48 * fs, bottom: mid + 0.48 * fs };
+    return box.left >= rect.left + edge && box.right <= rect.right - edge && box.top >= rect.top + edge && box.bottom <= rect.bottom - edge &&
+      !clear.some(b => b.left < box.right && b.right > box.left && b.top < box.bottom && b.bottom > box.top);
+  });
+  const cx = (rect.left + rect.right) / 2, cy = (rect.top + rect.bottom) / 2;
+  if(fits(shapes[0], size, cx, cy, -1)) return { lines, size, x: cx, y: cy };
+
+  const STEPS = 12; // places to try each way from the middle
+  let best = null;
+  shapes.forEach(shape => {
+    for(let fs = size; fs >= 6; fs -= Math.max(0.5, fs * 0.04)) {
+      if(best && fs <= best.score) break;
+      for(let i = -STEPS; i <= STEPS; i++) {
+        for(let j = -STEPS; j <= STEPS; j++) {
+          // Staying near the middle is worth a smaller label
+          const score = fs * (1 - 0.5 * Math.hypot(i, j) / STEPS);
+          if(best && score <= best.score) continue;
+          const x = cx + (i / STEPS) * (rect.right - rect.left) / 2, y = cy + (j / STEPS) * (rect.bottom - rect.top) / 2;
+          if(fits(shape, fs, x, y, fs * 0.05)) best = { lines: shape.lines, size: fs, x, y, score };
+        }
+      }
+    }
+  });
+  return best;
+}
+
 // ==================== SOCA OVERLAY (shared) ====================
 // Draws each SOCA's neon perimeter outline and its rotated "SOCA n" label over an
 // already-painted panel grid. Shared by the Complex power canvas (renderPowerLayout,
@@ -27,6 +64,8 @@ function drawSocaOverlay(ctx, o) {
   // Optional (panelKey) -> true when an empty/deleted hole is NOT free for the label —
   // on the combined canvas another screen placed over the hole is drawn there.
   const _holeBlocked = (typeof o.holeBlocked === 'function') ? o.holeBlocked : null;
+  // Optional boxes an upright label must not cover: the port numbers on the data canvas
+  const _keepClear = o.keepClear || null;
   const _drawOutlines = !!o.drawOutlines;
   const _labelsOn     = !!o.drawLabels;
   if (!panelToCircuit || (!_drawOutlines && !_labelsOn)) return;
@@ -204,14 +243,14 @@ function drawSocaOverlay(ctx, o) {
       const yBot = rowGeo.y(best.r1 + 1) + offsetY;
       const rh = yBot - ry;
 
-      const cx = rx + rw / 2, cy = ry + rh / 2;
+      let cx = rx + rw / 2, cy = ry + rh / 2;
       const diag = Math.sqrt(rw * rw + rh * rh);
       const cos = rw / diag, sin = rh / diag;   // label follows this rectangle's diagonal
       const rawLabel = _labelFor ? _labelFor(socaIdx) : `SOCA ${formatSocaLabel(socaLabelIdx(socaIdx))}`;
       // A label is either one string or an array of lines to stack — the combined data
       // canvas sends [processor, box/index] so the model sits on its own row. A single
       // line reduces the maths below to exactly what it was before stacking existed.
-      const lines = (Array.isArray(rawLabel) ? rawLabel : [rawLabel])
+      let lines = (Array.isArray(rawLabel) ? rawLabel : [rawLabel])
         .filter(t => t !== null && t !== undefined && t !== '').map(String);
       if (!lines.length) return;
       const LINE_H = 0.9;                          // leading between stacked lines, in em
@@ -227,7 +266,11 @@ function drawSocaOverlay(ctx, o) {
       const fY = _labelDiagonal
         ? (margin * rh) * 100 / (w100 * sin + 100 * emH * cos)
         : (margin * rh) / emH;
-      const fontSize = Math.max(14, Math.min(120, Math.floor(Math.min(fX, fY))));
+      let fontSize = Math.max(14, Math.min(120, Math.floor(Math.min(fX, fY))));
+      if (_keepClear) {
+        const spot = placeLabelClearOf(ctx, lines, fontSize, LINE_H, { left: rx, top: ry, right: rx + rw, bottom: yBot }, _keepClear);
+        if (spot) { lines = spot.lines; fontSize = spot.size; cx = spot.x; cy = spot.y; }
+      }
       ctx.font = `bold ${fontSize}px Arial`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -239,7 +282,7 @@ function drawSocaOverlay(ctx, o) {
       // legible over every panel colour and over the black canvas behind them.
       if (fontSize < _plateBelow) {
         ctx.lineJoin = 'round';
-        ctx.lineWidth = Math.max(3, fontSize * 0.2);
+        ctx.lineWidth = Math.max(_keepClear ? 2 : 3, fontSize * 0.2);
         ctx.strokeStyle = '#000000';
         lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
         ctx.fillStyle = _labelColor;

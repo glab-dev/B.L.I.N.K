@@ -1,5 +1,5 @@
 {
-  "version": "2.11.291",
+  "version": "2.11.292",
   "updated": "2026-12-06",
-  "changelog": "Only say a project was saved once the app knows the file was written"
+  "changelog": "List screens by block and name in the PDF and the Combined tables"
 }

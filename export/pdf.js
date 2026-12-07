@@ -1539,9 +1539,11 @@ function pdfCombinedInfoRows(kind, sids, canvasCache, perRow) {
 // Order screens the way the Combined view lays them out — left to right, then top to bottom —
 // so the whole document walks the rig in physical order: summary table, per-screen pages and
 // gear list columns all follow this one list. Falls back to tab order when the project has no
-// arrangement (see getCombinedArrangement in nav/combined.js).
+// arrangement (see getCombinedArrangement in nav/combined.js). A show in several blocks goes
+// block by block, by name.
 function pdfScreenOrder() {
   const byTab = getScreenIdsInOrder();
+  if (combinedBlocks.length > 1) return screensByBlockAndName(byTab);
   const arrangement = (typeof getCombinedArrangement === 'function') ? getCombinedArrangement() : null;
   if (!arrangement || !arrangement.items.length) return byTab;
 

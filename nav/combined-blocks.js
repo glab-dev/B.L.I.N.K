@@ -32,6 +32,13 @@ function combinedBlockScreenIds() {
   return combinedBlocks.flatMap(b => [...b.selected]).filter(id => screens[id]);
 }
 
+// Screens in the order a show in several blocks is listed: block by block, then by name
+// (B1-A, B1-B, ... B1-J), with the screens in no block last
+function screensByBlockAndName(screenIds) {
+  const rank = id => { const i = combinedBlocks.findIndex(b => b.selected.has(id)); return i === -1 ? combinedBlocks.length : i; };
+  return screenIds.slice().sort((a, b) => (rank(a) - rank(b)) || screens[a].name.localeCompare(screens[b].name, undefined, { numeric: true }));
+}
+
 // Take a screen out of whichever block it is in, along with its place there
 function removeScreenFromCombinedBlocks(screenId) {
   combinedBlocks.forEach(b => b.selected.delete(screenId));

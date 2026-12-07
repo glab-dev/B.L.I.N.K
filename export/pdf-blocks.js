@@ -17,7 +17,7 @@ const PDF_BLOCK_LAYOUTS = [
 // The blocks with screens in them, in tab order, then any screens in no block:
 // [{ id, name, screenIds }]
 function pdfReportBlocks() {
-  const order = getScreenIdsInOrder().filter(id => (screens[id].data.panelsWide || 0) > 0 && (screens[id].data.panelsHigh || 0) > 0);
+  const order = screensByBlockAndName(getScreenIdsInOrder()).filter(id => (screens[id].data.panelsWide || 0) > 0 && (screens[id].data.panelsHigh || 0) > 0);
   return combinedBlocks.map(b => ({ id: b.id, name: b.name, screenIds: order.filter(id => b.selected.has(id)) }))
     .concat({ id: 'none', name: 'Other Screens', screenIds: order.filter(id => !combinedBlockOf(id)) })
     .filter(b => b.screenIds.length);
@@ -283,8 +283,8 @@ function buildBlocksPdf(opts, cache) {
                + ((screens[id].calculatedData || {}).socaBreakdown || []).reduce((n, s) => n + s.circuits.length, 0), 0),
              socas: countedOn(ids, 'socaCount'), breakdown: circuits ? joinedSocaBreakdown(plan, circuits) : null };
   };
-  // Every data line that starts in the block, with where both ends land
-  const dataLinesOf = ids => ids.flatMap(id => {
+  // Every data line that starts in the block, with where both ends land, in line order
+  const dataLinesOf = ids => getScreenIdsInOrder().filter(id => ids.includes(id)).flatMap(id => {
     const data = screens[id].data;
     const info = screenDataLineDestinations(data);
     return listedDataLines(info.endpoints).map(ep => {

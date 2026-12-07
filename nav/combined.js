@@ -3479,6 +3479,7 @@ function renderCombinedDataLineMap(sections) {
 // orders the same blocks in the PDF.
 function _combinedOrderedScreenIds(ids) {
   const list = (ids || []).slice();
+  if(combinedBlocks.length > 1) return screensByBlockAndName(list);
   const arrangement = (typeof getCombinedArrangement === 'function') ? getCombinedArrangement() : null;
   if(!arrangement || !arrangement.items.length) return list;
   const geom = {};

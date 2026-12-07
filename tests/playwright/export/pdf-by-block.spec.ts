@@ -63,6 +63,18 @@ test.describe('PDF report by block', () => {
     expect(await evalIn(page, view)).toBe(before); // the Combined view is left as it was
   });
 
+  test('lists screens by name within each block, wherever they are placed', async ({ page }) => {
+    await AppHelpers.setupAppWithDimensions(page, 4, 3);
+    await evalIn(page, `['screen_2', 'screen_3', 'screen_4'].forEach(() => addNewScreen());
+      ['B1-B', 'B2-A', 'B1-A', 'B1-J'].forEach((name, i) => { const s = screens['screen_' + (i + 1)]; s.name = name; s.data.panelsWide = 3; s.data.panelsHigh = 2; });
+      loadScreenData(currentScreenId); switchAppMode('combined');
+      ['screen_1', 'screen_3', 'screen_4'].forEach(id => toggleCombinedScreen(id));
+      addCombinedBlock(); toggleCombinedScreen('screen_2');
+      combinedScreenPositions = { screen_1: { x: 0, y: 0 }, screen_3: { x: 5, y: 0 }, screen_4: { x: 2, y: 9 } };`);
+    expect(await evalIn(page, 'pdfScreenOrder().map(id => screens[id].name)')).toEqual(['B1-A', 'B1-B', 'B1-J', 'B2-A']);
+    expect(await evalIn(page, 'pdfReportBlocks().map(b => b.screenIds.map(id => screens[id].name).join(" "))')).toEqual(['B1-A B1-B B1-J', 'B2-A']);
+  });
+
   test('puts the next screens of a long gear list on the next sheet', async ({ page }) => {
     await AppHelpers.setupAppWithDimensions(page, 4, 3);
     await evalIn(page, `for (let i = 0; i < 9; i++) { addNewScreen(); document.getElementById('panelsWide').value = 3; document.getElementById('panelsHigh').value = 2; syncFromPanels(); calculate(); } saveCurrentScreenData();`);

@@ -2657,13 +2657,13 @@ function combinedPanelBox(screenDimensions, panelSize, topPadding, p, mirrored) 
 }
 
 // ---- Joins: a circuit or data line going on to the next screen ----
-// Drawn as a cable in the run's own colour from the edge of one panel to the edge of the next, so
-// the run reads as one piece. They go on before the screens, so one with a screen in its way passes
-// behind it, as the real cable does.
+// A plain line and arrow from the edge of one panel to the edge of the next, as thick as the data
+// lines. They go on before the screens, so one with a screen in its way passes behind it.
 
-// The path of a join: { start, end, vertical, dir, arrow, draw(ctx) }, or null for one that can't be drawn cleanly
-// (screens still in a row, with others between them). from / to are panels, shift moves the cable off
-// its panel's middle.
+// A join's line: { start, end, points, vertical, dir, arrow }, or null for one that can't be drawn
+// cleanly (screens still in a row, with others between them). from / to are panels, start / end where
+// it meets them, shift moves it off its panel's middle, and mirrored is set on the data layout,
+// which Rear View mirrors.
 function combinedJoinPath(screenDimensions, panelSize, topPadding, from, to, mirrored, shift) {
   const a = combinedPanelBox(screenDimensions, panelSize, topPadding, from, mirrored);
   const b = combinedPanelBox(screenDimensions, panelSize, topPadding, to, mirrored);
@@ -2677,71 +2677,49 @@ function combinedJoinPath(screenDimensions, panelSize, topPadding, from, to, mir
   const slack = panelSize / 2; // screens are placed by hand and can overlap a little
   const down = wb.top >= wa.bottom - slack, up = wa.top >= wb.bottom - slack;
   if(down || up) {
-    // Straight along its own column to the edge of the screen, then across the gap
-    const x1 = a.cx + (shift || 0), x2 = b.cx;
-    const y1 = down ? a.bottom : a.top, y2 = down ? b.top : b.bottom;
-    const edge1 = down ? wa.bottom : wa.top, edge2 = down ? wb.top : wb.bottom;
-    const mid = (edge1 + edge2) / 2;
-    return { vertical: true, start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, dir: down ? 1 : -1, arrow: { x: x2, y: edge2 },
-      draw: ctx => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1, edge1); ctx.bezierCurveTo(x1, mid, x2, mid, x2, edge2); ctx.lineTo(x2, y2); } };
+    // Along its own column to the edge of the screen, then across the gap
+    let x1 = a.cx + (shift || 0), x2 = b.cx;
+    // Screens placed a little out of line still get an upright line where nothing inside the panels
+    // has to meet it: on the power layout, and where the line is already off its panel's middle
+    if(Math.abs(x1 - x2) < panelSize * 0.45) {
+      if(shift) x2 = x1;
+      else if(!mirrored) x1 = x2 = (x1 + x2) / 2;
+    }
+    const start = { x: x1, y: down ? a.bottom : a.top }, end = { x: x2, y: down ? b.top : b.bottom };
+    return { vertical: true, start, end, dir: down ? 1 : -1, arrow: true,
+      points: [start, { x: x1, y: down ? wa.bottom : wa.top }, { x: x2, y: down ? wb.top : wb.bottom }, end] };
   }
-  const right = wb.left >= wa.right - slack;
   const blocked = screenDimensions.some(dim => {
     if(dim.screenId === from.screenId || dim.screenId === to.screenId) return false;
     const w = wallOf(dim.screenId);
     return w.right > Math.min(wa.right, wb.right) && w.left < Math.max(wa.left, wb.left) && w.bottom > Math.min(a.cy, b.cy) && w.top < Math.max(a.cy, b.cy);
   });
   if(blocked) return null;
-  const x1 = right ? a.right : a.left, x2 = right ? b.left : b.right;
-  const edge1 = right ? wa.right : wa.left, edge2 = right ? wb.left : wb.right;
-  const mid = (edge1 + edge2) / 2;
-  const gap = Math.abs(edge2 - edge1), dy = b.cy - a.cy;
-  const start = { x: x1, y: a.cy }, end = { x: x2, y: b.cy }, dir = right ? 1 : -1;
-  if(gap >= combinedJoinWidth(panelSize) * 2) {
-    return { vertical: false, start, end, dir, arrow: { x: edge2, y: b.cy },
-      draw: ctx => { ctx.beginPath(); ctx.moveTo(x1, a.cy); ctx.lineTo(edge1, a.cy); ctx.bezierCurveTo(mid, a.cy, mid, b.cy, edge2, b.cy); ctx.lineTo(x2, b.cy); } };
-  }
-  // Screens almost touching: square across the gap, over the panels' edges so it can be seen. Both
-  // panels are on the run, so it is their own colour it covers.
-  return { vertical: false, start, end, dir, onTop: true, width: combinedJoinWidth(panelSize) * 0.8, arrow: null,
-    along: Math.abs(dy) > panelSize / 2 ? { x: mid, y: (a.cy + b.cy) / 2, dir: Math.sign(dy) } : null,
-    draw: ctx => { ctx.beginPath(); ctx.moveTo(x1 - dir, a.cy); ctx.lineTo(mid, a.cy); ctx.lineTo(mid, b.cy); ctx.lineTo(x2 + dir, b.cy); } };
+  const right = wb.left >= wa.right - slack;
+  const start = { x: right ? a.right : a.left, y: a.cy }, end = { x: right ? b.left : b.right, y: b.cy };
+  const edge1 = right ? wa.right : wa.left, edge2 = right ? wb.left : wb.right, mid = (edge1 + edge2) / 2;
+  // Square across the gap; the arrow only goes on where there's room for it
+  return { vertical: false, start, end, dir: right ? 1 : -1, arrow: Math.abs(edge2 - edge1) > combinedJoinHead(panelSize) * 1.5,
+    points: [start, { x: mid, y: a.cy }, { x: mid, y: b.cy }, { x: edge2, y: b.cy }, end] };
 }
 
-function combinedJoinWidth(panelSize) { return Math.max(5, panelSize * 0.34); }
+function combinedJoinHead(panelSize) { return Math.max(5, panelSize * 0.3); }
 
-// The cable along a join, with an arrow where it reaches the next screen. flowWidth draws a data
-// line's black line down the middle.
-function drawCombinedJoin(ctx, path, color, panelSize, flowWidth) {
-  const onWhite = ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode;
-  const width = path.width || combinedJoinWidth(panelSize);
+function drawCombinedJoin(ctx, path, panelSize) {
+  const color = (ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode) ? '#000000' : '#ffffff';
+  const width = combinedDataLineWidth(panelSize);
+  const pts = path.points;
   ctx.save();
-  ctx.lineCap = 'butt';
-  ctx.lineJoin = 'round';
-  [[onWhite ? '#000000' : '#8a8a8a', width + 2], [color, width]].forEach(([stroke, w]) => {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = w;
-    path.draw(ctx);
-    ctx.stroke();
-  });
-  if(flowWidth) {
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = Math.min(flowWidth, width * 0.5);
-    path.draw(ctx);
-    ctx.stroke();
-  }
-  // The arrow's tip is just short of the panel it runs into, or half way along a narrow gap
-  const at = path.arrow || path.along;
-  if(at) {
-    const size = width * 0.36, back = size * 1.5;
-    const upright = path.vertical || !path.arrow, dir = path.arrow ? path.dir : at.dir;
-    const tip = (upright ? at.y : at.x) - (path.arrow ? dir * 1.5 : -dir * back / 2);
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    if(upright) { ctx.moveTo(at.x, tip); ctx.lineTo(at.x - size, tip - dir * back); ctx.lineTo(at.x + size, tip - dir * back); }
-    else { ctx.moveTo(tip, at.y); ctx.lineTo(tip - dir * back, at.y - size); ctx.lineTo(tip - dir * back, at.y + size); }
-    ctx.closePath();
-    ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  ctx.stroke();
+  if(path.arrow) {
+    // The tip is just short of the screen it runs into
+    const tip = pts[pts.length - 2], before = pts[pts.length - 3];
+    const angle = path.vertical ? Math.atan2(tip.y - before.y, tip.x - before.x) : (path.dir > 0 ? 0 : Math.PI);
+    drawVArrowhead(ctx, tip.x - Math.cos(angle) * width, tip.y - Math.sin(angle) * width, angle, color, combinedJoinHead(panelSize), width);
   }
   ctx.restore();
 }
@@ -2757,7 +2735,7 @@ function noteCombinedJoin(joined, path, fromId, toId) {
   [fromId, toId].forEach(id => joined.set(id, id === lower ? (COMBINED_NAME_ROOM + COMBINED_JOIN_ROOM) / 2 : combinedNameLift(joined, id)));
 }
 
-// Draw the names again with an outline, over the cables that run behind them
+// Draw the names again with an outline, over the lines that run behind them
 function redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joined) {
   if(!joined.size) return;
   const print = ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode;
@@ -2778,20 +2756,19 @@ function redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joine
   ctx.restore();
 }
 
-// The joins on the power layout: those under the screens, then (onTop) the few that go over them.
-// Returns the screens they reach, for their names (combinedNameLift).
-function drawCombinedCircuitJoins(ctx, screenDimensions, panelSize, topPadding, onTop) {
+// The joins on the power layout. Returns the screens they reach, for their names (combinedNameLift).
+function drawCombinedCircuitJoins(ctx, screenDimensions, panelSize, topPadding) {
   const reached = new Map();
   joinedCircuitJumps().forEach(jump => {
     const path = combinedJoinPath(screenDimensions, panelSize, topPadding, jump.from, jump.to);
     if(!path) return;
-    if(!!path.onTop === !!onTop) drawCombinedJoin(ctx, path, applySocaShade(colorForIndex(jump.slot).solid, jump.soca), panelSize);
+    drawCombinedJoin(ctx, path, panelSize);
     noteCombinedJoin(reached, path, jump.from.screenId, jump.to.screenId);
   });
   return reached;
 }
 
-// The drawn data lines as the data layout shows them: [{ run, path, boxes, joins }], joins being the
+// The drawn data lines as the data layout shows them: [{ path, boxes, joins }], joins being the
 // places the line goes on to another screen
 function combinedDataRunPaths(screenDimensions, panelSize, topPadding) {
   return dataRuns.map(run => {
@@ -2810,21 +2787,18 @@ function combinedDataRunPaths(screenDimensions, panelSize, topPadding) {
       const shift = doublesBack ? panelSize * 0.3 : 0;
       joins.push({ at: i, shift, path: combinedJoinPath(screenDimensions, panelSize, topPadding, from, to, true, shift) });
     });
-    return { run, path, boxes, joins, labels: shown.some(data => data.dataLineLabels) };
+    return { path, boxes, joins, labels: shown.some(data => data.dataLineLabels) };
   }).filter(Boolean);
 }
 
 function combinedDataLineWidth(panelSize) { return Math.max(1.5, panelSize * 0.075); }
 
-// The joins on the data layout, in the same two passes
-function drawCombinedDataJoins(ctx, runPaths, panelSize, onTop) {
+// The joins on the data layout
+function drawCombinedDataJoins(ctx, runPaths, panelSize) {
   const reached = new Map();
-  runPaths.forEach(({ run, path, joins }) => {
-    const head = path[0];
-    const port = dataLinePortAtPanel(head.screenId, head.key);
-    const color = port ? colorForIndex(port - 1).fill : '#3a3a3a';
+  runPaths.forEach(({ path, joins }) => {
     joins.filter(join => join.path).forEach(join => {
-      if(!!join.path.onTop === !!onTop) drawCombinedJoin(ctx, join.path, color, panelSize, combinedDataLineWidth(panelSize));
+      drawCombinedJoin(ctx, join.path, panelSize);
       noteCombinedJoin(reached, join.path, path[join.at - 1].screenId, path[join.at].screenId);
     });
   });
@@ -2855,7 +2829,10 @@ function drawCombinedDataRuns(ctx, runPaths, panelSize) {
           } else segment.push(join.path.start);
         }
         close(false);
-        if(join.path && boxes[i]) segment.push(join.path.end);
+        if(join.path && boxes[i]) {
+          segment.push(join.path.end);
+          if(join.shift) segment.push({ x: join.path.end.x, y: boxes[i].cy });
+        }
       }
       if(boxes[i]) segment.push({ x: boxes[i].cx, y: boxes[i].cy });
     });
@@ -3059,7 +3036,6 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
     ctx.fillText(screen.name, screenX + (pw * panelSize) / 2, screenY - combinedNameLift(joinedScreens, screenId));
   });
 
-  drawCombinedCircuitJoins(ctx, screenDimensions, panelSize, topPadding, true);
   redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joinedScreens);
 
   ctx.setTransform(1, 0, 0, 1, 0, 0); // the selection outlines use the canvas pixels recorded here
@@ -3526,7 +3502,6 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.fillText(screen.name, screenX + (pw * drawPanelWidth) / 2, screenY - combinedNameLift(joinedScreens, screenId));
   });
 
-  drawCombinedDataJoins(ctx, runPaths, panelSize, true);
   drawCombinedDataRuns(ctx, runPaths, panelSize);
   redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joinedScreens);
 

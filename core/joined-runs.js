@@ -537,8 +537,8 @@ function screensLeftWithJoinedPower() {
 
 // ---- Cables between screens ----
 
-// Each place a circuit goes from one screen to the next: [{ label, soca, slot, from: {screenId, key},
-// to: {...}, feet }], label being its SOCA and circuit ("A.1") and both numbers as drawn, between the two screens' closest panels on that circuit
+// Each place a circuit goes from one screen to the next: [{ label, from: {screenId, key}, to: {...}, feet }],
+// label being its SOCA and circuit ("A.1"), between the two screens' closest panels on that circuit
 function joinedCircuitJumps() {
   const plan = joinedPowerPlan();
   if(!plan) return [];
@@ -547,15 +547,14 @@ function joinedCircuitJumps() {
   const balanced = joinedBalancedPlan(plan);
   plan.circuits.filter(c => c.screenIds.length > 1).forEach(c => {
     const number = (balanced && balanced.useBalanced && balanced.renumber.has(c.number)) ? balanced.renumber.get(c.number) : c.number;
-    const slot = number % 6;
-    const label = formatSocaLabel(c.soca) + '.' + (slot + 1);
+    const label = formatSocaLabel(c.soca) + '.' + (number % 6 + 1);
     const boxes = c.panels.map(p => ({ p, box: joinedPanelBox(p.screenId, p.key) })).filter(e => e.box);
     for(let i = 1; i < c.screenIds.length; i++) {
       let best = null;
       boxes.filter(a => a.p.screenId === c.screenIds[i - 1]).forEach(a => {
         boxes.filter(b => b.p.screenId === c.screenIds[i]).forEach(b => {
           const feet = joinedPanelDistance(a.box, b.box);
-          if(!best || feet < best.feet) best = { label, soca: c.soca, slot, from: a.p, to: b.p, feet };
+          if(!best || feet < best.feet) best = { label, from: a.p, to: b.p, feet };
         });
       });
       if(best) plan.jumps.push(best);

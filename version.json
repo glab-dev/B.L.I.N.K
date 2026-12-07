@@ -1,5 +1,5 @@
 {
-  "version": "2.11.293",
+  "version": "2.11.294",
   "updated": "2026-12-06",
-  "changelog": "Draw joins between screens as coloured cables that carry the power and data flow through"
+  "changelog": "Show joins between screens as a plain line and arrow"
 }

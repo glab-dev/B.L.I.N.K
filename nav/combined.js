@@ -754,8 +754,9 @@ function endCombinedDrag() {
   if(!combinedDragState.moved) return;
   combinedDragState.moved = false;
   keepCombinedArrangementOnCanvas();
-  // Where the screens are decides where joined circuits start and how long their cables are
-  if(circuitRuns.length) calculate();
+  // Where the screens are decides where joined circuits start and how long the cables between
+  // screens are
+  if(circuitRuns.length || dataRuns.length) calculate();
   else renderCombinedView();
 }
 
@@ -1130,6 +1131,26 @@ function showCombinedPanelContextMenu(x, y, panelInfo, layoutKind) {
     );
     menu.appendChild(dataOption);
 
+    // A line drawn through the screens: carry on drawing it, change where it goes, or remove it
+    const run = selectedCount === 1 ? dataRunAt(screenId, key) : null;
+    const runInfo = run ? dataRunInfo(run) : null;
+    if(runInfo) {
+      menu.appendChild(createMenuOption(`Change data line ${runInfo.label} (whole line)…`, '#4a2a6a', function() {
+        menu.remove();
+        combinedSelectedPanels.clear();
+        run.panels.forEach(ref => combinedSelectedPanels.add(ref));
+        promptAssignCombinedDataLine(runInfo.current);
+      }));
+      menu.appendChild(createMenuOption(`Carry on drawing line ${runInfo.label}`, '#4a2a6a', function() {
+        menu.remove();
+        editCombinedDataRun(run.id);
+      }));
+      menu.appendChild(createMenuOption(`Remove line ${runInfo.label}`, '#6a2a2a', function() {
+        menu.remove();
+        removeCombinedDataRun(run.id);
+      }));
+    }
+
     // Change a whole data line — offered when the one panel right-clicked is where a
     // line starts. Selects every panel on the line and opens Assign Data Port showing
     // where the line goes now.
@@ -1410,6 +1431,12 @@ async function promptAssignCombinedDataLine(seed) {
   });
   const screenIds = Object.keys(panelsByScreen);
 
+  // Panels on several screens become one line
+  if(screenIds.length > 1) {
+    const cantJoin = joinDataBlocker(panelsToAssign.map(p => joinedPanelRef(p.screenId, p.panelKey)));
+    if(cantJoin) { showAlert(cantJoin); return; }
+  }
+
   const seedScreen = screens[panelsToAssign[0].screenId];
   const seedData = seedScreen ? seedScreen.data : null;
   const topology = resolveProcessorTopology(
@@ -1538,6 +1565,7 @@ function combinedSelectionHasOverrides(sel, kind) {
     if(!screen || !screen.data) return false;
     if(clearsDeleted && toCombinedDeletedSet(screen.data.deletedPanels).has(p.panelKey)) return true;
     if(maps.includes('customCircuitAssignments') && circuitRunAt(p.screenId, p.panelKey)) return true;
+    if(maps.includes('customDataLineAssignments') && dataRunAt(p.screenId, p.panelKey)) return true;
     return maps.some(m => toCombinedDestMap(screen.data[m]).has(p.panelKey));
   });
 }
@@ -1559,7 +1587,9 @@ function resetCombinedSelectedPanels(sel, kind) {
 
   const byScreen = {};
   sel.forEach(p => { (byScreen[p.screenId] = byScreen[p.screenId] || []).push(p.panelKey); });
-  if(maps.includes('customCircuitAssignments')) leaveCircuitRuns(sel.map(p => joinedPanelRef(p.screenId, p.panelKey)));
+  const refs = sel.map(p => joinedPanelRef(p.screenId, p.panelKey));
+  if(maps.includes('customCircuitAssignments')) leaveCircuitRuns(refs);
+  if(maps.includes('customDataLineAssignments')) leaveDataRuns(refs);
 
   Object.keys(byScreen).forEach(screenId => {
     const screen = screens[screenId];
@@ -1691,7 +1721,7 @@ async function promptAssignCombinedSoca(screenId, keys) {
     return;
   }
 
-  leaveJoinedRunsOnScreen(screenId, keys);
+  leaveCircuitRuns(joinedPanelRefs(screenId, keys));
   const socaMap = toCombinedSocaMap(screen.data.customSocaAssignments);
   const circuitMap = toCombinedSocaMap(screen.data.customCircuitAssignments);
   const baseCircuit = (socaNum - 1) * 6 + 1;
@@ -1818,7 +1848,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
 
   // Mouse down - start drag (if Manual Adjust) or start panel selection
   canvas.addEventListener('mousedown', function(e) {
-    if(e.button !== 0) return; // Only left click
+    if(e.button !== 0 || isDrawingCombinedData(canvasId)) return; // Only left click
 
     if(allowScreenDrag && combinedManualAdjust) {
       // Manual Adjust mode: drag screens
@@ -1908,7 +1938,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
 
   canvas.addEventListener('touchstart', function(e) {
     combinedLastTouch = Date.now();
-    if(e.touches.length !== 1) return;
+    if(e.touches.length !== 1 || isDrawingCombinedData(canvasId)) return;
 
     const touch = e.touches[0];
     touchStartPos.x = touch.clientX;
@@ -1936,7 +1966,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
   }, { passive: false });
 
   canvas.addEventListener('touchmove', function(e) {
-    if(e.touches.length !== 1) return;
+    if(e.touches.length !== 1 || isDrawingCombinedData(canvasId)) return;
 
     const touch = e.touches[0];
     touchLastPos.x = touch.clientX;
@@ -1973,6 +2003,7 @@ function setupCombinedCanvasHandlersFor(canvasId, layoutKind) {
 
   canvas.addEventListener('touchend', function(e) {
     combinedLastTouch = Date.now();
+    if(isDrawingCombinedData(canvasId)) return;
 
     // A drag box just finished - keep the selection, don't treat it as a tap
     if(combinedMarqueeActive) {
@@ -2609,55 +2640,60 @@ function combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topP
   };
 }
 
-// Does a straight line [x1, y1, x2, y2] run over any panels besides the two it joins (a, b)?
-function combinedLineCrossesPanels(screenDimensions, panelSize, topPadding, line, a, b) {
+// Does a straight line [x1, y1, x2, y2] run over any panels that aren't on its own run (own)?
+function combinedLineCrossesPanels(screenDimensions, panelSize, topPadding, line, own) {
   const origins = screenDimensions.map(dim => combinedScreenOrigin(dim, panelSize, topPadding));
   const inside = (box, x, y) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
   for(let t = 0; t <= 1; t += 0.01) {
     const x = line[0] + (line[2] - line[0]) * t, y = line[1] + (line[3] - line[1]) * t;
-    if(inside(a, x, y) || inside(b, x, y)) continue;
+    if(own.some(box => inside(box, x, y))) continue;
     if(screenDimensions.some((dim, i) => x > origins[i].x && x < origins[i].x + dim.width
       && y > origins[i].y && y < origins[i].y + dim.height)) return true;
   }
   return false;
 }
 
-// A line from screen to screen for each circuit that runs through several of them, left out
-// where it would run over other panels. The screens' names are drawn again on top.
-function drawCombinedCircuitJumps(ctx, screenDimensions, panelSize, topPadding) {
-  const boxOf = p => {
-    const dim = screenDimensions.find(d => d.screenId === p.screenId);
-    if(!dim) return null;
-    const origin = combinedScreenOrigin(dim, panelSize, topPadding);
-    const geo = combinedRowGeometry(dim.data, panelSize);
-    const [c, r] = p.key.split(',').map(Number);
-    const left = origin.x + c * panelSize, top = origin.y + geo.rowY(r);
-    return { cx: left + panelSize / 2, cy: top + geo.rowH(r) / 2, left, right: left + panelSize, top, bottom: top + geo.rowH(r) };
-  };
+// Where a panel is drawn on the power and data layouts: { left, right, top, bottom, cx, cy }, or
+// null when its screen isn't shown. Rear View mirrors each screen on the data layout.
+function combinedPanelBox(screenDimensions, panelSize, topPadding, p, mirrored) {
+  const dim = screenDimensions.find(d => d.screenId === p.screenId);
+  if(!dim) return null;
+  const origin = combinedScreenOrigin(dim, panelSize, topPadding);
+  const geo = combinedRowGeometry(dim.data, panelSize);
+  const [c, r] = p.key.split(',').map(Number);
+  const left = origin.x + ((mirrored && dim.data.dataRearView) ? dim.pw - 1 - c : c) * panelSize, top = origin.y + geo.rowY(r);
+  return { cx: left + panelSize / 2, cy: top + geo.rowH(r) / 2, left, right: left + panelSize, top, bottom: top + geo.rowH(r) };
+}
+
+// A run going from one screen's panel (a) to another's (b): a line from just inside one panel's
+// edge to just inside the other's, clear of their labels. Left out where it would run over
+// panels that aren't on the run (own = the run's boxes). Returns whether it was drawn.
+function drawCombinedJump(ctx, screenDimensions, panelSize, topPadding, a, b, own) {
   const inset = Math.min(6, panelSize * 0.2);
-  const reached = new Set();
+  const pts = (b.top >= a.bottom) ? [a.cx, a.bottom - inset, b.cx, b.top + inset]
+    : (a.top >= b.bottom) ? [a.cx, a.top + inset, b.cx, b.bottom - inset]
+    : (b.cx > a.cx) ? [a.right - inset, a.cy, b.left + inset, b.cy]
+    : [a.left + inset, a.cy, b.right - inset, b.cy];
+  if(combinedLineCrossesPanels(screenDimensions, panelSize, topPadding, pts, own)) return false;
   ctx.save();
   ctx.lineCap = 'round';
-  joinedCircuitJumps().forEach(jump => {
-    const a = boxOf(jump.from), b = boxOf(jump.to);
-    if(!a || !b) return;
-    // From just inside one panel's edge to just inside the other's, clear of their labels
-    const pts = (b.top >= a.bottom) ? [a.cx, a.bottom - inset, b.cx, b.top + inset]
-      : (a.top >= b.bottom) ? [a.cx, a.top + inset, b.cx, b.bottom - inset]
-      : (b.cx > a.cx) ? [a.right - inset, a.cy, b.left + inset, b.cy]
-      : [a.left + inset, a.cy, b.right - inset, b.cy];
-    if(combinedLineCrossesPanels(screenDimensions, panelSize, topPadding, pts, a, b)) return;
-    reached.add(jump.from.screenId).add(jump.to.screenId);
-    [['#000000', 4], ['#ffffff', 1.5]].forEach(([color, width]) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.moveTo(pts[0], pts[1]);
-      ctx.lineTo(pts[2], pts[3]);
-      ctx.stroke();
-    });
+  const onWhite = ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode;
+  (onWhite ? [['#000000', 2]] : [['#000000', 4], ['#ffffff', 1.5]]).forEach(([color, width]) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(pts[0], pts[1]);
+    ctx.lineTo(pts[2], pts[3]);
+    ctx.stroke();
   });
+  ctx.restore();
+  return true;
+}
+
+// Draw these screens' names again, over the lines that run behind them
+function redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, screenIds) {
   const print = ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode;
+  ctx.save();
   ctx.font = 'bold 14px Arial';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2665,12 +2701,52 @@ function drawCombinedCircuitJumps(ctx, screenDimensions, panelSize, topPadding) 
   ctx.lineWidth = 5;
   ctx.strokeStyle = print ? '#fff' : '#000';
   ctx.fillStyle = print ? '#000' : '#fff';
-  screenDimensions.filter(dim => reached.has(dim.screenId)).forEach(dim => {
+  screenDimensions.filter(dim => screenIds.has(dim.screenId)).forEach(dim => {
     const origin = combinedScreenOrigin(dim, panelSize, topPadding);
     ctx.strokeText(dim.screen.name, origin.x + dim.width / 2, origin.y - 10);
     ctx.fillText(dim.screen.name, origin.x + dim.width / 2, origin.y - 10);
   });
   ctx.restore();
+}
+
+// A line from screen to screen for each circuit that runs through several of them
+function drawCombinedCircuitJumps(ctx, screenDimensions, panelSize, topPadding) {
+  const reached = new Set();
+  joinedCircuitJumps().forEach(jump => {
+    const a = combinedPanelBox(screenDimensions, panelSize, topPadding, jump.from);
+    const b = combinedPanelBox(screenDimensions, panelSize, topPadding, jump.to);
+    if(a && b && drawCombinedJump(ctx, screenDimensions, panelSize, topPadding, a, b, [a, b])) reached.add(jump.from.screenId).add(jump.to.screenId);
+  });
+  redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, reached);
+}
+
+// The drawn data lines: the path through the panels as on any data line, and a line across each
+// gap between screens
+function drawCombinedDataRuns(ctx, screenDimensions, panelSize, topPadding) {
+  const reached = new Set();
+  dataRuns.forEach(run => {
+    const path = liveDataRunPanels(run);
+    const boxes = path.map(p => combinedPanelBox(screenDimensions, panelSize, topPadding, p, true));
+    const shown = path.filter((p, i) => boxes[i]).map(p => screens[p.screenId].data);
+    if(!shown.length || shown.every(data => data.showArrows === false)) return;
+    const arrow = { lineWidth: Math.max(1.5, panelSize * 0.075), headSize: Math.max(5, panelSize * 0.3) };
+    const labels = shown.some(data => data.dataLineLabels);
+    let segment = [];
+    const close = isEnd => {
+      if(segment.length >= 2) drawArrowPath(ctx, segment, '#000000', Object.assign({ hideArrowhead: labels || !isEnd }, arrow));
+      segment = [];
+    };
+    path.forEach((p, i) => {
+      const box = boxes[i], prev = boxes[i - 1];
+      if(i > 0 && path[i - 1].screenId !== p.screenId) {
+        close(false);
+        if(box && prev && drawCombinedJump(ctx, screenDimensions, panelSize, topPadding, prev, box, boxes.filter(Boolean))) reached.add(path[i - 1].screenId).add(p.screenId);
+      }
+      if(box) segment.push({ x: box.cx, y: box.cy });
+    });
+    close(true);
+  });
+  redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, reached);
 }
 
 // Render combined power layout
@@ -3244,17 +3320,17 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     // Data line grouping via the shared walk in layouts/data.js — the same one
     // renderDataLayout() uses — so the grouping and colours match the Complex canvas
     // for deleted columns, custom assignments and all_top/all_bottom start directions.
-    const {groups, sortedDataLines} = buildDataLineGroups({
+    const {groups, sortedDataLines, drawnLines} = buildDataLineGroups({
       pw, ph: screenEffectivePh, panelsPerDataLine, startDir,
       deletedPanels: screenDeletedPanels,
       customDataLineAssignments: screenCustomDataLines,
-      split: data.split
+      split: data.split, drawn: drawnDataLines(screenId)
     });
 
     // Per-screen view toggles: each wall draws with its OWN saved settings so it
     // matches its own Data tab, not whichever screen happens to be open.
     const screenFlip = !!data.dataFlip;
-    const endpoints = computeDataLineEndpoints(groups, sortedDataLines, screenFlip);
+    const endpoints = computeDataLineEndpoints(groups, sortedDataLines, screenFlip, drawnLines);
     mapSections.push({ screenId, name: screen.name, endpoints, redundancy: !!data.redundancy });
 
     // Panel numbers scale down for the combined view's smaller cells; shrink further
@@ -3269,7 +3345,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.restore();
 
     drawDataOverlay(ctx, {
-      groups, sortedDataLines, endpoints,
+      groups, sortedDataLines, drawnLines, drawnPathsElsewhere: true, endpoints,
       deletedPanels: screenDeletedPanels,
       startDir,
       pw, ph: screenEffectivePh,
@@ -3330,8 +3406,11 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.fillText(screen.name, screenX + (pw * drawPanelWidth) / 2, screenY - 10);
   });
 
+  drawCombinedDataRuns(ctx, screenDimensions, panelSize, topPadding);
+
   ctx.setTransform(1, 0, 0, 1, 0, 0); // the selection outlines use the canvas pixels recorded here
   recordCombinedHitGeometry('combinedDataCanvas', hitEntries);
+  drawCombinedDrawCursor(ctx);
   drawCombinedSelectionOverlay(ctx, 'combinedDataCanvas');
 
   renderCombinedDataLineMap(mapSections);
@@ -3349,7 +3428,7 @@ function renderCombinedDataLineMap(sections) {
   host.textContent = '';
 
   sections.forEach(section => {
-    if(!section.endpoints || section.endpoints.length === 0) return;
+    if(listedDataLines(section.endpoints).length === 0) return;
 
     const block = document.createElement('div');
     block.className = 'combined-data-map-block';
@@ -3373,16 +3452,16 @@ function renderCombinedDataLineMap(sections) {
       return m.has(line) ? m.get(line) : line;
     };
 
-    grid.appendChild(buildDataLineMapBox('mains', 'Mains', section.endpoints.map(function(ep){
+    grid.appendChild(buildDataLineMapBox('mains', 'Mains', listedDataLines(section.endpoints).map(function(ep){
       const d = partsFor(ep.line);
       return { line: `${shownLine(ep.line)}`, panel: formatDataLinePanel(ep.main),
                unit: d ? d.unit : '', port: d ? d.port : null, unassigned: !!(d && d.unassigned) };
     })));
 
     if(section.redundancy) {
-      grid.appendChild(buildDataLineMapBox('backups', 'Backups', section.endpoints.map(function(ep){
+      grid.appendChild(buildDataLineMapBox('backups', 'Backups', listedDataLines(section.endpoints).map(function(ep){
         const d = partsFor(ep.line);
-        return { line: `${shownLine(ep.line)}B`, panel: formatDataLinePanel(ep.backup),
+        return { line: `${shownLine(ep.line)}B`, panel: formatDataLineBackup(ep),
                  unit: d ? d.backupUnit : '', port: d ? d.backupPort : null, unassigned: !!(d && d.unassigned) };
       })));
     }
@@ -4528,6 +4607,9 @@ function renderCombinedGearList(selectedScreenIds) {
 
     // Aggregate ALL data cables by length (primary + backup + knockout)
     (cabling.dataCables || []).forEach(c => {
+      combinedDataByLength[c.roundedFt] = (combinedDataByLength[c.roundedFt] || 0) + 1;
+    });
+    cabling.screenLinkCables.forEach(c => {
       combinedDataByLength[c.roundedFt] = (combinedDataByLength[c.roundedFt] || 0) + 1;
     });
     (cabling.knockoutBridgeCables || []).forEach(c => {

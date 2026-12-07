@@ -629,25 +629,27 @@ function calculateCombinedCabling(selectedScreenIds, config) {
       halfPanels: _live.half,
       userMax: parseInt(data.maxPanelsPerData)
     });
+    const drawn = drawnDataLines(screenId);
     const dataLines = typeof calculateActualDataLines === 'function'
-      ? calculateActualDataLines(pw, effectivePh, panelsPerDataLine, data.dataStartDir || 'top', deletedPanelsSet, data.customDataLineAssignments, data.split)
+      ? calculateActualDataLines(pw, effectivePh, panelsPerDataLine, data.dataStartDir || 'top', deletedPanelsSet, data.customDataLineAssignments, data.split, drawn)
       : Math.ceil((pw * effectivePh) / panelsPerDataLine);
 
     totalDataLines += dataLines;
 
     // Entry/exit points
     const entryPoints = typeof getDataLineEntryPoints === 'function'
-      ? getDataLineEntryPoints(pw, effectivePh, panelsPerDataLine, data.dataStartDir || 'top', deletedPanelsSet, data.customDataLineAssignments, data.split)
+      ? getDataLineEntryPoints(pw, effectivePh, panelsPerDataLine, data.dataStartDir || 'top', deletedPanelsSet, data.customDataLineAssignments, data.split, drawn)
       : {};
 
     // Exit points (last panel per data line — for backup/redundancy cables)
     let exitPoints = {};
     if (typeof getDataLinePanelOrdering === 'function') {
-      const ordering = getDataLinePanelOrdering(pw, effectivePh, panelsPerDataLine, data.dataStartDir || 'top', deletedPanelsSet, data.customDataLineAssignments, data.split);
+      const ordering = getDataLinePanelOrdering(pw, effectivePh, panelsPerDataLine, data.dataStartDir || 'top', deletedPanelsSet, data.customDataLineAssignments, data.split, drawn);
       for (const dlIndex of Object.keys(ordering)) {
         const panelList = ordering[dlIndex];
         if (panelList.length > 0) exitPoints[dlIndex] = panelList[panelList.length - 1];
       }
+      setDrawnLineEnds(entryPoints, exitPoints, ordering, drawn, data.dataFlip);
     }
 
     // Power circuits for this screen. Voltage/breaker stay the combined view's own (one
@@ -1549,7 +1551,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
 
     // Collect this screen's points, tagged with where each line terminates
     var mains = [], backups = [];
-    for (var dl of dataLineIndexes(entryPts)) {
+    for (var dl of dataLineIndexes(Object.assign({}, exitPts, entryPts))) {
       var e = entryPts[dl];
       if (e) mains.push({ col: e.col, row: e.row, targetX: lineTargetX(sp.screenId, dl + 1, place, false),
                           cx: sp.left + (e.col + 0.5) * pxW, cy: rowMidY(e.row) });
@@ -1557,7 +1559,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
       if (x) backups.push({ col: x.col, row: x.row, targetX: lineTargetX(sp.screenId, dl + 1, place, true),
                             cx: sp.left + (x.col + 0.5) * pxW, cy: rowMidY(x.row) });
     }
-    if (!mains.length) return;
+    if (!mains.length && !(redundancy && backups.length)) return;
 
     // ---- ON WALL: each processor's box sits on the stretch of wall its lines cover ----
     // A screen on one processor has one stretch, the whole wall. With redundancy, a

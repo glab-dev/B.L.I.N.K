@@ -800,54 +800,54 @@ function renderCableDiagram(screenId) {
       ? backupDistBoxTopY + BOX_H / 2
       : mainDistBoxTopY + BOX_H / 2 + 3;
 
-    for (const dl of dataLineIndexes(entryPoints)) {
+    for (const dl of dataLineIndexes(Object.assign({}, exitPoints, entryPoints))) {
       const entry = entryPoints[dl];
-      if (!entry) continue;
+      if (entry) {
+        const entryPxX = adjWallLeftX + (entry.col + 0.5) * panelPixelW;
+        const entryPxY = wallTopY + rowFracOff(entry.row, 0.5);
 
-      const entryPxX = adjWallLeftX + (entry.col + 0.5) * panelPixelW;
-      const entryPxY = wallTopY + rowFracOff(entry.row, 0.5);
+        // Primary fan-out — from main dist box to entry panel
+        const primaryFanStartX = entryPxX < mainDistBoxCenterX ? mainDistBoxLeftX : mainDistBoxRightX;
+        ctx.strokeStyle = DATA_COLOR;
+        ctx.lineWidth = 1.0;
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
 
-      // Primary fan-out — from main dist box to entry panel
-      const primaryFanStartX = entryPxX < mainDistBoxCenterX ? mainDistBoxLeftX : mainDistBoxRightX;
-      ctx.strokeStyle = DATA_COLOR;
-      ctx.lineWidth = 1.0;
-      ctx.globalAlpha = 0.6;
-      ctx.beginPath();
-
-      if (screenDeletedPanels.size > 0 && typeof findCableGridPath === 'function') {
-        var dbCol = Math.floor((mainDistBoxCenterX - adjWallLeftX) / panelPixelW);
-        var dbRow = rowGeo.rowAt(fanPrimaryY - wallTopY);
-        if (dbRow < 0) dbRow = (fanPrimaryY < wallTopY) ? 0 : totalRows - 1;
-        dbCol = Math.max(0, Math.min(dbCol, pw - 1));
-        dbRow = Math.max(0, Math.min(dbRow, totalRows - 1));
-        if (screenDeletedPanels.has(dbCol + ',' + dbRow)) {
-          var nearest = findNearestNonDeleted(dbCol, dbRow, pw, totalRows, screenDeletedPanels);
-          dbCol = nearest.col; dbRow = nearest.row;
-        }
-        var path = findCableGridPath(dbCol, dbRow, entry.col, entry.row, pw, totalRows, screenDeletedPanels);
-        if (path && path.length > 0) {
-          ctx.moveTo(primaryFanStartX, fanPrimaryY);
-          ctx.lineTo(adjWallLeftX + (path[0].col + 0.5) * panelPixelW, wallTopY + rowFracOff(path[0].row, 0.5));
-          for (var pi = 1; pi < path.length; pi++) {
-            ctx.lineTo(adjWallLeftX + (path[pi].col + 0.5) * panelPixelW, wallTopY + rowFracOff(path[pi].row, 0.5));
+        if (screenDeletedPanels.size > 0 && typeof findCableGridPath === 'function') {
+          var dbCol = Math.floor((mainDistBoxCenterX - adjWallLeftX) / panelPixelW);
+          var dbRow = rowGeo.rowAt(fanPrimaryY - wallTopY);
+          if (dbRow < 0) dbRow = (fanPrimaryY < wallTopY) ? 0 : totalRows - 1;
+          dbCol = Math.max(0, Math.min(dbCol, pw - 1));
+          dbRow = Math.max(0, Math.min(dbRow, totalRows - 1));
+          if (screenDeletedPanels.has(dbCol + ',' + dbRow)) {
+            var nearest = findNearestNonDeleted(dbCol, dbRow, pw, totalRows, screenDeletedPanels);
+            dbCol = nearest.col; dbRow = nearest.row;
+          }
+          var path = findCableGridPath(dbCol, dbRow, entry.col, entry.row, pw, totalRows, screenDeletedPanels);
+          if (path && path.length > 0) {
+            ctx.moveTo(primaryFanStartX, fanPrimaryY);
+            ctx.lineTo(adjWallLeftX + (path[0].col + 0.5) * panelPixelW, wallTopY + rowFracOff(path[0].row, 0.5));
+            for (var pi = 1; pi < path.length; pi++) {
+              ctx.lineTo(adjWallLeftX + (path[pi].col + 0.5) * panelPixelW, wallTopY + rowFracOff(path[pi].row, 0.5));
+            }
+          } else {
+            ctx.moveTo(primaryFanStartX, fanPrimaryY);
+            ctx.lineTo(entryPxX - 2, fanPrimaryY);
+            ctx.lineTo(entryPxX - 2, entryPxY);
           }
         } else {
           ctx.moveTo(primaryFanStartX, fanPrimaryY);
           ctx.lineTo(entryPxX - 2, fanPrimaryY);
           ctx.lineTo(entryPxX - 2, entryPxY);
         }
-      } else {
-        ctx.moveTo(primaryFanStartX, fanPrimaryY);
-        ctx.lineTo(entryPxX - 2, fanPrimaryY);
-        ctx.lineTo(entryPxX - 2, entryPxY);
-      }
-      ctx.stroke();
-      ctx.globalAlpha = 1.0;
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
 
-      deferredOverlays.push(function() {
-        drawMarker(entryPxX, entryPxY, 4, DATA_COLOR);
-        drawCableLabel('D' + shownLine(dl + 1), entryPxX, entryPxY, DATA_COLOR);
-      });
+        deferredOverlays.push(function() {
+          drawMarker(entryPxX, entryPxY, 4, DATA_COLOR);
+          drawCableLabel('D' + shownLine(dl + 1), entryPxX, entryPxY, DATA_COLOR);
+        });
+      }
 
       // Backup fan-out to exit panel — from backup dist box
       if (dataRedundancy) {
@@ -905,7 +905,7 @@ function renderCableDiagram(screenId) {
     // Check which edges have entries (primary + backup)
     let hasTopEntry = false, hasBottomEntry = false;
     let hasTopExit = false, hasBottomExit = false;
-    for (const dl of dataLineIndexes(entryPoints)) {
+    for (const dl of dataLineIndexes(Object.assign({}, exitPoints, entryPoints))) {
       const entry = entryPoints[dl];
       if (entry) {
         if (entry.row >= totalRows / 2) hasBottomEntry = true;

@@ -3615,6 +3615,14 @@
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataSelectModeBtn" aria-pressed="false" onclick="toggleCombinedSelectMode('combinedDataCanvas')">Off</button>
           </div>
           <div class="flex-noshrink">
+            <span class="toggle-label toggle-label-block">Draw Line</span>
+            <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataDrawBtn" aria-pressed="false" title="Draw a data line through the panels, across any screens" onclick="toggleCombinedDataDraw()">Off</button>
+          </div>
+          <div class="flex-noshrink" id="combinedDataNewLineGroup" style="display:none;">
+            <span class="toggle-label toggle-label-block">Next</span>
+            <button type="button" class="toggle-btn toggle-btn-standalone" title="Finish this data line and start another" onclick="newCombinedDataLine()">New Line</button>
+          </div>
+          <div class="flex-noshrink">
             <span class="toggle-label toggle-label-block">View</span>
             <div class="slider-toggle">
               <button type="button" class="slider-toggle-btn active" id="combinedDataFrontViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('front')">Front View</button>
@@ -3641,6 +3649,7 @@
             <button type="button" class="toggle-btn toggle-btn-standalone active" id="combinedDataRedundancyBtn" title="Applies to all selected screens" onclick="toggleCombinedDataRedundancy()">On</button>
           </div>
         </div>
+        <div id="combinedDrawInfo" class="combined-draw-info" aria-live="polite" style="display:none;"></div>
         <div id="combinedDataCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedDataCanvas"></canvas>
         </div>
@@ -4147,6 +4156,7 @@
 <script defer src="nav/raster.js"></script>
 <script defer src="nav/combined.js"></script>
 <script defer src="nav/combined-blocks.js"></script>
+<script defer src="interact/combined-data-draw.js"></script>
 <script defer src="nav/navigation.js"></script>
 <script defer src="nav/welcome.js"></script>
 
@@ -4176,8 +4186,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.286';
-const APP_CHANGELOG = 'Show connecting plates on the Combined structure layout';
+const APP_VERSION = '2.11.287';
+const APP_CHANGELOG = 'Draw data lines through several screens in Combined, with each block on its own distribution boxes';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

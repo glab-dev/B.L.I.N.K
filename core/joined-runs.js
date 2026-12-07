@@ -1,9 +1,12 @@
 // ==================== JOINED RUNS ====================
-// Circuits that run through several screens, made by hand on the Combined power layout.
+// Circuits and data lines that run through several screens, made by hand in the Combined view.
 //
 //   circuitRuns = [{ id, panels: ["screen_1:c,r", ...], soca, circuit }]
+//   dataRuns    = [{ id, panels: ["screen_1:c,r", ...] in cable order, dest }]
 //
-// A panel is in one run at most. soca / circuit are 1-based and null unless typed.
+// A panel is in one run of each kind at most. soca / circuit are 1-based and null unless
+// typed. dest is the assigned { proc, box, port }, or null for automatic; port 0 means the
+// line lost its port to another, as on a panel's own destination (layouts/data-ports.js).
 // Saved with the Combined view (nav/combined.js), so Undo covers them.
 //
 // Once a project has a joined circuit, one plan numbers the power of the whole show
@@ -11,17 +14,29 @@
 // block starting on a fresh one, then the screens in no block. It reaches the rest of the
 // app as each screen's circuit and SOCA numbers (joinedPowerMaps), in the same form as
 // numbers typed with Assign Circuit #. With no joined circuits nothing here applies.
+//
+// A data run is drawn panel by panel. Each screen on it has its own piece of the line
+// (drawnDataLines), which the data walks add to the screen's automatic lines. The line takes
+// one port, belongs to the screen it starts on and is counted there.
 // Depends on: resolveScreenPowerInputs, computeSocaSpans, resolveGroupBalancedCircuits
 // (core/phase-balance.js), liveScreenData (layouts/data-ports.js), combinedPlacements.
 
 let circuitRuns = [];
+let dataRuns = [];
 let _joinedPowerPlanCache; // undefined = not worked out yet, null = no joined circuits
 
-function invalidateJoinedRuns() { _joinedPowerPlanCache = undefined; }
+let _drawnDataLinesCache = null; // Map<screenId, pieces> for every screen a data run touches
+
+function invalidateJoinedRuns() {
+  _joinedPowerPlanCache = undefined;
+  _drawnDataLinesCache = null;
+}
 
 // ---- Editing ----
 
 function joinedPanelRef(screenId, key) { return screenId + ':' + key; }
+
+function joinedPanelRefs(screenId, keys) { return [...keys].map(key => joinedPanelRef(screenId, key)); }
 
 function splitJoinedPanelRef(ref) {
   const i = ref.indexOf(':');
@@ -33,52 +48,71 @@ function circuitRunAt(screenId, key) {
   return circuitRuns.find(run => run.panels.includes(ref)) || null;
 }
 
-function screenHasJoinedRuns(screenId) {
-  return circuitRuns.some(run => run.panels.some(ref => splitJoinedPanelRef(ref).screenId === screenId));
+function dataRunAt(screenId, key) {
+  const ref = joinedPanelRef(screenId, key);
+  return dataRuns.find(run => run.panels.includes(ref)) || null;
 }
 
-// Take panels out of their joined circuits; a run left with no panels goes
-function leaveCircuitRuns(refs) {
-  if(!circuitRuns.length) return;
+function screenHasJoinedRuns(screenId) {
+  return circuitRuns.concat(dataRuns).some(run => run.panels.some(ref => splitJoinedPanelRef(ref).screenId === screenId));
+}
+
+// The run made of exactly these panels, or undefined
+function runOfExactly(runs, refs) {
+  return runs.find(run => run.panels.length === refs.length && refs.every(ref => run.panels.includes(ref)));
+}
+
+function nextRunId(runs) {
+  return 'run_' + (runs.reduce((max, run) => Math.max(max, parseInt(run.id.split('_')[1])), 0) + 1);
+}
+
+function runsWithout(runs, refs) {
   const gone = new Set(refs);
-  circuitRuns = circuitRuns
-    .map(run => Object.assign({}, run, { panels: run.panels.filter(ref => !gone.has(ref)) }))
+  return runs.map(run => Object.assign({}, run, { panels: run.panels.filter(ref => !gone.has(ref)) }))
     .filter(run => run.panels.length);
+}
+
+// Take panels out of their runs; a run left with no panels goes
+function leaveCircuitRuns(refs) {
+  circuitRuns = runsWithout(circuitRuns, refs);
   invalidateJoinedRuns();
 }
 
-function leaveJoinedRunsOnScreen(screenId, keys) {
-  leaveCircuitRuns([...keys].map(key => joinedPanelRef(screenId, key)));
+function leaveDataRuns(refs) {
+  dataRuns = runsWithout(dataRuns, refs);
+  invalidateJoinedRuns();
 }
 
 // A screen that is deleted, reset or changes panel takes its panels out of every run
 function removeScreenFromJoinedRuns(screenId) {
-  const refs = circuitRuns.flatMap(run => run.panels).filter(ref => splitJoinedPanelRef(ref).screenId === screenId);
-  if(refs.length) leaveCircuitRuns(refs);
+  const refs = circuitRuns.concat(dataRuns).flatMap(run => run.panels).filter(ref => splitJoinedPanelRef(ref).screenId === screenId);
+  leaveCircuitRuns(refs);
+  leaveDataRuns(refs);
 }
 
 // Follow panels whose rows moved because half rows came or went (see rebaseCB5RowKeys)
 function rebaseJoinedRuns(screenId, from, to) {
-  circuitRuns = circuitRuns.map(run => Object.assign({}, run, {
+  const rebase = runs => runs.map(run => Object.assign({}, run, {
     panels: run.panels.flatMap(ref => {
       const p = splitJoinedPanelRef(ref);
       if(p.screenId !== screenId) return [ref];
       return [...rebaseCB5RowKeys(new Set([p.key]), from, to)].map(key => joinedPanelRef(screenId, key));
     })
   })).filter(run => run.panels.length);
+  circuitRuns = rebase(circuitRuns);
+  dataRuns = rebase(dataRuns);
   invalidateJoinedRuns();
 }
 
 // Put panels on one circuit, taking them off whatever they were on. A selection that is
 // already exactly one joined circuit keeps its place in the list.
 function joinCircuit(refs, soca, circuit) {
-  const same = circuitRuns.find(run => run.panels.length === refs.length && refs.every(ref => run.panels.includes(ref)));
+  const same = runOfExactly(circuitRuns, refs);
   if(same) {
     circuitRuns = circuitRuns.map(run => run === same ? Object.assign({}, run, { soca, circuit }) : run);
   } else {
     leaveCircuitRuns(refs);
-    const number = circuitRuns.reduce((max, run) => Math.max(max, parseInt(run.id.split('_')[1])), 0) + 1;
-    circuitRuns = circuitRuns.concat({ id: `run_${number}`, panels: refs.slice(), soca, circuit });
+    circuitRuns = circuitRuns.concat({ id: nextRunId(circuitRuns), panels: refs.slice(), soca, circuit });
   }
   invalidateJoinedRuns();
 }
@@ -103,32 +137,73 @@ function joinCircuitBlocker(refs) {
     'Reduce the selection or raise panels-per-circuit.';
 }
 
+// Why these panels can't be on one data line, or null
+function joinDataBlocker(refs) {
+  const ids = [...new Set(refs.map(ref => splitJoinedPanelRef(ref).screenId))];
+  const datas = ids.map(liveScreenData);
+  if(datas.some(data => data.split)) return 'A screen that is split across processors can\'t share a data line.';
+  const processorOf = data => (data.processor || 'Brompton_SX40') + '|' + (data.mx40ConnectionMode === 'indirect' ? 'indirect' : 'direct');
+  if(new Set(datas.map(processorOf)).size > 1) return 'These screens are on different processors, so they can\'t share a data line.';
+  return null;
+}
+
+// Put panels on one data line in this order, taking them off whatever they were on. Returns its id.
+function startDataRun(refs, dest) {
+  clearPanelDataNumbers(refs);
+  leaveDataRuns(refs);
+  const run = { id: nextRunId(dataRuns), panels: refs.slice(), dest: dest || null };
+  dataRuns = dataRuns.concat(run);
+  invalidateJoinedRuns();
+  return run.id;
+}
+
+// A run replaces any line or port assigned to the panels themselves
+function clearPanelDataNumbers(refs) {
+  refs.map(splitJoinedPanelRef).forEach(p => {
+    dataDestMapFor(p.screenId).delete(p.key);
+    dataLineMapFor(p.screenId).delete(p.key);
+  });
+}
+
+// Change where a data run goes, leaving its panels as they are
+function setDataRunDestination(runId, dest) {
+  dataRuns = dataRuns.map(run => run.id === runId ? Object.assign({}, run, { dest }) : run);
+  invalidateJoinedRuns();
+}
+
 // ---- Project file ----
 
 function getJoinedRunsSaveState() {
   return {
-    circuits: circuitRuns.map(run => ({ id: run.id, panels: run.panels.slice(), soca: run.soca, circuit: run.circuit }))
+    circuits: circuitRuns.map(run => ({ id: run.id, panels: run.panels.slice(), soca: run.soca, circuit: run.circuit })),
+    data: dataRuns.map(run => ({ id: run.id, panels: run.panels.slice(), dest: run.dest ? Object.assign({}, run.dest) : null }))
   };
 }
 
 // Restore runs from a project file (untrusted input)
 function applyJoinedRunsSaveState(state) {
-  const number = (v, max) => (Number.isInteger(v) && v >= 1 && v <= max) ? v : null;
-  const taken = new Set();
-  const ids = new Set();
-  circuitRuns = [];
-  ((state && Array.isArray(state.circuits)) ? state.circuits : []).forEach(saved => {
-    if(!saved || typeof saved.id !== 'string' || !/^run_\d+$/.test(saved.id) || ids.has(saved.id) || !Array.isArray(saved.panels)) return;
-    const panels = saved.panels.filter(ref => {
-      if(typeof ref !== 'string' || !/^screen_\d+:\d+,\d+$/.test(ref) || taken.has(ref)) return false;
-      if(!screens[splitJoinedPanelRef(ref).screenId]) return false;
-      taken.add(ref);
-      return true;
+  const number = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max) ? v : null;
+  const read = (list, rest) => {
+    const taken = new Set(), ids = new Set(), runs = [];
+    (Array.isArray(list) ? list : []).forEach(saved => {
+      if(!saved || typeof saved.id !== 'string' || !/^run_\d+$/.test(saved.id) || ids.has(saved.id) || !Array.isArray(saved.panels)) return;
+      const panels = saved.panels.filter(ref => {
+        if(typeof ref !== 'string' || !/^screen_\d+:\d+,\d+$/.test(ref) || taken.has(ref)) return false;
+        if(!screens[splitJoinedPanelRef(ref).screenId]) return false;
+        taken.add(ref);
+        return true;
+      });
+      if(!panels.length) return;
+      ids.add(saved.id);
+      runs.push(Object.assign({ id: saved.id, panels: panels }, rest(saved)));
     });
-    if(!panels.length) return;
-    ids.add(saved.id);
-    circuitRuns.push({ id: saved.id, panels: panels, soca: number(saved.soca, 99), circuit: number(saved.circuit, 999) });
-  });
+    return runs;
+  };
+  circuitRuns = read(state && state.circuits, saved => ({ soca: number(saved.soca, 1, 99), circuit: number(saved.circuit, 1, 999) }));
+  dataRuns = read(state && state.data, saved => ({
+    dest: (saved.dest && typeof saved.dest === 'object')
+      ? { proc: number(saved.dest.proc, 1, 99), box: number(saved.dest.box, 1, 99), port: number(saved.dest.port, 0, 999) } : null
+  }));
   invalidateJoinedRuns();
 }
 
@@ -483,4 +558,156 @@ function joinedTrue1Cables(screenId) {
     else out.true1_25 += Math.ceil(length / kit.true1_25);
   });
   return out;
+}
+
+// ---- Data runs ----
+
+// Each screen's pieces of the drawn data lines, left to right: [{ run, panels, segments, head, tail }]
+//   panels:   its live panels "c,r" in cable order
+//   segments: the same panels, cut where the line leaves for another screen and comes back
+//   head / tail: the line starts / ends on this screen
+function drawnDataLines(screenId) {
+  if(!_drawnDataLinesCache) _drawnDataLinesCache = buildDrawnDataLines();
+  return _drawnDataLinesCache.get(screenId) || [];
+}
+
+// The same, for code that only has the screen's data (saved, or live from liveScreenData)
+function drawnDataLinesForData(data) {
+  if(!dataRuns.length) return [];
+  const screenId = Object.keys(screens).find(id => screens[id].data === data || screens[id].data === Object.getPrototypeOf(data));
+  return screenId ? drawnDataLines(screenId) : [];
+}
+
+// Is this panel there to carry data? Deleted and out-of-grid panels stay in their run, so
+// bringing them back puts them back on the line.
+function liveDataRunPanels(run) {
+  const grids = new Map();
+  const gridOf = id => {
+    if(!grids.has(id)) {
+      const data = screens[id] ? liveScreenData(id) : null;
+      const inp = (data && !data.split) ? resolveScreenDataGrid(data) : null;
+      grids.set(id, inp);
+    }
+    return grids.get(id);
+  };
+  return run.panels.map(splitJoinedPanelRef).filter(p => {
+    const grid = gridOf(p.screenId);
+    if(!grid) return false;
+    const [c, r] = p.key.split(',').map(Number);
+    return c < grid.pw && r < grid.ph && !grid.deletedPanels.has(p.key);
+  });
+}
+
+// A screen's grid with its half rows
+function resolveScreenDataGrid(data) {
+  const panelType = data.panelType || 'CB5_MKII';
+  const half = getCB5HalfRows(data, panelType);
+  return { pw: data.panelsWide || 0, ph: (data.panelsHigh || 0) + half.top + half.bottom,
+           deletedPanels: data.deletedPanels instanceof Set ? data.deletedPanels : new Set(data.deletedPanels || []) };
+}
+
+function buildDrawnDataLines() {
+  const byScreen = new Map();
+  dataRuns.forEach(run => {
+    const path = liveDataRunPanels(run);
+    path.forEach((p, i) => {
+      if(!byScreen.has(p.screenId)) byScreen.set(p.screenId, []);
+      const pieces = byScreen.get(p.screenId);
+      let piece = pieces.find(e => e.run === run);
+      if(!piece) {
+        piece = { run, panels: [], segments: [], head: path[0].screenId === p.screenId, tail: path[path.length - 1].screenId === p.screenId };
+        pieces.push(piece);
+      }
+      if(i === 0 || path[i - 1].screenId !== p.screenId) piece.segments.push([]);
+      piece.panels.push(p.key);
+      piece.segments[piece.segments.length - 1].push(p.key);
+    });
+  });
+  const at = piece => piece.panels[0].split(',').map(Number);
+  byScreen.forEach(pieces => pieces.sort((a, b) => at(a)[0] - at(b)[0] || at(a)[1] - at(b)[1]));
+  return byScreen;
+}
+
+// Where a screen's cables to the processor land on its drawn lines: the main on the line's first
+// panel and the backup on its last, each only if that end is on this screen. Data Flip doesn't
+// turn a drawn line round, so the ends go in swapped for the callers that swap them back.
+// entryPoints / exitPoints are keyed by line, the drawn lines being the last ones.
+function setDrawnLineEnds(entryPoints, exitPoints, ordering, drawn, flip) {
+  if(!drawn.length) return;
+  const lines = dataLineIndexes(ordering).slice(-drawn.length);
+  const mains = flip ? exitPoints : entryPoints, backups = flip ? entryPoints : exitPoints;
+  drawn.forEach((piece, i) => {
+    const panels = ordering[lines[i]];
+    delete entryPoints[lines[i]];
+    delete exitPoints[lines[i]];
+    if(piece.head) mains[lines[i]] = { col: panels[0].col, row: panels[0].row };
+    if(piece.tail) backups[lines[i]] = { col: panels[panels.length - 1].col, row: panels[panels.length - 1].row };
+  });
+}
+
+// Each place a drawn data line goes from a screen to the next: [{ run, from, to, feet }]
+function joinedDataJumps() {
+  return dataRuns.flatMap(run => {
+    const path = liveDataRunPanels(run);
+    return path.slice(1).map((to, i) => ({ run, from: path[i], to })).filter(jump => jump.from.screenId !== jump.to.screenId)
+      .map(jump => {
+        const a = joinedPanelBox(jump.from.screenId, jump.from.key), b = joinedPanelBox(jump.to.screenId, jump.to.key);
+        return Object.assign(jump, { feet: (a && b) ? joinedPanelDistance(a, b) : 0 });
+      });
+  });
+}
+
+// Cat6 for a screen's jumps to the next screen: [{ lengthFt, roundedFt }]
+function joinedCat6Cables(screenId) {
+  return joinedDataJumps().filter(jump => jump.from.screenId === screenId).map(jump => {
+    const shortest = cableKit().spareCat6[0]; // shorter than roundUpToStandard() starts at
+    const length = cableUnit === 'm' ? jump.feet / FT_PER_M : jump.feet;
+    return { lengthFt: Math.round(jump.feet * 10) / 10, roundedFt: length <= shortest ? shortest : roundUpToStandard(jump.feet) };
+  });
+}
+
+// Jumpers and couplers along a screen's drawn lines, by the rules in calcDataCrossJumpers():
+// a column change at the top of the wall, one at the bottom, and a coupler wherever a cable
+// from outside meets the chain at the top.
+function drawnLineCrossings(drawn, redundancy) {
+  let crossings = 0, topCrossings = 0, feedCouplers = 0;
+  drawn.forEach(piece => piece.segments.forEach((segment, i) => {
+    const cells = segment.map(key => key.split(',').map(Number));
+    let columnDown = null, lastDown = false, firstDown = null;
+    const closeColumn = () => {
+      // A column with one panel carries on the down / up pattern
+      lastDown = columnDown === null ? !lastDown : columnDown;
+      if(firstDown === null) firstDown = lastDown;
+      columnDown = null;
+    };
+    for(let n = 1; n < cells.length; n++) {
+      if(cells[n][0] === cells[n - 1][0]) { columnDown = cells[n][1] > cells[n - 1][1]; continue; }
+      closeColumn();
+      crossings++;
+      if(!lastDown) topCrossings++;
+    }
+    closeColumn();
+    if(firstDown) feedCouplers++;
+    const isLineEnd = piece.tail && i === piece.segments.length - 1;
+    if(!lastDown && (redundancy || !isLineEnd)) feedCouplers++;
+  }));
+  return { crossings, topCrossings, feedCouplers };
+}
+
+// Drawing a line moves what the screens on it count, so calculating one brings the rest in line
+function refreshJoinedDataOnOtherScreens() {
+  Object.keys(screens).forEach(id => {
+    const cd = screens[id].calculatedData;
+    const drawn = drawnDataLines(id);
+    if(id === currentScreenId || !cd || (!drawn.length && !cd.drawnDataLines)) return;
+    const data = screens[id].data;
+    const lines = screenDataLineDestinations(data);
+    const own = lines.lines.filter(line => !(lines.drawn.get(line) && !lines.drawn.get(line).head)).length;
+    Object.assign(cd, {
+      dataLines: own, portsNeeded: own,
+      dataLinesFinal: own * (data.redundancy ? 2 : 1), portsNeededFinal: own * (data.redundancy ? 2 : 1),
+      drawnDataLines: drawn.length || undefined,
+      dataLineEndpoints: lines.endpoints
+    });
+  });
 }

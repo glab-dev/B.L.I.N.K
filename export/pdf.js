@@ -2461,8 +2461,8 @@ function pdfBuildGearTable(rows, colors) {
 // item lines). Reads per-screen endpoints stashed by renderDataLayout().
 function buildDataLineMapTable(screenId, perRowOverride) {
   const screen = screens[screenId];
-  const endpoints = screen && screen.calculatedData && screen.calculatedData.dataLineEndpoints;
-  if (!endpoints || endpoints.length === 0) return null;
+  const endpoints = listedDataLines(screen && screen.calculatedData && screen.calculatedData.dataLineEndpoints);
+  if (endpoints.length === 0) return null;
   const redundancy = !!(screen.data && screen.data.redundancy);
   const tc = PDF_TOKENS.colors;
   const fmt = (p) => p ? (p.c + 1) + '.' + (p.r + 1) : '—';
@@ -2523,7 +2523,7 @@ function buildDataLineMapTable(screenId, perRowOverride) {
   if (redundancy) {
     cards.push(buildCard('Backups', endpoints.map(ep => {
       const d = partsFor(ep.line);
-      return { line: shownLine(ep.line) + 'B', panel: fmt(ep.backup),
+      return { line: shownLine(ep.line) + 'B', panel: formatDataLineBackup(ep),
                unit: d ? d.backupUnit : '', port: d ? d.backupPort : null, unassigned: !!(d && d.unassigned) };
     })));
   }
@@ -2690,8 +2690,8 @@ function estSocaTableHeight(screenId, perRowOverride) {
 // Height (pt) of the data-line map table — used to decide PDF page layout.
 function estDataMapHeight(screenId) {
   const cd = screens[screenId] && screens[screenId].calculatedData;
-  const eps = cd && cd.dataLineEndpoints;
-  if (!eps || !eps.length) return 0;
+  const eps = listedDataLines(cd && cd.dataLineEndpoints);
+  if (!eps.length) return 0;
   // +1 for the Line/Panel/Unit/Port header row, +3pt for the table's own row
   // padding. This budget must never read LOW or the table spills onto the next page.
   return Math.ceil(estCardHeight(eps.length + 1) + EST_ROW_CHROME + 3);

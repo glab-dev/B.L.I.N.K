@@ -66,11 +66,32 @@ function buildSplitDataLineGroups(o) {
   return {groups, sortedDataLines, usedCustomDataLines, panelToDataLine, lineOrder};
 }
 
+// The automatic lines over the panels that aren't on a drawn line, then the drawn lines in
+// drawn order, numbered on from them. drawnLines: Map(line -> its piece on this screen).
+function buildDrawnDataLineGroups(o) {
+  const off = new Set(o.deletedPanels);
+  o.drawn.forEach(piece => piece.panels.forEach(key => off.add(key)));
+  const built = buildDataLineGroups(Object.assign({}, o, { drawn: null, deletedPanels: off }));
+  let line = built.sortedDataLines.length ? Math.max(...built.sortedDataLines) + 1 : 0;
+  built.drawnLines = new Map();
+  o.drawn.forEach(piece => {
+    built.groups.push(piece.panels.map(key => { const [c, r] = key.split(',').map(Number); return {c, r}; }));
+    built.sortedDataLines.push(line);
+    built.lineOrder.push(line);
+    piece.panels.forEach(key => built.panelToDataLine.set(key, line));
+    built.drawnLines.set(line, piece);
+    line++;
+  });
+  return built;
+}
+
 // ==================== DATA LINE GROUPING ====================
 // Walks the wall in serpentine order and groups panels into data lines.
 // Pure: takes the per-screen deletedPanels Set / customDataLineAssignments Map as
-// params rather than reading the current-screen globals. Pass o.split for a split screen.
+// params rather than reading the current-screen globals. Pass o.split for a split screen and
+// o.drawn for lines drawn through several screens (drawnDataLines, core/joined-runs.js).
 function buildDataLineGroups(o) {
+  if(o.drawn && o.drawn.length) return buildDrawnDataLineGroups(o);
   if(o.split) return buildSplitDataLineGroups(o);
   const {pw, ph, panelsPerDataLine, startDir, deletedPanels, customDataLineAssignments} = o;
 
@@ -401,10 +422,23 @@ function buildDataLineGroups(o) {
 // First = first panel in flow order; last = the other end. The main cable feeds
 // the start of the flow and the backup the opposite end — so when Flip reverses
 // the flow direction, main/backup swap ends too.
-function computeDataLineEndpoints(groups, sortedDataLines, flip) {
+// A line drawn through several screens has each end on the screen it is really on: continued
+// marks the screens it only passes through or ends on, and backupAt is an end on another screen.
+function computeDataLineEndpoints(groups, sortedDataLines, flip, drawnLines) {
   return sortedDataLines.map((ln, gi) => {
     const first = groups[gi][0];
     const last = groups[gi][groups[gi].length - 1];
+    const piece = drawnLines && drawnLines.get(ln);
+    if(piece) {
+      const end = { line: ln + 1, main: piece.head ? first : null, backup: piece.tail ? last : null };
+      if(!piece.head) end.continued = true;
+      else if(!piece.tail) {
+        const tail = liveDataRunPanels(piece.run).pop();
+        const [c, r] = tail.key.split(',').map(Number);
+        end.backupAt = { screenId: tail.screenId, c, r };
+      }
+      return end;
+    }
     return {
       line: ln + 1,
       main: flip ? last : first,
@@ -529,12 +563,26 @@ function drawDataOverlay(ctx, o) {
 
   if(showArrows){
     const arrowOpts = { lineWidth: arrowLineWidth, headSize: arrowHeadSize, hideArrowhead: showLabels };
+    // Drawn lines go from panel to panel as drawn. The Combined layout draws them itself, right
+    // through the screens they run on (drawnPathsElsewhere).
+    const drawnLines = o.drawnLines || new Map();
+    if(!o.drawnPathsElsewhere) {
+      groups.forEach((grp, gi) => {
+        const piece = drawnLines.get(sortedDataLines[gi]);
+        let from = 0;
+        (piece ? piece.segments : []).forEach(segment => {
+          const pts = groupPoints[gi].slice(from, from + segment.length);
+          from += segment.length;
+          if(pts.length >= 2) drawArrowPath(ctx, pts, '#000000', arrowOpts);
+        });
+      });
+    }
     if(startDir === 'all_top' || startDir === 'all_bottom') {
       // For all_top and all_bottom, draw one arrow per column
       // Group points by column
       for(let gi=0; gi<groupPoints.length; gi++){
         const pts = groupPoints[gi];
-        if(pts.length<2) continue;
+        if(pts.length<2 || drawnLines.has(sortedDataLines[gi])) continue;
 
         // Group points by column
         const columnGroups = new Map();
@@ -574,7 +622,7 @@ function drawDataOverlay(ctx, o) {
       for(let gi=0; gi<groupPoints.length; gi++){
         const pts = groupPoints[gi];
         const grp = groups[gi];
-        if(pts.length<2) continue;
+        if(pts.length<2 || drawnLines.has(sortedDataLines[gi])) continue;
 
         // Build segments - break when panels are not adjacent
         const segments = [];
@@ -655,14 +703,14 @@ function drawDataOverlay(ctx, o) {
 function renderDataLayout(params) {
   const {pw, ph, panelWidth, rowGeo, canvas, ctx, panelsPerDataLine, startDir, showArrows, fontSize} = params;
 
-  const {groups, sortedDataLines} = buildDataLineGroups({
+  const {groups, sortedDataLines, drawnLines} = buildDataLineGroups({
     pw, ph, panelsPerDataLine, startDir,
-    deletedPanels, customDataLineAssignments,
+    deletedPanels, customDataLineAssignments, drawn: drawnDataLines(currentScreenId),
     split: (typeof screens !== 'undefined' && screens[currentScreenId]) ? screens[currentScreenId].data.split : null
   });
 
   const _flip = (typeof dataFlipEnabled !== 'undefined') && dataFlipEnabled;
-  const dataLineEndpoints = computeDataLineEndpoints(groups, sortedDataLines, _flip);
+  const dataLineEndpoints = computeDataLineEndpoints(groups, sortedDataLines, _flip, drawnLines);
 
   // Stash per-screen so the in-app table and PDF table use the exact same mapping as drawn.
   if (typeof screens !== 'undefined' && screens[currentScreenId]) {
@@ -671,7 +719,7 @@ function renderDataLayout(params) {
   }
 
   drawDataOverlay(ctx, {
-    groups, sortedDataLines, endpoints: dataLineEndpoints,
+    groups, sortedDataLines, drawnLines, endpoints: dataLineEndpoints,
     lineDisplay: (typeof dataPortLineDisplayMap === 'function') ? dataPortLineDisplayMap(currentScreenId) : null,
     linePorts: (typeof dataPortLinePortMap === 'function') ? dataPortLinePortMap(currentScreenId) : null,
     unassignedLines: (typeof dataPortUnassignedLines === 'function') ? dataPortUnassignedLines(currentScreenId) : null,
@@ -839,14 +887,25 @@ function formatDataLinePanel(p) {
   return p ? `${p.c+1}.${p.r+1}` : '—';
 }
 
+// The panel a line's backup lands on, with the screen's name when it isn't the one the line starts on
+function formatDataLineBackup(ep) {
+  return ep.backupAt ? `${screens[ep.backupAt.screenId].name} ${formatDataLinePanel(ep.backupAt)}` : formatDataLinePanel(ep.backup);
+}
+
+// The lines a screen's Mains / Backups tables list: a line that carries on from another screen
+// is listed there
+function listedDataLines(endpoints) {
+  return (endpoints || []).filter(ep => !ep.continued);
+}
+
 function renderDataLineMap() {
   const host = document.getElementById('dataLineMap');
   if(!host) return;
   host.textContent = '';
 
   const screen = screens[currentScreenId];
-  const endpoints = screen && screen.calculatedData && screen.calculatedData.dataLineEndpoints;
-  if(!endpoints || endpoints.length === 0) return;
+  const endpoints = listedDataLines(screen && screen.calculatedData && screen.calculatedData.dataLineEndpoints);
+  if(endpoints.length === 0) return;
   const redundancy = !!(screen.data && screen.data.redundancy);
 
   // Destination (processor / distribution box / physical port) for each main line.
@@ -870,7 +929,7 @@ function renderDataLineMap() {
   if(redundancy) {
     host.appendChild(buildDataLineMapBox('backups', 'Backups', endpoints.map(function(ep){
       const d = partsFor(ep.line);
-      return { line: `${shownLine(ep.line)}B`, panel: formatDataLinePanel(ep.backup),
+      return { line: `${shownLine(ep.line)}B`, panel: formatDataLineBackup(ep),
                unit: d ? d.backupUnit : '', port: d ? d.backupPort : null, unassigned: !!(d && d.unassigned) };
     })));
   }

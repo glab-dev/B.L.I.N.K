@@ -243,10 +243,9 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await expect(page.locator('.screen-tab-group')).toHaveCount(0);
     });
 
-    test('move a screen between blocks without changing its ports', async ({ page }) => {
+    test('move a screen between blocks, and keep its ports when switching tabs', async ({ page }) => {
       const ports = () => page.evaluate(() =>
         JSON.stringify([...buildDataPortPlan().perScreen].map(([id, lines]) => [id, [...lines]]).sort()));
-      const before = await ports();
 
       await page.locator('#combinedTabsContainer .screen-tab-add').click();
       await expect(tabs(page)).toHaveCount(2);
@@ -255,8 +254,9 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await second.click();
 
       expect(await page.evaluate(() => combinedBlocks.map(b => [...b.selected]))).toEqual([['screen_1'], ['screen_2']]);
-      expect(await ports()).toBe(before);
-      await tabs(page).first().click();
+      const before = await ports();
+      await tabs(page).first().locator('.screen-tab-name').click();
+      expect(await page.evaluate(() => currentCombinedBlockId)).toBe('block_1');
       expect(await ports()).toBe(before);
     });
 
@@ -442,6 +442,80 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await page.evaluate(() => (window as any).eval('applyConfiguration(JSON.parse(JSON.stringify(buildCurrentConfig())))'));
       await page.waitForTimeout(1000);
       expect(await socas()).toEqual([1, 2]);
+    });
+  });
+
+  test.describe('data lines drawn across screens', () => {
+    const evalIn = (page, code: string) => page.evaluate(code => (window as any).eval(code), code);
+    // Where a panel is on the page, scrolled into view
+    const panelAt = (page, screenId: string, col: number, row: number) => page.evaluate(([id, c, r]) => {
+      const canvas = document.getElementById('combinedDataCanvas') as HTMLCanvasElement;
+      canvas.scrollIntoView({ block: 'center' });
+      const rect = canvas.getBoundingClientRect();
+      const scale = rect.width / canvas.width;
+      const e = (window as any).eval('combinedHitGeometry').combinedDataCanvas.find((x: any) => x.screenId === id);
+      return { x: rect.left + (e.screenX + (Number(c) + 0.5) * e.panelWidth) * scale,
+               y: rect.top + (e.screenY + e.geo.rowY(r) + e.geo.rowH(r) / 2) * scale };
+    }, [screenId, col, row] as [string, number, number]);
+
+    test('should draw one line through two screens on one port', async ({ page, isMobile }) => {
+      test.skip(!!isMobile, 'mouse drawing');
+      await page.locator('#combinedDataDrawBtn').click();
+      const down = await panelAt(page, 'screen_1', 0, 0);
+      const to = await panelAt(page, 'screen_1', 0, 2);
+      await page.mouse.move(down.x, down.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y); // one jump: the panel between is filled in
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      const next = await panelAt(page, 'screen_2', 0, 0);
+      await page.mouse.click(next.x, next.y);
+      await page.waitForTimeout(300);
+      expect(await evalIn(page, `dataRuns.map(r => r.panels.join(' '))`)).toEqual(['screen_1:0,0 screen_1:0,1 screen_1:0,2 screen_2:0,0']);
+      await expect(page.locator('#combinedDrawInfo')).toContainText('4 of');
+
+      // Both screens are on the same port, and only the first counts the line
+      const state = await evalIn(page, `(() => {
+        const plan = buildDataPortPlan();
+        const dest = id => { const d = plan.perScreen.get(id).get([...drawnLineNumbers(id).keys()][0]); return [d.proc, d.box, d.port].join(); };
+        return { same: dest('screen_1') === dest('screen_2'),
+                 lines: ['screen_1', 'screen_2'].map(id => screens[id].calculatedData.dataLines) };
+      })()`);
+      expect(state).toEqual({ same: true, lines: [2, 1] });
+
+      await page.waitForTimeout(500);
+      await evalIn(page, 'undo()');
+      await page.waitForTimeout(1000);
+      expect(await evalIn(page, 'dataRuns[0].panels.length')).toBe(3);
+    });
+
+    test('should cable a whole line once and keep it through save and load', async ({ page }) => {
+      const everything = `(() => { const keys = id => { const d = screens[id].data; const out = [];
+        for(let c = 0; c < d.panelsWide; c++) for(let r = 0; r < d.panelsHigh; r++) out.push(id + ':' + c + ',' + (c % 2 ? d.panelsHigh - 1 - r : r)); return out; };
+        startDataRun(keys('screen_1').concat(keys('screen_2')), null); recalculateCombinedScreens(Object.keys(screens)); })()`;
+      const cables = `['screen_1', 'screen_2'].map(id => { const c = calculateCabling(id);
+        return [c.dataCables.filter(x => !x.backup).length, c.dataCables.filter(x => x.backup).length, c.screenLinkCables.length]; })`;
+      await evalIn(page, everything);
+      const before = await evalIn(page, cables);
+      expect(before[0][0]).toBe(1); // main at the start
+      expect(before[1][0]).toBe(0);
+      expect(before[0][1]).toBe(0); // backup, if any, at the end
+      expect(before[0][2]).toBe(1); // one cable from screen to screen
+      await evalIn(page, 'applyConfiguration(JSON.parse(JSON.stringify(buildCurrentConfig())))');
+      await page.waitForTimeout(1000);
+      expect(await evalIn(page, cables)).toEqual(before);
+    });
+
+    test('should start each block on its own distribution box', async ({ page }) => {
+      const boxes = `['screen_1', 'screen_2'].map(id => { const d = [...buildDataPortPlan().perScreen.get(id).values()][0]; return [d.proc, d.box, d.port]; })`;
+      await evalIn(page, `Object.values(screens).forEach(s => { s.data.processor = 'Brompton_SX40'; s.data.redundancy = true; });
+        document.getElementById('processor').value = 'Brompton_SX40'; redundancyEnabled = true; calculate()`);
+      const together = await evalIn(page, boxes);
+      expect(together[0].slice(0, 2)).toEqual(together[1].slice(0, 2));
+      await page.evaluate(() => { const w = window as any; w.addCombinedBlock(); w.toggleCombinedScreen('screen_2'); });
+      const apart = await evalIn(page, boxes);
+      expect(apart[0]).toEqual([1, 1, 1]);
+      expect(apart[1]).toEqual([1, 3, 1]); // the next XD pair, from port 1
     });
   });
 

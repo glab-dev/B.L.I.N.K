@@ -137,7 +137,8 @@ function resetSelectedPanels() {
   saveState(); // Save state before making changes
 
   // Drop every override on the selected panels so they revert to auto values
-  leaveJoinedRunsOnScreen(currentScreenId, selectedPanels);
+  leaveCircuitRuns(joinedPanelRefs(currentScreenId, selectedPanels));
+  leaveDataRuns(joinedPanelRefs(currentScreenId, selectedPanels));
   selectedPanels.forEach(key => {
     deletedPanels.delete(key);
     customCircuitAssignments.delete(key);
@@ -568,7 +569,7 @@ function showContextMenu(x, y) {
   const _anySelModified = [...selectedPanels].some(k =>
     deletedPanels.has(k) || customCircuitAssignments.has(k)
     || customSocaAssignments.has(k) || customDataLineAssignments.has(k)
-    || customDataDestinations.has(k) || circuitRunAt(currentScreenId, k));
+    || customDataDestinations.has(k) || circuitRunAt(currentScreenId, k) || dataRunAt(currentScreenId, k));
   let resetSelectedOption = null;
   if (_anySelModified) {
     resetSelectedOption = document.createElement('div');
@@ -701,7 +702,7 @@ async function showCircuitNumberPrompt() {
 
   saveState();
 
-  leaveJoinedRunsOnScreen(currentScreenId, panelsToAssign);
+  leaveCircuitRuns(joinedPanelRefs(currentScreenId, panelsToAssign));
   panelsToAssign.forEach(key => {
     if(socaNum === null) customSocaAssignments.delete(key);
     else customSocaAssignments.set(key, socaNum);
@@ -749,7 +750,7 @@ async function showAssignSocaPrompt() {
   const baseCircuit = (socaNum - 1) * 6 + 1;
 
   saveState();
-  leaveJoinedRunsOnScreen(currentScreenId, panelsToAssign);
+  leaveCircuitRuns(joinedPanelRefs(currentScreenId, panelsToAssign));
   plan.circuits.forEach((keys, idx) => {
     keys.forEach(key => {
       customSocaAssignments.set(key, socaNum);

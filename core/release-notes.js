@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.287', date: '2026-12-06', notes: 'Draw data lines through several screens in Combined, with each block on its own distribution boxes' },
   { version: '2.11.286', date: '2026-12-06', notes: 'Show connecting plates on the Combined structure layout' },
   { version: '2.11.285', date: '2026-12-06', notes: 'Join circuits across screens in Combined, with SOCAs filling up per block' },
   { version: '2.11.284', date: '2026-12-06', notes: 'Make room for screen names between stacked screens on Combined Power and Data' },

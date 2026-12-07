@@ -123,7 +123,10 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
   if(deletedSet && !(deletedSet instanceof Set)) deletedSet = new Set(deletedSet);
   if(!deletedSet) deletedSet = new Set();
 
-  const ordering = getDataLinePanelOrdering(pw, effectivePh, panelsPerDataLine, startDir, deletedSet, data.customDataLineAssignments);
+  const drawn = (screen.id && screens[screen.id] && !screens[screen.id].data.split) ? drawnDataLines(screen.id) : [];
+  const ordering = getDataLinePanelOrdering(pw, effectivePh, panelsPerDataLine, startDir, deletedSet, data.customDataLineAssignments, null, drawn);
+  // Lines drawn through several screens come last
+  const pieceOf = new Map(drawn.map((piece, i) => [dataLineIndexes(ordering).slice(-drawn.length)[i], piece]));
   const sortedLines = Object.keys(ordering).map(Number).sort((a, b) => a - b);
   if(sortedLines.length === 0) return;
 
@@ -191,8 +194,13 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       if(!grp || grp.length < 2) return;
       ctx.strokeStyle = noPortFor(ln) ? NO_PORT_COLOR : lineColorFor(colorNumFor(ln) - 1);
       const segments = [];
+      const piece = pieceOf.get(ln);
+      if(piece) {
+        let from = 0;
+        piece.segments.forEach(s => { if(s.length >= 2) segments.push(grp.slice(from, from + s.length)); from += s.length; });
+      }
       let seg = [grp[0]];
-      for(let i = 1; i < grp.length; i++) {
+      for(let i = 1; !piece && i < grp.length; i++) {
         const prev = at(grp[i - 1]), curr = at(grp[i]);
         const colDiff = Math.abs(curr.col - prev.col), rowDiff = Math.abs(curr.row - prev.row);
         const isAdjacent = (colDiff === 0) ||
@@ -204,7 +212,7 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       }
       if(seg.length >= 2) segments.push(seg);
       segments.forEach(s => {
-        const pts = flip ? s.slice().reverse() : s;
+        const pts = (flip && !piece) ? s.slice().reverse() : s;
         ctx.beginPath();
         ctx.moveTo(cX(pts[0].col), cY(pts[0].row));
         for(let i = 1; i < pts.length; i++) ctx.lineTo(cX(pts[i].col), cY(pts[i].row));
@@ -236,17 +244,19 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       const grp = ordering[ln];
       if(!grp || grp.length === 0) return;
       const first = grp[0], last = grp[grp.length - 1];
-      const mainP = flip ? last : first;
-      const backupP = flip ? first : last;
+      // A drawn line has each label only on the screen that end is on
+      const piece = pieceOf.get(ln);
+      const mainP = piece ? (piece.head ? first : null) : (flip ? last : first);
+      const backupP = piece ? (piece.tail ? last : null) : (flip ? first : last);
       const lineNum = shownLineFor(ln);
       const mainColor = noPortFor(ln) ? NO_PORT_COLOR : lineColorFor(colorNumFor(ln) - 1); // resistor colour, by port
       const backupColor = lightenHexCanvas(mainColor, 0.5); // muted/lighter shade
-      const mKey = mainP.col + ',' + mainP.row;
-      const bKey = redundancy ? (backupP.col + ',' + backupP.row) : null;
+      const mKey = mainP ? mainP.col + ',' + mainP.row : null;
+      const bKey = (redundancy && backupP) ? (backupP.col + ',' + backupP.row) : null;
       if(bKey && bKey === mKey) {
         badges.push({ c: mainP.col, r: mainP.row, text: lineNum + '/' + lineNum + 'B', color: mainColor });
       } else {
-        badges.push({ c: mainP.col, r: mainP.row, text: String(lineNum), color: mainColor });
+        if(mKey) badges.push({ c: mainP.col, r: mainP.row, text: String(lineNum), color: mainColor });
         if(bKey) badges.push({ c: backupP.col, r: backupP.row, text: lineNum + 'B', color: backupColor });
       }
     });

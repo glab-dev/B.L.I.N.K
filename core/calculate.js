@@ -218,7 +218,7 @@ function resolvePanelsPerDataLine(o) {
   return userMax > 0 ? userMax : capacityBasedPanelsPerData;
 }
 
-function calculateActualDataLines(pw, ph, panelsPerDataLine, startDir, deletedPanelsParam, customAssignmentsParam, split) {
+function calculateActualDataLines(pw, ph, panelsPerDataLine, startDir, deletedPanelsParam, customAssignmentsParam, split, drawn) {
   // Use per-screen params if provided, otherwise fall back to globals
   const dp = deletedPanelsParam || deletedPanels;
   const cdla = customAssignmentsParam || customDataLineAssignments;
@@ -229,8 +229,9 @@ function calculateActualDataLines(pw, ph, panelsPerDataLine, startDir, deletedPa
   // this in step with the layout: a custom assignment can skip ahead (line 9 on a
   // 3-line wall) without adding six lines to the rig.
   // Main lines only; callers reporting a needed count apply the redundancy doubling.
-  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, dp, cdla, split);
-  return Object.keys(ordering).length;
+  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, dp, cdla, split, drawn);
+  // A line drawn through several screens counts on the one it starts on
+  return Object.keys(ordering).length - (drawn || []).filter(piece => !piece.head).length;
 }
 
 // True while a run of screens is being recalculated one after another. calculate() then
@@ -1048,7 +1049,7 @@ function calculate(){
   // Calculate actual data lines used (including custom assignments)
   // Use adjusted ph if CB5 half rows are enabled
   const adjustedPh = ph + halfRowCount;
-  const actualDataLines = calculateActualDataLines(pw, adjustedPh, panelsPerDataLine, startDir, undefined, undefined, screens[currentScreenId] && screens[currentScreenId].data.split);
+  const actualDataLines = calculateActualDataLines(pw, adjustedPh, panelsPerDataLine, startDir, undefined, undefined, screens[currentScreenId] && screens[currentScreenId].data.split, drawnDataLines(currentScreenId));
   const dataLines = actualDataLines;
   const portsNeeded = dataLines; // Each data line needs one port
   
@@ -1390,10 +1391,14 @@ function calculate(){
       socaBreakdown: socaBreakdown,
       socaLabelMap: socaLabelMap,
       socaSpans: socaSpans,
-      socaFedFrom: joinedPower ? joinedPower.socaFedFrom : undefined
+      socaFedFrom: joinedPower ? joinedPower.socaFedFrom : undefined,
+      drawnDataLines: drawnDataLines(currentScreenId).length || undefined
     };
 
-    if(!isBulkRecalculating) refreshJoinedPowerOnOtherScreens();
+    if(!isBulkRecalculating) {
+      refreshJoinedPowerOnOtherScreens();
+      refreshJoinedDataOnOtherScreens();
+    }
 
     // Processor and box counts as the gear list has them. It reads the data plan, which
     // the port/pixel estimate above misses — a screen split across processors, say.

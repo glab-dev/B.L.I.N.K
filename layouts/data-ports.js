@@ -97,7 +97,8 @@ function resolveScreenDataInputs(data) {
     customDataLines: toMap(data.customDataLineAssignments),
     customDestinations: toMap(data.customDataDestinations),
     processorId: processorId,
-    connectionMode: data.mx40ConnectionMode || 'direct'
+    connectionMode: data.mx40ConnectionMode || 'direct',
+    drawn: drawnDataLinesForData(data)
   };
 }
 
@@ -106,7 +107,7 @@ function resolveScreenDataInputs(data) {
 // Backup lines are not modelled here — redundancy is handled downstream, unchanged.
 function screenDataLineDestinations(data) {
   const inp = resolveScreenDataInputs(data);
-  if(!inp || typeof buildDataLineGroups !== 'function') return { lines: [], explicit: new Map(), portFixed: new Map(), unassigned: new Set() };
+  if(!inp || typeof buildDataLineGroups !== 'function') return { lines: [], explicit: new Map(), portFixed: new Map(), unassigned: new Set(), drawn: new Map(), endpoints: [] };
 
   const built = buildDataLineGroups({
     pw: inp.pw,
@@ -115,7 +116,7 @@ function screenDataLineDestinations(data) {
     startDir: inp.startDir,
     deletedPanels: inp.deletedPanels,
     customDataLineAssignments: inp.customDataLines,
-    split: data.split
+    split: data.split, drawn: inp.drawn
   });
 
   const lines = (built.sortedDataLines || []).map(ln => ln + 1);
@@ -130,11 +131,22 @@ function screenDataLineDestinations(data) {
   // the line gave its port up to another line and has none.
   const pinnedPort = new Map();
   const unassigned = new Set();
+  const drawnLines = built.drawnLines || new Map();
 
   // A line's destination comes from any panel on it that carries one. Later panels
   // win, matching how a line only ever terminates in one place.
   (built.sortedDataLines || []).forEach((ln, gi) => {
     const group = built.groups[gi] || [];
+    // A line drawn through several screens carries its destination itself
+    const piece = drawnLines.get(ln);
+    if(piece) {
+      const dest = piece.run.dest;
+      if(!dest) return;
+      if(dest.port === 0) unassigned.add(ln + 1);
+      else if(dest.port) pinnedPort.set(ln + 1, dest.port);
+      if(dest.proc !== null || dest.box !== null) explicit.set(ln + 1, { proc: dest.proc, box: dest.box });
+      return;
+    }
     group.forEach(pt => {
       if(inp.customDataLines.has(pt.c + ',' + pt.r)) portFixed.set(ln + 1, inp.customDataLines.get(pt.c + ',' + pt.r));
       const dest = inp.customDestinations.get(pt.c + ',' + pt.r);
@@ -169,7 +181,10 @@ function screenDataLineDestinations(data) {
     });
   }
 
-  return { lines: lines, explicit: explicit, portFixed: portFixed, partOf: partOf, unassigned: unassigned,
+  // Line -> its piece here, for lines drawn through several screens
+  const drawn = new Map([...drawnLines].map(([ln, piece]) => [ln + 1, piece]));
+  return { lines: lines, explicit: explicit, portFixed: portFixed, partOf: partOf, unassigned: unassigned, drawn: drawn,
+           endpoints: computeDataLineEndpoints(built.groups, built.sortedDataLines, !!data.dataFlip, drawnLines),
            processorId: inp.processorId, connectionMode: inp.connectionMode };
 }
 
@@ -206,6 +221,9 @@ function buildDataPortPlan(liveOverride) {
 
   // Bucket screens by processor type, exactly as core/gear-data.js does.
   const buckets = new Map();
+  // Screens a drawn line carries on to, which share the port it has where it starts
+  const continued = [];
+  const headLines = []; // and the lines that start one
   dataPortScreenIds().forEach(id => {
     const data = liveScreenData(id) || screens[id].data;
     const info = (liveOverride && liveOverride.screenId === id)
@@ -213,6 +231,10 @@ function buildDataPortPlan(liveOverride) {
           portFixed: liveOverride.portFixed || new Map(),
           processorId: data.processor || 'Brompton_SX40', connectionMode: data.mx40ConnectionMode || 'direct' }
       : screenDataLineDestinations(data);
+    const carriesOn = line => !!(info.drawn && info.drawn.has(line) && !info.drawn.get(line).head);
+    (info.drawn || new Map()).forEach((piece, line) => { if(piece.head) headLines.push({ screenId: id, line: line, runId: piece.run.id }); });
+    info.lines.filter(carriesOn).forEach(line => continued.push({ screenId: id, line: line, piece: info.drawn.get(line) }));
+    info.lines = info.lines.filter(line => !carriesOn(line));
     if(!info.lines.length) return;
     const procType = info.processorId;
     // Bucket by processor type AND connection mode: a screen running direct plugs
@@ -255,6 +277,22 @@ function buildDataPortPlan(liveOverride) {
     // in packing order — three screens that each call their first line "1" cannot
     // all be port 1, so they take the next free ports instead.
     const occupancy = new Map();
+    // With several blocks, each has its own boxes: slotKey -> Set of blocks with a line on it.
+    // Screens in no block go on whichever box has room.
+    const boxBlocks = new Map();
+    const blocksApart = usesDistBox && combinedBlocks.length > 1;
+    function markBlock(screenId, proc, box) {
+      const block = blocksApart ? combinedBlockOf(screenId) : null;
+      if(!block) return;
+      const k = slotKey(proc, box);
+      if(!boxBlocks.has(k)) boxBlocks.set(k, new Set());
+      boxBlocks.get(k).add(block.id);
+    }
+    function isOtherBlocksBox(screenId, proc, box) {
+      const block = blocksApart ? combinedBlockOf(screenId) : null;
+      const held = block && boxBlocks.get(slotKey(proc, box));
+      return !!held && !held.has(block.id);
+    }
     const slotKey = (proc, box) => proc + '|' + (box === null ? '-' : box);
 
     function portsOn(proc, box) {
@@ -287,6 +325,7 @@ function buildDataPortPlan(liveOverride) {
         // The typed port when there is one, otherwise the line's own number
         const port = portFixed.has(line) ? portFixed.get(line) : line;
         portsOn(dest.proc, box).add(port);
+        markBlock(entry.screenId, dest.proc, box);
         claimedPorts.set(entry.screenId + '|' + line, { proc: dest.proc, box: box, port: port });
       });
     });
@@ -363,13 +402,14 @@ function buildDataPortPlan(liveOverride) {
     // are added here and it may use them.
     const partProcs = new Set();
     let inPart = false;
-    function nextUnitWithRoom() {
+    function nextUnitWithRoom(screenId) {
       for(let guard = 0; guard < 100000; guard++) {
         if(!inPart && partProcs.has(curProc)) {
           curProc++;
           if(usesDistBox) curBox = 1;
           continue;
         }
+        if(isOtherBlocksBox(screenId, curProc, curBox)) { advance(); continue; }
         if(inPart) partProcs.add(curProc);
         if(portsOn(curProc, curBox).size < capacity) {
           return { proc: curProc, box: curBox };
@@ -435,11 +475,12 @@ function buildDataPortPlan(liveOverride) {
           return;
         }
         const dest = entry.info.explicit.get(line);
-        const slot = nextUnitWithRoom();
+        const slot = nextUnitWithRoom(entry.screenId);
         const proc = (dest && dest.proc !== null) ? dest.proc : slot.proc;
         const box = usesDistBox ? ((dest && dest.box !== null) ? dest.box : slot.box) : null;
         const port = nextFreePortOn(proc, box);
         portsOn(proc, box).add(port);
+        markBlock(entry.screenId, proc, box);
         lineMap.set(line, { procType: procType, groupKey: bucketKey, proc: proc, box: box,
                             port: port, explicit: false,
                             backup: backupDestinationFor(topology, redundant, box, port) });
@@ -492,7 +533,22 @@ function buildDataPortPlan(liveOverride) {
     });
   });
 
+  const runDest = new Map();
+  headLines.forEach(entry => runDest.set(entry.runId, perScreen.get(entry.screenId).get(entry.line)));
+  continued.forEach(entry => {
+    const dest = runDest.get(entry.piece.run.id);
+    if(!dest) return;
+    if(!perScreen.has(entry.screenId)) perScreen.set(entry.screenId, new Map());
+    perScreen.get(entry.screenId).set(entry.line, Object.assign({}, dest, { continued: true, endsHere: entry.piece.tail }));
+  });
+
   return { perScreen: perScreen, groups: groups, conflicts: conflicts, overflows: overflows };
+}
+
+// A screen's drawn lines by line number: Map(line -> its piece here)
+function drawnLineNumbers(screenId) {
+  if(!drawnDataLines(screenId).length) return new Map();
+  return screenDataLineDestinations(liveScreenData(screenId)).drawn;
 }
 
 // Which physical ports on one unit are free, and who holds the rest.
@@ -516,7 +572,7 @@ function dataPortUnitAvailability(procType, proc, box, excludeScreenId, excludeL
 
   plan.perScreen.forEach((lineMap, screenId) => {
     lineMap.forEach((dest, line) => {
-      if(dest.procType !== procType) return;
+      if(dest.procType !== procType || dest.continued) return;
       // Only count lines in the same connection mode — a direct screen's ports are
       // on the processor, not on this box.
       if(dest.groupKey !== targetGroupKey) return;
@@ -682,7 +738,7 @@ function dataLinesForPanels(data, panelKeys) {
     startDir: inp.startDir,
     deletedPanels: inp.deletedPanels,
     customDataLineAssignments: inp.customDataLines,
-    split: data.split
+    split: data.split, drawn: inp.drawn
   });
   const wanted = new Set(panelKeys || []);
   (built.sortedDataLines || []).forEach((ln, gi) => {
@@ -746,6 +802,11 @@ function resolveDataPortTarget(panelsByScreen, result) {
     const info = screenLineLabels(sid);
     panelsByScreen[sid].forEach(k => { const line = info.panelLine.get(k); if(line !== undefined) own.add(sid + '|' + line); });
   });
+  // A line drawn through several screens holds its port on the one it starts on
+  const runs = new Set(Object.keys(panelsByScreen).flatMap(sid => panelsByScreen[sid].map(k => dataRunAt(sid, k))).filter(Boolean).map(run => run.id));
+  if(runs.size) getScreenIdsInOrder().forEach(sid => drawnLineNumbers(sid).forEach((piece, line) => {
+    if(piece.head && runs.has(piece.run.id)) own.add(sid + '|' + line);
+  }));
   const firstSid = Object.keys(panelsByScreen)[0];
   const firstLine = screenLineLabels(firstSid).panelLine.get(panelsByScreen[firstSid][0]);
   const base = ((plan.perScreen.get(firstSid) || new Map()).get(firstLine)) || {};
@@ -764,7 +825,7 @@ function dataPortHolders(target) {
   if(target.port === null || target.proc === null) return holders;
   cachedDataPortPlan().perScreen.forEach((lineMap, sid) => {
     lineMap.forEach((dest, line) => {
-      if(dest.unassigned || dest.groupKey !== target.groupKey) return;
+      if(dest.unassigned || dest.continued || dest.groupKey !== target.groupKey) return;
       if(target.own.has(sid + '|' + line)) return;
       if(dest.proc === target.proc && dest.box === target.box && dest.port === target.port) {
         holders.push({ screenId: sid, line: line });
@@ -800,7 +861,12 @@ function applyDataPortAssignment(panelsByScreen, result) {
   const plan = cachedDataPortPlan();
   const screenIds = Object.keys(panelsByScreen);
 
+  const refs = screenIds.flatMap(sid => panelsByScreen[sid].map(k => joinedPanelRef(sid, k)));
+  const run = runOfExactly(dataRuns, refs);
+
   if(result.portCleared) {
+    if(run) { setDataRunDestination(run.id, null); return; }
+    leaveDataRuns(refs);
     screenIds.forEach(sid => {
       const destMap = dataDestMapFor(sid), lineMap = dataLineMapFor(sid);
       panelsByScreen[sid].forEach(k => { destMap.delete(k); lineMap.delete(k); });
@@ -815,8 +881,14 @@ function applyDataPortAssignment(panelsByScreen, result) {
   plan.perScreen.forEach((lineMap, sid) => {
     const panels = screenLineLabels(sid).linePanels;
     const destMap = dataDestMapFor(sid);
+    const drawn = drawnLineNumbers(sid);
     lineMap.forEach((dest, line) => {
-      if(dest.unassigned || !dest.port || dest.groupKey !== target.groupKey) return;
+      if(dest.unassigned || dest.continued || !dest.port || dest.groupKey !== target.groupKey) return;
+      if(drawn.has(line)) {
+        const held = drawn.get(line).run;
+        if(!held.dest || !held.dest.port) setDataRunDestination(held.id, { proc: dest.proc, box: dest.box, port: dest.port });
+        return;
+      }
       (panels.get(line) || []).forEach(k => {
         const cur = destMap.get(k);
         if(cur && typeof cur.port === 'number') return;
@@ -829,10 +901,26 @@ function applyDataPortAssignment(panelsByScreen, result) {
   holders.forEach(h => {
     const destMap = dataDestMapFor(h.screenId);
     const dest = plan.perScreen.get(h.screenId).get(h.line);
+    const piece = drawnLineNumbers(h.screenId).get(h.line);
+    if(piece) { setDataRunDestination(piece.run.id, { proc: dest.proc, box: dest.box, port: 0 }); return; }
     (screenLineLabels(h.screenId).linePanels.get(h.line) || []).forEach(k => {
       destMap.set(k, { proc: dest.proc, box: dest.box, port: 0 });
     });
   });
+
+  // Panels on several screens, or a line already drawn, are one line with one port
+  const runTarget = (target.proc === null || target.port === null)
+    ? { proc: result.proc, box: result.box, port: null } : { proc: target.proc, box: target.box, port: target.port };
+  if(run) { setDataRunDestination(run.id, runTarget); return; }
+  if(screenIds.length > 1) {
+    const path = getScreenIdsInOrder().filter(sid => panelsByScreen[sid]).flatMap(sid => {
+      const cells = panelsByScreen[sid].map(k => { const [c, r] = k.split(',').map(Number); return { c, r }; });
+      return orderDataLineFlow(cells, liveScreenData(sid).dataStartDir || 'top').map(p => joinedPanelRef(sid, p.c + ',' + p.r));
+    });
+    startDataRun(path, runTarget);
+    return;
+  }
+  leaveDataRuns(refs);
 
   screenIds.forEach(sid => {
     const info = screenLineLabels(sid);
@@ -883,16 +971,49 @@ function dataPortLineDisplayMap(screenId) {
   return screenLineLabels(screenId).labels;
 }
 
+// Line numbers for a block with lines drawn through its screens: they count 1..n across the
+// whole block, a drawn line having one number on every screen it is on.
+// Map<screenId, Map(line -> number)>, or null when the block has no drawn lines.
+function blockLineLabels(block) {
+  const plan = cachedDataPortPlan();
+  if(!plan.blockLabels) plan.blockLabels = new Map();
+  if(plan.blockLabels.has(block.id)) return plan.blockLabels.get(block.id);
+  const ids = dataPortScreenIds().filter(id => block.selected.has(id));
+  let out = null;
+  if(ids.some(id => drawnDataLines(id).length)) {
+    out = new Map(ids.map(id => [id, new Map()]));
+    const runNumber = new Map();
+    let number = 0;
+    const each = fn => ids.forEach(id => { const drawn = drawnLineNumbers(id); screenLineBase(id).lineOrder.forEach(line => fn(id, line, drawn.get(line))); });
+    each((id, line, piece) => {
+      if(piece && !piece.head) return;
+      out.get(id).set(line, ++number);
+      if(piece) runNumber.set(piece.run.id, number);
+    });
+    // A line that starts in another block keeps going without a number of its own here
+    each((id, line, piece) => { if(piece && !piece.head) out.get(id).set(line, runNumber.get(piece.run.id) || line); });
+  }
+  plan.blockLabels.set(block.id, out);
+  return out;
+}
+
 // A screen's line labels (line -> number shown), which line each panel is on
 // ("c,r" -> line) and each line's panels in flow order (line -> ["c,r", ...]), worked
 // out once per plan
 function screenLineLabels(screenId) {
-  const empty = { labels: new Map(), panelLine: new Map(), linePanels: new Map() };
+  const base = screenLineBase(screenId);
+  const block = dataRuns.length ? combinedBlockOf(screenId) : null;
+  const labels = block ? blockLineLabels(block) : null;
+  return (labels && labels.has(screenId)) ? Object.assign({}, base, { labels: labels.get(screenId) }) : base;
+}
+
+function screenLineBase(screenId) {
+  const empty = { labels: new Map(), panelLine: new Map(), linePanels: new Map(), lineOrder: [] };
   try {
     const plan = cachedDataPortPlan();
     if(!plan.lineLabels) plan.lineLabels = new Map();
     if(plan.lineLabels.has(screenId)) return plan.lineLabels.get(screenId);
-    const out = { labels: new Map(), panelLine: new Map(), linePanels: new Map() };
+    const out = { labels: new Map(), panelLine: new Map(), linePanels: new Map(), lineOrder: [] };
     const screen = screens[screenId];
     const data = (screen && (liveScreenData(screenId) || screen.data)) || null;
     const inp = data ? resolveScreenDataInputs(data) : null;
@@ -903,9 +1024,9 @@ function screenLineLabels(screenId) {
         startDir: inp.startDir,
         deletedPanels: inp.deletedPanels,
         customDataLineAssignments: inp.customDataLines,
-        split: data.split
+        split: data.split, drawn: inp.drawn
       });
-      (built.lineOrder || []).forEach((ln, i) => out.labels.set(ln + 1, i + 1));
+      (built.lineOrder || []).forEach((ln, i) => { out.labels.set(ln + 1, i + 1); out.lineOrder.push(ln + 1); });
       (built.panelToDataLine || new Map()).forEach((ln, key) => out.panelLine.set(key, ln + 1));
       (built.sortedDataLines || []).forEach((ln, gi) => {
         out.linePanels.set(ln + 1, (built.groups[gi] || []).map(pt => pt.c + ',' + pt.r));
@@ -922,6 +1043,7 @@ function screenLineLabels(screenId) {
 // screen's data is flipped — with everything needed to re-assign the whole line:
 // { line, label, panels, current: { proc, box, port } }. Null for any other panel.
 function dataLineStartingAt(screenId, key) {
+  if(dataRunAt(screenId, key)) return null; // drawn through several screens: changed in Combined
   const info = screenLineLabels(screenId);
   const line = info.panelLine.get(key);
   if(line === undefined) return null;
@@ -1096,6 +1218,7 @@ function projectDataUnits() {
 
     lineMap.forEach(dest => {
       if(dest.unassigned) return; // no port, so no unit
+      if(dest.continued && !(dest.endsHere && dest.backup)) return; // no cable to a unit from this screen
       const group = plan.groups.get(dest.groupKey);
       if(!group) return;
 
@@ -1117,7 +1240,7 @@ function projectDataUnits() {
 
       // Backups land on their own box on a paired_boxes processor, so count them too
       const boxes = [];
-      if(group.usesDistBox && dest.box !== null && dest.box !== undefined) boxes.push(dest.box);
+      if(group.usesDistBox && dest.box !== null && dest.box !== undefined && !dest.continued) boxes.push(dest.box);
       if(group.usesDistBox && dest.backup && dest.backup.box !== null && dest.backup.box !== undefined) {
         boxes.push(dest.backup.box);
       }

@@ -7819,6 +7819,20 @@ input[type="number"].spare-qty-input::placeholder {
   padding: 0;
 }
 
+/* Draw Line on the Combined data layout */
+.combined-draw-info {
+  margin: 0 0 10px;
+  font-family: 'Roboto Condensed', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.combined-draw-info.over { color: #ff6b6b; }
+#combinedDataCanvas.combined-draw-active {
+  cursor: crosshair;
+  touch-action: none;
+}
+
 /* Zoom sits centred in its own row, between the layout's header and its options */
 .combined-zoom-row {
   display: flex;

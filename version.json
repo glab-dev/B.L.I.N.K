@@ -1,5 +1,5 @@
 {
-  "version": "2.11.286",
+  "version": "2.11.287",
   "updated": "2026-12-06",
-  "changelog": "Show connecting plates on the Combined structure layout"
+  "changelog": "Draw data lines through several screens in Combined, with each block on its own distribution boxes"
 }

@@ -210,11 +210,11 @@ function refreshCableUnitDisplay() {
 }
 
 // Returns array mapping data line index to its entry panel {col, row}
-function getDataLineEntryPoints(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split) {
+function getDataLineEntryPoints(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, drawn) {
   // Entry point = first panel in each line's canonical flow order, derived from
   // getDataLinePanelOrdering so the two never diverge. Auto lines are unchanged
   // (ordering preserves walk order); custom lines use the re-ordered serpentine.
-  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split);
+  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, drawn);
   const entryPoints = {};
   Object.keys(ordering).forEach(dl => {
     const first = ordering[dl] && ordering[dl][0];
@@ -233,7 +233,18 @@ function dataLineIndexes(points) {
 // Get ALL panels per data line in serpentine order (for inter-panel cable calculations).
 // A split screen (split = data.split) orders each part on its own and numbers its lines on
 // from the part before, so no line crosses the split (see splitDataParts in layouts/data.js).
-function getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split) {
+// Lines drawn through several screens (drawn = drawnDataLines()) come last, in drawn order.
+function getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, drawn) {
+  if(drawn && drawn.length) {
+    const off = new Set(deletedPanelsSet);
+    drawn.forEach(piece => piece.panels.forEach(key => off.add(key)));
+    const merged = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, off, customDataLineAssignmentsMap, split);
+    const next = dataLineIndexes(merged).reduce((max, line) => Math.max(max, line + 1), 0);
+    drawn.forEach((piece, i) => {
+      merged[next + i] = piece.panels.map(key => { const [col, row] = key.split(',').map(Number); return {col, row}; });
+    });
+    return merged;
+  }
   if(split) {
     const merged = {};
     let offset = 0;
@@ -564,12 +575,13 @@ function calculateCabling(screenId) {
   const effectivePh = ph + halfRowCount;
 
   // Get entry points for each data line
+  const drawn = drawnDataLines(screenId);
   const entryPoints = getDataLineEntryPoints(
     pw, effectivePh, panelsPerDataLine,
     data.dataStartDir || 'top',
     deletedPanelsSet,
     data.customDataLineAssignments,
-    data.split
+    data.split, drawn
   );
 
   const dataLinePanelOrdering = getDataLinePanelOrdering(
@@ -577,7 +589,7 @@ function calculateCabling(screenId) {
     data.dataStartDir || 'top',
     deletedPanelsSet,
     data.customDataLineAssignments,
-    data.split
+    data.split, drawn
   );
 
   // Exit points (last panel per data line — for backup/redundancy cables)
@@ -585,6 +597,8 @@ function calculateCabling(screenId) {
   for (const [dlIndex, panelList] of Object.entries(dataLinePanelOrdering)) {
     if (panelList.length > 0) exitPoints[dlIndex] = panelList[panelList.length - 1];
   }
+
+  setDrawnLineEnds(entryPoints, exitPoints, dataLinePanelOrdering, drawn, data.dataFlip);
 
   // A main cable lands on its line's first panel and the backup on the last one. Data
   // Flip reverses the run, so the two ends swap — the same swap the cable diagram draws.
@@ -792,7 +806,16 @@ function calculateCabling(screenId) {
   // a longer cable is needed to bridge the gap (data cross jumper)
   const knockoutBridgeCables = [];
 
-  for(const [dlIndex, panels] of Object.entries(dataLinePanelOrdering)) {
+  // A drawn line is only bridged while it stays on this screen
+  const drawnFrom = dataLineIndexes(dataLinePanelOrdering).length - drawn.length;
+  const chains = dataLineIndexes(dataLinePanelOrdering).flatMap((line, i) => {
+    const panels = dataLinePanelOrdering[line];
+    if(i < drawnFrom) return [[line, panels]];
+    let from = 0;
+    return drawn[i - drawnFrom].segments.map(segment => { from += segment.length; return [line, panels.slice(from - segment.length, from)]; });
+  });
+
+  for(const [dlIndex, panels] of chains) {
     if(panels.length < 2) continue;
 
     for(let i = 1; i < panels.length; i++) {
@@ -832,6 +855,7 @@ function calculateCabling(screenId) {
     dataCables,
     distBoxCables,
     knockoutBridgeCables,
+    screenLinkCables: joinedCat6Cables(screenId), // drawn data lines going on to the next screen
     serverCable: {lengthFt: sourceFeed.distance, name: sourceFeed.name},
     wallHeightFt: Math.round(wallHeightFt * 10) / 10,
     wallWidthFt: Math.round(wallWidthFt * 10) / 10,

@@ -1,8 +1,8 @@
 // ==================== COMBINED BLOCKS ====================
 // The tabs at the top of the Combined view. Each block is its own Combined page showing its own
 // screens, for shows built in sections. A screen is in one block at most. Blocks only change
-// what is shown: the distro group covers every block, and processors and ports run on from
-// one block to the next.
+// what is shown: the distro group covers every block. Data lines are numbered block by block,
+// and each block has its own distribution boxes (buildDataPortPlan, layouts/data-ports.js).
 // Depends on globals: combinedBlocks, currentCombinedBlockId (index.html);
 // combinedSelectedScreens, combinedScreenPositions (nav/combined.js).
 // combinedSelectedScreens is always the open block's own Set, not a copy.
@@ -60,6 +60,7 @@ function renderCombinedTabs() {
 function switchToCombinedBlock(blockId) {
   if(blockId === currentCombinedBlockId) return;
   clearAllCombinedSelections();
+  combinedDrawRunId = null;
   useCombinedBlock(blockId);
   initCombinedView();
 }

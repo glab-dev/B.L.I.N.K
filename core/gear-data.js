@@ -74,6 +74,7 @@ function calcDataCrossJumpers(data, p, W, H, dataLinesCount) {
   let topCrossings = 0;
   const redundancy = data.redundancy !== false;
   let feedCouplers = 0;
+  const drawn = drawnDataLinesForData(data);
   if(W > 0 && H > 0) {
     const pr = processors[data.processor] || processors['Brompton_SX40'];
     const portCapacity = pr ? pr.base_pixels_1g : 525000;
@@ -90,7 +91,9 @@ function calcDataCrossJumpers(data, p, W, H, dataLinesCount) {
     const panelsPerDataLine = userMaxPPD > 0 ? userMaxPPD : suggestedPPD;
 
     let startDir = data.dataStartDir || 'top';
-    const deletedPanelsData = data.deletedPanels;
+    // Lines drawn through several screens are counted along the path they were drawn, below
+    const deletedPanelsData = drawn.length
+      ? new Set([...(data.deletedPanels || []), ...drawn.flatMap(piece => piece.panels)]) : data.deletedPanels;
     const customDataLines = data.customDataLineAssignments;
     // Panels stay cabled up the columns whichever way the data path is mapped, so a
     // horizontal direction is cabled like the vertical run from the same top/bottom edge
@@ -146,8 +149,12 @@ function calcDataCrossJumpers(data, p, W, H, dataLinesCount) {
     } else {
       // Every column runs from the same end: all_top enters at the top and ends at the
       // bottom, all_bottom the other way round
-      feedCouplers = (startDir === 'all_top' || redundancy) ? (dataLinesCount || 0) : 0;
+      feedCouplers = (startDir === 'all_top' || redundancy) ? (dataLinesCount || 0) - drawn.filter(piece => piece.head).length : 0;
     }
+    const along = drawnLineCrossings(drawn, redundancy);
+    crossings += along.crossings;
+    topCrossings += along.topCrossings;
+    feedCouplers += along.feedCouplers;
   }
   return {
     crossings: crossings,
@@ -407,6 +414,7 @@ function buildGearListData(screenIds) {
     if(cabling) {
       const allDataCables = cabling.dataCables || [];
       const knockoutCables = cabling.knockoutBridgeCables || [];
+      cabling.screenLinkCables.forEach(c => { cat6ByLength[c.roundedFt] = (cat6ByLength[c.roundedFt] || 0) + 1; });
       allDataCables.forEach(c => { cat6ByLength[c.roundedFt] = (cat6ByLength[c.roundedFt] || 0) + 1; });
       knockoutCables.forEach(c => { cat6ByLength[c.roundedFt] = (cat6ByLength[c.roundedFt] || 0) + 1; });
       // Detail for expandable sections — every main line, then every backup line

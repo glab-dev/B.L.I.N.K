@@ -31,7 +31,7 @@ core/       — modals, utils, phase-balance, joined-runs, update, release-notes
 specs/      — panels, processors, custom-panels, custom-processors
 layouts/    — standard, power, data, structure
 structure/  — bumpers, plates, weight, drawing
-interact/   — standard-canvas, touch-gestures
+interact/   — standard-canvas, touch-gestures, combined-data-draw
 nav/        — gear, cable-diagram, combined-cable-diagram, canvas, raster, combined,
               combined-blocks, navigation, welcome
 export/     — canvas-export, title-block, resolume, pdfLayoutEngine, pdf, pdf-preview,

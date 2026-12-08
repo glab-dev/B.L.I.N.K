@@ -323,6 +323,17 @@ test.describe('Combined View @comprehensive @desktop', () => {
       await expect(group).toHaveAttribute('aria-expanded', 'false');
     });
 
+    test('put the open block on the bottom row on phones', async ({ page, isMobile }) => {
+      await page.evaluate(() => { addCombinedBlock(); toggleCombinedScreen('screen_2'); switchAppMode('complex'); switchToScreen('screen_1'); });
+      const groups = page.locator('#screenTabsContainer .screen-tab-group');
+      const top = async (i: number) => (await groups.nth(i).boundingBox())!.y;
+      if (isMobile) expect(await top(0)).toBeGreaterThan(await top(1));
+      else expect(await top(0)).toBe(await top(1));
+      await groups.nth(0).click(); // all closed: back in order
+      expect(await top(0)).toBe(await top(1));
+      expect((await groups.nth(0).boundingBox())!.x).toBeLessThan((await groups.nth(1).boundingBox())!.x);
+    });
+
     test('put the Complex screen tabs under the block names, with no group for screens in no block', async ({ page }) => {
       await page.evaluate(() => {
         addCombinedBlock();

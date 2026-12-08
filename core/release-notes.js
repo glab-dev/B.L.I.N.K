@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.302', date: '2026-12-07', notes: 'Put the open block on the bottom row of tabs on phones' },
   { version: '2.11.301', date: '2026-12-07', notes: 'Sharpen the PDF preview text and the Standard and Cabling drawings' },
   { version: '2.11.300', date: '2026-12-07', notes: 'Separate the block tabs when they wrap onto several rows' },
   { version: '2.11.299', date: '2026-12-07', notes: 'Match the block tab arrows on phones to the desktop ones' },

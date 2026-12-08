@@ -7754,14 +7754,14 @@ input[type="number"].spare-qty-input::placeholder {
   flex: 0 0 100%;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: -10px 0 4px; /* starts as high as the screen tabs, which overlap its bottom edge */
+  column-gap: 4px;
+  margin: -10px 0 0; /* starts as high as the screen tabs, which overlap its bottom edge */
 }
 .screen-tab-group {
   flex: 0 0 auto;
   width: auto;
   min-height: 50px !important; /* beats the global mobile button rule */
-  margin: 0;
+  margin: 0 0 4px;
   padding: 10px 12px;
   background: #000;
   border: 4px solid #000;
@@ -7792,8 +7792,17 @@ input[type="number"].spare-qty-input::placeholder {
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 .screen-tab-group[aria-expanded="true"]::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
-.screen-tab-group:hover { background: #2a2a2a; }
+.screen-tab-group:hover { background: #000; }
+@media (hover: hover) {
+  .screen-tab-group:hover { background: #2a2a2a; } /* on touch screens it would stay after a tap */
+}
 .screen-tab-group:active { transform: none; box-shadow: none; }
+/* On phones the open blocks go on a row of their own at the bottom, right above their screens */
+@media (max-width: 768px) {
+  .screen-tab-group { padding: 6px !important; } /* narrow enough for three on a row */
+  .screen-tab-groups::after { content: ''; flex: 0 0 100%; order: 1; }
+  .screen-tab-group[aria-expanded="true"] { order: 2; }
+}
 
 /* Combined layouts wrapper */
 .combined-layouts-wrap {

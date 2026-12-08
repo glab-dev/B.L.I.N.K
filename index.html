@@ -1131,9 +1131,9 @@
             <ul class="help-list">
               <li><strong>View</strong> &mdash; Front View or Rear View (mirrors the routing for cabling from behind)</li>
               <li><strong>Arrows / Flip</strong> &mdash; show routing arrows, or flip their direction</li>
-              <li><strong>Data Labels</strong> &mdash; number each data line on the panels</li>
+              <li><strong>Port Labels</strong> &mdash; show the port each line plugs into on its first panel, and the backup&rsquo;s port with a B on its last</li>
               <li><strong>Data Line Map</strong> &mdash; table below the layout with Line, Panel, Unit, and Port columns</li>
-              <li><strong>Line numbers</strong> &mdash; lines are numbered 1, 2, 3&hellip; in the order the data path reaches them, per screen. The port each line plugs into shows in the Port column and on the unit labels. The data layout, cable diagram, and gear list all call a line the same thing</li>
+              <li><strong>Line numbers</strong> &mdash; lines are numbered 1, 2, 3&hellip; in the order the data path reaches them, per screen. The Data Line Map, cable diagram, and gear list all call a line the same thing, and the map&rsquo;s Port column shows which port it plugs into</li>
               <li><strong>Line colours</strong> &mdash; each line is coloured by the port it plugs into, so lines on the same port number share a colour</li>
             </ul>
             <p class="help-text"><strong>Assign Data Port</strong> &mdash; select panels and use the panel menu to set the processor, distribution box, and port for a line. The number you type is the port, not the line number. Processor and box accept a letter or a number, and Auto leaves the app to pick. The app warns before taking a port another line already holds, and other lines stay where they are when one port changes. Manual assignments drive the gear list counts.</p>
@@ -1162,7 +1162,7 @@
             <ul class="help-list">
               <li><strong>Standard</strong> &mdash; panel grid with checkerboard coloring; delete/restore panels and assign circuits, SOCAs, or data lines</li>
               <li><strong>Power</strong> &mdash; color-coded circuit distribution with SOCA outlines, labels, phase balance, and the circuit table</li>
-              <li><strong>Data</strong> &mdash; routing paths with line numbers, direction arrows, front/rear view, and the data line map</li>
+              <li><strong>Data</strong> &mdash; routing paths with port numbers, direction arrows, front/rear view, and the data line map</li>
               <li><strong>Structure</strong> &mdash; bumper positions, pickup weights, ground support hardware, and the red centre-of-wall mark</li>
             </ul>
             <p class="help-text"><strong>Select Mode</strong> &mdash; panel selection is off until you turn Select Mode on above the layout. This keeps scrolling and panning from selecting panels by accident, and it applies to the Standard, Power, Data, and Combined layouts. Bumpers have their own Select Mode in Structure.</p>
@@ -3238,7 +3238,7 @@
             </div>
           </div>
           <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Data Labels</span>
+            <span class="toggle-label toggle-label-block">Port Labels</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="dataLineLabelsBtn" onclick="toggleDataLineLabels()">Off</button>
           </div>
         </div>
@@ -3650,7 +3650,7 @@
             </div>
           </div>
           <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Data Labels</span>
+            <span class="toggle-label toggle-label-block">Port Labels</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataLineLabelsBtn" title="Applies to all selected screens" onclick="toggleCombinedDataLineLabels()">Off</button>
           </div>
           <div class="flex-noshrink">
@@ -3986,7 +3986,7 @@
         </div>
         <div class="canvas-toolbar-group">
           <span class="canvas-toolbar-label">&nbsp;</span>
-          <button type="button" class="toggle-btn" id="canvasDataLabelsBtn" onclick="toggleCanvasDataLabels()">Data Labels</button>
+          <button type="button" class="toggle-btn" id="canvasDataLabelsBtn" onclick="toggleCanvasDataLabels()">Port Labels</button>
         </div>
         <div class="toolbar-break toolbar-break-always"></div>
         <div class="canvas-toolbar-group toolbar-format" style="display:none;">
@@ -4200,8 +4200,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.303';
-const APP_CHANGELOG = 'Match data label sizes in Combined and make Flip turn drawn data lines round';
+const APP_VERSION = '2.11.304';
+const APP_CHANGELOG = 'Show port numbers on the data layouts and keep their size the same without redundancy';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

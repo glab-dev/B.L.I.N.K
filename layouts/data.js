@@ -447,30 +447,31 @@ function computeDataLineEndpoints(groups, sortedDataLines, flip, drawnLines) {
   });
 }
 
-// The start labels on a screen's panels: "N" where a line's main lands, "NB" for its backup.
-// Map("c,r" -> { text, backup }). shown(line) gives the number a line is labelled with.
-function dataStartLabels(endpoints, shown, redundancy) {
+// The labels on the panels a screen's main and backup cables land on: the ports they plug into
+// (dataPortLabels). Map("c,r" -> { text, backup })
+function dataStartLabels(screenId, endpoints, redundancy) {
   const labels = new Map();
   endpoints.forEach(ep => {
     const mKey = ep.main ? `${ep.main.c},${ep.main.r}` : null;
     const bKey = (redundancy && ep.backup) ? `${ep.backup.c},${ep.backup.r}` : null;
-    const number = shown(ep.line);
+    const ports = dataPortLabels(screenId, ep.line);
     if(mKey && mKey === bKey) {
-      labels.set(mKey, { text: `${number}/${number}B`, backup: false }); // single-panel line shares the panel
+      labels.set(mKey, { text: `${ports.main}/${ports.backup}`, backup: false }); // single-panel line shares the panel
       return;
     }
-    if(mKey) labels.set(mKey, { text: `${number}`, backup: false });
-    if(bKey) labels.set(bKey, { text: `${number}B`, backup: true });
+    if(mKey) labels.set(mKey, { text: ports.main, backup: false });
+    if(bKey) labels.set(bKey, { text: ports.backup, backup: true });
   });
   return labels;
 }
 
 // One font size for all the start labels, so they match: based on the smallest labelled panel (so
-// none overflow vertically), then shrunk to fit the widest label. labels: [{ text, h }], h being
-// the panel's height, and heightShare how much of it the font size may take.
+// none overflow vertically), then shrunk to fit the widest label. Mains count as if they had the
+// backups' B, so the size stays the same with redundancy off. labels: [{ text, h }], h being the
+// panel's height, and heightShare how much of it the font size may take.
 function dataStartLabelSize(ctx, labels, panelWidth, heightShare) {
   let size = Math.floor(Math.min(...labels.map(l => l.h)) * (heightShare || 0.5));
-  const widest = () => { ctx.font = `bold ${size}px Arial`; return Math.max(...labels.map(l => ctx.measureText(l.text).width)); };
+  const widest = () => { ctx.font = `bold ${size}px Arial`; return Math.max(...labels.map(l => ctx.measureText(l.text.replace(/B?$/, 'B')).width)); };
   while(size > 8 && widest() > panelWidth * 0.85) size -= 1;
   return size;
 }
@@ -488,8 +489,7 @@ function drawDataOverlay(ctx, o) {
     offsetX, offsetY, rearView, flip, showArrows, showLabels, redundancy,
     panelFontSize, arrowLineWidth, arrowHeadSize, lightDeletedPanels, skipDeletedPanels
   } = o;
-  // Optional Map(trueLine -> displayed number). The data layout numbers lines by
-  // the port they land on; without it the raw line numbers are used.
+  // Optional Map(trueLine -> displayed number), without which the raw line numbers are used
   const _lineDisplay = (o.lineDisplay instanceof Map) ? o.lineDisplay : null;
   const _shown = (line) => (_lineDisplay && _lineDisplay.has(line)) ? _lineDisplay.get(line) : line;
   // Colour follows the port a line plugs into, falling back to its shown number
@@ -510,13 +510,13 @@ function drawDataOverlay(ctx, o) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // When the overlay toggle is on, map each start panel to its label ("N" main / "NB" backup).
+  // When the overlay toggle is on, map each start panel to its port label ("N" main / "NB" backup).
   // Print modes (eco/greyscale PDF) convert label colors like the panel fills do.
   const _printColor = (h) => (typeof greyscalePrintMode !== 'undefined' && greyscalePrintMode) ? toGreyscale(h)
                    : ((typeof ecoPrintMode !== 'undefined' && ecoPrintMode) ? toPastelColor(h) : h);
   const MAIN_LABEL_COLOR = _printColor('#10b981');   // app green (--primary)
   const BACKUP_LABEL_COLOR = _printColor('#d27fc7'); // muted magenta (same tone family)
-  const lineLabelMap = showLabels ? dataStartLabels(endpoints, _shown, redundancy) : new Map();
+  const lineLabelMap = showLabels ? dataStartLabels(o.screenId, endpoints, redundancy) : new Map();
 
   // Draw all panels first (including deleted)
   for(let c=0;c<pw;c++){
@@ -731,6 +731,7 @@ function renderDataLayout(params) {
   }
 
   drawDataOverlay(ctx, {
+    screenId: currentScreenId,
     groups, sortedDataLines, drawnLines, endpoints: dataLineEndpoints,
     lineDisplay: (typeof dataPortLineDisplayMap === 'function') ? dataPortLineDisplayMap(currentScreenId) : null,
     linePorts: (typeof dataPortLinePortMap === 'function') ? dataPortLinePortMap(currentScreenId) : null,

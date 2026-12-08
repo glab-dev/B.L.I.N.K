@@ -2901,12 +2901,11 @@ function combinedDataRunPaths(screenDimensions, panelSize, topPadding) {
   }).filter(Boolean);
 }
 
-// One size for the line labels on all the screens shown, or 0 when none has them on
+// One size for the port labels on all the screens shown, or 0 when none has them on
 function combinedDataLabelSize(ctx, screenDimensions, panelSize) {
   const labels = screenDimensions.filter(dim => dim.data.dataLineLabels).flatMap(({ screenId, data }) => {
-    const numbers = dataPortLineDisplayMap(screenId);
     const geo = combinedRowGeometry(data, panelSize);
-    return [...dataStartLabels(screenDataLineDestinations(data).endpoints, line => numbers.get(line) || line, !!data.redundancy)]
+    return [...dataStartLabels(screenId, screenDataLineDestinations(data).endpoints, !!data.redundancy)]
       .map(([key, label]) => ({ text: label.text, h: geo.rowH(Number(key.split(',')[1])) }));
   });
   return labels.length ? dataStartLabelSize(ctx, labels, panelSize, 0.7) : 0; // these panels are small, so fill more of them
@@ -3566,6 +3565,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.restore();
 
     const portLabelBoxes = drawDataOverlay(ctx, {
+      screenId,
       groups, sortedDataLines, drawnLines, endpoints,
       drawDrawnPaths: () => drawCombinedDataRuns(ctx, runPaths, panelSize, screenId),
       deletedPanels: screenDeletedPanels,

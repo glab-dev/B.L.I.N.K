@@ -248,16 +248,16 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       const piece = pieceOf.get(ln);
       const ends = piece ? drawnPieceEnds(piece, grp) : { main: flip ? last : first, backup: flip ? first : last };
       const mainP = ends.main, backupP = ends.backup;
-      const lineNum = shownLineFor(ln);
+      const ports = dataPortLabelsAtPanel(screen.id, (first.col + (data.splitColOffset || 0)) + ',' + (first.row + (data.splitRowOffset || 0)));
       const mainColor = noPortFor(ln) ? NO_PORT_COLOR : lineColorFor(colorNumFor(ln) - 1); // resistor colour, by port
       const backupColor = lightenHexCanvas(mainColor, 0.5); // muted/lighter shade
       const mKey = mainP ? mainP.col + ',' + mainP.row : null;
       const bKey = (redundancy && backupP) ? (backupP.col + ',' + backupP.row) : null;
       if(bKey && bKey === mKey) {
-        badges.push({ c: mainP.col, r: mainP.row, text: lineNum + '/' + lineNum + 'B', color: mainColor });
+        badges.push({ c: mainP.col, r: mainP.row, text: ports.main + '/' + ports.backup, color: mainColor });
       } else {
-        if(mKey) badges.push({ c: mainP.col, r: mainP.row, text: String(lineNum), color: mainColor });
-        if(bKey) badges.push({ c: backupP.col, r: backupP.row, text: lineNum + 'B', color: backupColor });
+        if(mKey) badges.push({ c: mainP.col, r: mainP.row, text: ports.main, color: mainColor });
+        if(bKey) badges.push({ c: backupP.col, r: backupP.row, text: ports.backup, color: backupColor });
       }
     });
     if(badges.length) {

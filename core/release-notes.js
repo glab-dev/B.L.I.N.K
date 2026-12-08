@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.304', date: '2026-12-07', notes: 'Show port numbers on the data layouts and keep their size the same without redundancy' },
   { version: '2.11.303', date: '2026-12-07', notes: 'Match data label sizes in Combined and make Flip turn drawn data lines round' },
   { version: '2.11.302', date: '2026-12-07', notes: 'Put the open block on the bottom row of tabs on phones' },
   { version: '2.11.301', date: '2026-12-07', notes: 'Sharpen the PDF preview text and the Standard and Cabling drawings' },

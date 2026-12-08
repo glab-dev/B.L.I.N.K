@@ -564,23 +564,31 @@ test.describe('Combined View @comprehensive @desktop', () => {
       expect(await evalIn(page, state)).toEqual(drawn);
     });
 
-    test('should label the lines in one size on every screen', async ({ page }) => {
-      const fonts = await evalIn(page, `(() => {
-        startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0', 'screen_2:0,1'], null);
-        Object.values(screens).forEach(s => { s.data.redundancy = true; s.data.dataLineLabels = true; });
-        redundancyEnabled = dataLineLabelsEnabled = true;
+    test('should label the panels with ports, in one size on every screen and with redundancy on or off', async ({ page }) => {
+      const labels = (redundancy: boolean) => evalIn(page, `(() => {
+        Object.values(screens).forEach(s => Object.assign(s.data, { processor: 'Brompton_S8', redundancy: ${redundancy}, dataLineLabels: true }));
+        document.getElementById('processor').value = 'Brompton_S8';
+        redundancyEnabled = ${redundancy};
+        dataLineLabelsEnabled = true;
+        dataUnitLabelsEnabled = false;
+        calculate();
         const ctx = document.getElementById('combinedDataCanvas').getContext('2d');
         const seen = [];
-        const stroke = ctx.strokeText;
-        ctx.strokeText = function(text) { if(/^\\d+B?$/.test(text)) seen.push(ctx.font); return stroke.apply(ctx, arguments); };
-        calculate();
-        seen.length = 0;
+        ctx.strokeText = function(text) { if(/^[0-9]+B?$/.test(text)) seen.push([text, ctx.font]); };
         redrawCombinedCanvas('combinedDataCanvas');
         delete ctx.strokeText;
-        return seen;
+        return { texts: seen.map(s => s[0]).sort(), fonts: [...new Set(seen.map(s => s[1]))] };
       })()`);
-      expect(fonts.length).toBeGreaterThan(2);
-      expect(new Set(fonts).size).toBe(1);
+      await evalIn(page, `dataRuns = []; ['screen_1', 'screen_2'].forEach(id => { const d = screens[id].data; const keys = [];
+        for(let c = 0; c < d.panelsWide; c++) for(let r = 0; r < d.panelsHigh; r++) keys.push(id + ':' + c + ',' + (c % 2 ? d.panelsHigh - 1 - r : r));
+        startDataRun(keys, null); }); recalculateCombinedScreens(Object.keys(screens))`);
+      // An S8 loops each main back to the port after it
+      const on = await labels(true);
+      expect(on.texts).toEqual(['1', '2B', '3', '4B']);
+      expect(on.fonts.length).toBe(1);
+      const off = await labels(false);
+      expect(off.texts).toEqual(['1', '2']);
+      expect(off.fonts).toEqual(on.fonts);
     });
 
     test('should start each block on its own distribution box', async ({ page }) => {

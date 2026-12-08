@@ -1170,6 +1170,19 @@ function dataLineDestinationParts(screenId, line) {
   }
 }
 
+// What a line's two ends are labelled with on the data layouts and the canvas: the port each plugs
+// into, the backup's with a B. A line with no port shows a dash.
+function dataPortLabels(screenId, line) {
+  const dest = dataLineDestinationParts(screenId, line);
+  const main = (dest && dest.port) || '–';
+  return { main: String(main), backup: ((dest && dest.backupPort) || main) + 'B' };
+}
+
+// The same, for the line a panel ("c,r" on the whole screen) is on
+function dataPortLabelsAtPanel(screenId, key) {
+  return dataPortLabels(screenId, screenLineLabels(screenId).panelLine.get(key));
+}
+
 // Short model code for a processor type: the brand and any trailing words dropped,
 // so "Brompton SX40" reads as SX40 and "NovaStar MX40 Pro" as MX40. The processor-side
 // counterpart of shortDistBoxCode().

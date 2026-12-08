@@ -985,7 +985,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
   var runLabelLineH = runLabelFont + 3;
   var dimRowsPx = 2 * (3 * runLabelLineH + 4) + 12;
   var belowFloorPx = floorBandPx + dimRowsPx;
-  var dpr = window.devicePixelRatio || 1;
+  var dpr = Math.max(window.devicePixelRatio || 1, combinedPrintScale);
   var legendExtra = isSmall ? 20 : 0;
   // A stretched wall-to-floor gap (shelf headroom) adds height the feet-based figure
   // does not know about

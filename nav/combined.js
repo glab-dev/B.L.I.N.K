@@ -2490,9 +2490,11 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
   const adjustedWidth = Math.max(canvasWidth * zoomFactor, contentWidth);
   const adjustedHeight = Math.max(canvasHeight * zoomFactor, contentHeight);
 
-  canvas.width = adjustedWidth;
-  canvas.height = adjustedHeight;
+  const printScale = combinedPrintScale || 1;
+  canvas.width = adjustedWidth * printScale;
+  canvas.height = adjustedHeight * printScale;
   const ctx = canvas.getContext('2d');
+  ctx.scale(printScale, printScale);
 
   // Background — white in eco/greyscale print mode, black in normal mode
   ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode) ? '#ffffff' : '#000';
@@ -2640,10 +2642,18 @@ function renderCombinedStandardLayout(screenDimensions, canvasWidth, canvasHeigh
         ctx.textBaseline = 'middle';
 
         const printMode = ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode;
-        // Shadow for legibility over the panels
-        ctx.fillStyle = printMode ? 'rgba(255,255,255,0.85)' : 'rgba(0,0,0,0.8)';
-        ctx.fillText(screen.name, labelX + 2, labelY + 2);
-        ctx.fillText(screen.name, labelX - 1, labelY + 1);
+        if(printMode) {
+          // An even outline, as offset copies look blurry on paper
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 4;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(screen.name, labelX, labelY);
+        } else {
+          // Shadow for legibility over the panels
+          ctx.fillStyle = 'rgba(0,0,0,0.8)';
+          ctx.fillText(screen.name, labelX + 2, labelY + 2);
+          ctx.fillText(screen.name, labelX - 1, labelY + 1);
+        }
         // Label text on top
         ctx.fillStyle = printMode ? '#000' : '#FFFF00';
         ctx.fillText(screen.name, labelX, labelY);

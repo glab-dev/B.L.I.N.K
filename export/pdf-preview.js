@@ -591,7 +591,7 @@ function _ppRenderPdfToContainer(blob, savedScrollY, onDone) {
   }
 
   const myToken = ++_ppRenderToken;
-  const cssWidth = Math.min(Math.max(scroll.clientWidth - 24, 200), 1000);
+  const cssWidth = Math.min(Math.max(scroll.clientWidth - 24 - 4, 200), 1000); // 4: the pages' border
   const devicePx = Math.min(window.devicePixelRatio || 1, 2);
 
   blob.arrayBuffer().then(function(buf) {
@@ -616,10 +616,12 @@ function _ppRenderPdfToContainer(blob, savedScrollY, onDone) {
           const renderScale = cssScale * devicePx;
           const viewport = page.getViewport({ scale: renderScale });
           const canvas = document.createElement('canvas');
-          canvas.width  = Math.ceil(viewport.width);
-          canvas.height = Math.ceil(viewport.height);
-          canvas.style.width  = cssWidth + 'px';
-          canvas.style.height = Math.round(unscaled.height * cssScale) + 'px';
+          canvas.width  = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          // Shown at exactly the size it is drawn, border outside, or the text goes blurry
+          canvas.style.boxSizing = 'content-box';
+          canvas.style.width  = canvas.width / devicePx + 'px';
+          canvas.style.height = canvas.height / devicePx + 'px';
           canvas.style.boxShadow = '0 2px 8px rgba(0,0,0,0.4)';
           canvas.style.background = '#fff';
           const ctx = canvas.getContext('2d');

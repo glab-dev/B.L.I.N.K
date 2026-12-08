@@ -63,6 +63,22 @@ test.describe('PDF report by block', () => {
     expect(await evalIn(page, view)).toBe(before); // the Combined view is left as it was
   });
 
+  test('shows the preview pages at exactly the size they are drawn, so text stays sharp', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'phones export without the preview');
+    await setup(page, 2);
+    await evalIn(page, 'openPrintPreview()');
+    await expect(page.locator('#pdfPreviewPages canvas').first()).toBeVisible({ timeout: 30000 });
+    const pages = await evalIn(page, `[...document.querySelectorAll('#pdfPreviewPages canvas')].map(c => [c.clientWidth * devicePixelRatio - c.width, c.clientHeight * devicePixelRatio - c.height])`);
+    for (const off of pages) expect(off).toEqual([0, 0]);
+  });
+
+  test('draws the Standard layout for print in as much detail as the Power layout', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'phones draw at half the detail');
+    await setup(page, 1);
+    const widths = await evalIn(page, `(() => { const images = Object.values(pdfCaptureBlocks())[0]; return [images.standard.width, images.power.width]; })()`);
+    expect(Math.abs(widths[0] - widths[1])).toBeLessThan(20);
+  });
+
   test('lists screens by name within each block, wherever they are placed', async ({ page }) => {
     await AppHelpers.setupAppWithDimensions(page, 4, 3);
     await evalIn(page, `['screen_2', 'screen_3', 'screen_4'].forEach(() => addNewScreen());

@@ -695,7 +695,7 @@ function buildDrawnDataLines() {
 }
 
 // Flip swaps a drawn line's ends and keeps its number and port. The line follows the screen it was
-// drawn from; shareDataFlip() keeps the others it runs through the same.
+// drawn from; shareOnDataLines() keeps the others it runs through the same.
 function isDataRunFlipped(run) {
   const screen = screens[splitJoinedPanelRef(run.panels[0]).screenId];
   return !!(screen && screen.data.dataFlip);
@@ -707,14 +707,15 @@ function dataRunSignalPath(run) {
   return isDataRunFlipped(run) ? path.reverse() : path;
 }
 
-// Give every screen on this one's drawn lines, and on theirs, the same Flip
-function shareDataFlip(screenId) {
+// A drawn line is flipped, or has a backup, as a whole: give every screen on this one's drawn
+// lines, and on theirs, its setting (key: 'dataFlip' or 'redundancy')
+function shareOnDataLines(screenId, key) {
   const ids = new Set([screenId]);
   for(const id of ids) { // also goes over the ones added on the way
     dataRuns.map(run => run.panels.map(ref => splitJoinedPanelRef(ref).screenId)).filter(on => on.includes(id))
       .forEach(on => on.forEach(other => ids.add(other)));
   }
-  ids.forEach(id => { if(screens[id]) screens[id].data.dataFlip = screens[screenId].data.dataFlip; });
+  ids.forEach(id => { if(screens[id]) screens[id].data[key] = screens[screenId].data[key]; });
 }
 
 // The panels a piece's main and backup cables land on, null when that end is on another screen.

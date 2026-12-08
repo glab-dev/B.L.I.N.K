@@ -192,6 +192,7 @@ function buildGearListData(screenIds) {
 
   // === PROCESSOR GROUPS ===
   const processorGroups = {};
+  const redundancyOf = dataRedundancyByScreen(screenIds.filter(id => screens[id] && screens[id].data));
   screenIds.forEach(sid => {
     const sc = screens[sid];
     if(!sc || !sc.data) return;
@@ -201,24 +202,29 @@ function buildGearListData(screenIds) {
     if(!processorGroups[procType]) {
       processorGroups[procType] = {
         screens: [], totalMainPorts: 0, totalPixels: 0,
-        hasAnyRedundancy: false, hasAnyProcessorRedundancy: false, hasAnyIndirectMode: false,
-        directMainPorts: 0, indirectMainPorts: 0,
+        hasAnyProcessorRedundancy: false, hasAnyIndirectMode: false,
+        sizes: new Map(),
         firstScreenId: sid, firstScreenName: sc.name
       };
     }
     processorGroups[procType].screens.push({ screenId: sid, mainPorts: dl, totalPixels: cd.totalPixels || 0 });
     processorGroups[procType].totalMainPorts += dl;
     processorGroups[procType].totalPixels += (cd.totalPixels || 0);
-    if(sc.data.redundancy) processorGroups[procType].hasAnyRedundancy = true;
+    // Screens with and without redundancy are on separate processors, so they're sized apart
+    const sizes = processorGroups[procType].sizes;
+    if(!sizes.has(redundancyOf.get(sid))) sizes.set(redundancyOf.get(sid), { screens: 0, pixels: 0, direct: 0, indirect: 0 });
+    const size = sizes.get(redundancyOf.get(sid));
+    size.screens++;
+    size.pixels += (cd.totalPixels || 0);
     if(sc.data.processorRedundancy) processorGroups[procType].hasAnyProcessorRedundancy = true;
     // Track ports per connection mode: a screen running direct plugs into the
     // processor while an indirect one goes through boxes, so one indirect screen
     // must not route the whole group through distribution boxes.
     if(sc.data.mx40ConnectionMode === 'indirect') {
       processorGroups[procType].hasAnyIndirectMode = true;
-      processorGroups[procType].indirectMainPorts += dl;
+      size.indirect += dl;
     } else {
-      processorGroups[procType].directMainPorts += dl;
+      size.direct += dl;
     }
   });
 
@@ -240,32 +246,17 @@ function buildGearListData(screenIds) {
     const directTopo = resolveProcessorTopology(procType, 'direct');
     const indirectTopo = resolveProcessorTopology(procType, 'indirect');
 
-    const directCounts = group.directMainPorts > 0 ? computeProcessorAndBoxCounts({
-      topology: directTopo,
-      mainPorts: group.directMainPorts,
-      totalPixels: group.totalPixels,
-      hasRedundancy: group.hasAnyRedundancy,
-      screenCount: group.screens.length
-    }) : { processorCount: 0, distBoxCount: 0, distBoxName: '' };
-
-    const indirectCounts = group.indirectMainPorts > 0 ? computeProcessorAndBoxCounts({
-      topology: indirectTopo,
-      mainPorts: group.indirectMainPorts,
-      totalPixels: group.totalPixels,
-      hasRedundancy: group.hasAnyRedundancy,
-      screenCount: group.screens.length
-    }) : { processorCount: 0, distBoxCount: 0, distBoxName: '' };
+    const directCounts = countsByRedundancy(directTopo, group.sizes, 'direct');
+    const indirectCounts = countsByRedundancy(indirectTopo, group.sizes, 'indirect');
 
     const counts = {
       processorCount: Math.max(
         directCounts.processorCount + indirectCounts.processorCount,
         planned ? planned.procCount : 0
       ),
-      // The plan counts MAIN boxes; when boxes pair off for backup each one has a
-      // backup box too, the same doubling computeProcessorAndBoxCounts() applies
       distBoxCount: Math.max(
         directCounts.distBoxCount + indirectCounts.distBoxCount,
-        planned ? planned.boxCount * ((group.hasAnyRedundancy && directTopo.backupMode === 'paired_boxes') ? 2 : 1) : 0
+        planned ? planned.boxTotal : 0
       ),
       distBoxName: indirectCounts.distBoxName || directCounts.distBoxName
     };

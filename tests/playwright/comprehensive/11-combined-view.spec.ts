@@ -591,6 +591,36 @@ test.describe('Combined View @comprehensive @desktop', () => {
       expect(off.fonts).toEqual(on.fonts);
     });
 
+    test('should let each block follow its own redundancy setting', async ({ page }) => {
+      // Two lines on each screen, on S8s: four mains with backups fit on one
+      await evalIn(page, `Object.values(screens).forEach(s => Object.assign(s.data, { processor: 'Brompton_S8', redundancy: true }));
+        document.getElementById('processor').value = 'Brompton_S8'; redundancyEnabled = true;
+        ['screen_1', 'screen_2'].forEach(id => [0, 1].forEach(c => startDataRun([id + ':' + c + ',0', id + ':' + c + ',1'], null)));
+        ['screen_1', 'screen_2'].forEach(id => { const d = screens[id].data; const keys = new Set();
+          for(let c = 0; c < d.panelsWide; c++) for(let r = 0; r < d.panelsHigh; r++) if(c > 1 || r > 1) keys.add(c + ',' + r);
+          d.deletedPanels = keys; if(id === currentScreenId) deletedPanels = new Set(keys); });
+        recalculateCombinedScreens(Object.keys(screens)); addCombinedBlock(); toggleCombinedScreen('screen_2')`);
+      const ports = `['screen_1', 'screen_2'].map(id => [...buildDataPortPlan().perScreen.get(id).values()].map(d => [d.proc, d.port, d.backup && d.backup.port]))`;
+      const processors = `buildGearListData(Object.keys(screens)).processorGroups.Brompton_S8.processorCount`;
+      const bothOn = [[[1, 1, 2], [1, 3, 4]], [[1, 5, 6], [1, 7, 8]]];
+      expect(await evalIn(page, ports)).toEqual(bothOn);
+
+      await page.locator('#combinedDataRedundancyBtn').click(); // the open block: screen_2
+      expect(await evalIn(page, ports)).toEqual([[[1, 1, 2], [1, 3, 4]], [[2, 1, null], [2, 2, null]]]);
+      expect(await evalIn(page, processors)).toBe(2);
+      expect(await evalIn(page, `cachedDataPortPlan().perScreen.get('screen_2').values().next().value.proc`)).toBe(2); // and so on the drawing
+      await page.locator('#combinedDataRedundancyBtn').click();
+      expect(await evalIn(page, ports)).toEqual(bothOn);
+      expect(await evalIn(page, processors)).toBe(1);
+    });
+
+    test('should turn redundancy off for a whole drawn line from one of its screens', async ({ page }) => {
+      await evalIn(page, `Object.values(screens).forEach(s => { s.data.redundancy = true; }); redundancyEnabled = true;
+        startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0', 'screen_2:0,1'], null); recalculateCombinedScreens(Object.keys(screens));
+        switchAppMode('complex'); switchToScreen('screen_2'); toggleRedundancy()`);
+      expect(await evalIn(page, `['screen_1', 'screen_2'].map(id => screens[id].data.redundancy)`)).toEqual([false, false]);
+    });
+
     test('should start each block on its own distribution box', async ({ page }) => {
       const boxes = `['screen_1', 'screen_2'].map(id => { const d = [...buildDataPortPlan().perScreen.get(id).values()][0]; return [d.proc, d.box, d.port]; })`;
       await evalIn(page, `Object.values(screens).forEach(s => { s.data.processor = 'Brompton_SX40'; s.data.redundancy = true; });

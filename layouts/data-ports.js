@@ -203,6 +203,19 @@ function dataPortScreenIds() {
   return selected.concat(byTab.filter(id => !seen.has(id)));
 }
 
+// Which of these screens are on processors set up for redundancy: Map(screenId -> true / false).
+// A processor is redundant or it isn't, so one screen with it on takes in every screen it could
+// share one with: its own block's when there are several blocks, the whole show's otherwise.
+// Blocks with different settings don't share processors.
+function dataRedundancyByScreen(screenIds) {
+  const groupOf = id => {
+    const block = combinedBlocks.length > 1 ? combinedBlockOf(id) : null;
+    return (screens[id].data.processor || 'Brompton_SX40') + '|' + (block ? block.id : '-');
+  };
+  const on = new Set(screenIds.filter(id => (liveScreenData(id) || screens[id].data).redundancy).map(groupOf));
+  return new Map(screenIds.map(id => [id, on.has(groupOf(id))]));
+}
+
 // The whole rig's data port plan.
 // liveOverride = { screenId, lines, explicit } lets the open screen supply its live
 // grouping, since its saved data can lag the DOM (same trick sharedDistroLabelPlan
@@ -210,7 +223,10 @@ function dataPortScreenIds() {
 //
 // Returns:
 //   perScreen: Map<screenId, Map<lineNumber, { procType, proc, box, port }>>
-//   groups:    Map<procType, { procCount, boxCount, distBoxName, usesDistBox }>
+//   groups:    Map<procType, { procCount, boxCount, boxTotal, singleBoxes, procRedundant, distBoxName, usesDistBox }>
+//              boxCount is the boxes with mains, boxTotal adds the ones paired off for backup,
+//              singleBoxes is how many are on processors without redundancy, and procRedundant
+//              says which processors have it: Map(proc -> true / false)
 //   conflicts: [{ procType, proc, box, port, a:{screenId,line}, b:{screenId,line} }]
 //   overflows: [{ procType, proc, box, capacity, assigned }]
 function buildDataPortPlan(liveOverride) {
@@ -243,34 +259,35 @@ function buildDataPortPlan(liveOverride) {
     // indirect screen drag every other screen onto distribution boxes.
     const indirect = info.connectionMode === 'indirect';
     const bucketKey = procType + '|' + (indirect ? 'indirect' : 'direct');
-    if(!buckets.has(bucketKey)) buckets.set(bucketKey, { procType: procType, indirect: indirect, redundant: false, entries: [] });
-    const bucket = buckets.get(bucketKey);
-    // Any redundant screen makes the whole bucket redundant, matching the
-    // hasAnyRedundancy OR in core/gear-data.js.
-    if(data.redundancy) bucket.redundant = true;
-    bucket.entries.push({ screenId: id, info: info });
+    if(!buckets.has(bucketKey)) buckets.set(bucketKey, { procType: procType, indirect: indirect, entries: [] });
+    buckets.get(bucketKey).entries.push({ screenId: id, info: info });
   });
 
   buckets.forEach((bucket, bucketKey) => {
     const procType = bucket.procType;
     const topology = resolveProcessorTopology(procType, bucket.indirect ? 'indirect' : 'direct');
     const usesDistBox = topology.usesDistBox;
-    const redundant = bucket.redundant;
-    const pairedBoxes = redundant && topology.backupMode === 'paired_boxes';
-    const pairedPorts = redundant && topology.backupMode === 'paired_ports';
-    // Usable MAIN capacity. With paired ports half of them are loop-backs, so only
-    // every other port can take a main; with paired boxes the whole box pairs off
-    // instead and its port count is untouched.
-    const capacity = Math.max(1, mainPortsPerUnit(topology, redundant));
+    const redundancy = dataRedundancyByScreen(bucket.entries.map(entry => entry.screenId));
+    // Set for the screen being placed, by startScreen()
+    let redundant, pairedBoxes, pairedPorts, capacity;
+    function startScreen(screenId) {
+      redundant = redundancy.get(screenId);
+      pairedBoxes = redundant && topology.backupMode === 'paired_boxes';
+      pairedPorts = redundant && topology.backupMode === 'paired_ports';
+      // Usable MAIN capacity. With paired ports half of them are loop-backs, so only
+      // every other port can take a main; with paired boxes the whole box pairs off
+      // instead and its port count is untouched.
+      capacity = Math.max(1, mainPortsPerUnit(topology, redundant));
+    }
+    // The processors in use, and whether each is redundant. Redundancy wins when both kinds
+    // of screen were put on one by hand.
+    const procRedundant = new Map();
+    const holdProc = proc => procRedundant.set(proc, redundant || !!procRedundant.get(proc));
+    const isOtherKindOfProc = proc => procRedundant.has(proc) && procRedundant.get(proc) !== redundant;
     const boxesPerProc = Math.max(1, usesDistBox ? topology.boxesPerProcessor : 1);
 
     // Physical port for the Nth main on a unit: 1,3,5... when ports pair off.
     const physicalPort = (ordinal) => pairedPorts ? (ordinal * 2 - 1) : ordinal;
-    // Main-box ordinal for a box index: with paired boxes, mains sit on the odd
-    // indices (A,C = 1,3), so index 3 is the SECOND main box. Counts must report
-    // ordinals, not raw indices, or the explicit floor downstream inflates.
-    const boxOrdinal = (boxIdx) => pairedBoxes ? Math.ceil(boxIdx / 2) : boxIdx;
-
     // slotKey -> Set of PHYSICAL ports already taken on that unit.
     // An explicitly assigned line keeps its own number as the port: if you patch
     // line 6 to XD A, it lands on XD A port 6. Auto lines fill whatever is left,
@@ -315,6 +332,7 @@ function buildDataPortPlan(liveOverride) {
     // Only fully-specified destinations claim here; partial ones resolve in pass 2.
     const claimedPorts = new Map(); // "screenId|line" -> { proc, box, port }
     bucket.entries.forEach(entry => {
+      startScreen(entry.screenId);
       const portFixed = entry.info.portFixed || new Map();
       entry.info.lines.forEach(line => {
         if(entry.info.unassigned && entry.info.unassigned.has(line)) return;
@@ -325,6 +343,7 @@ function buildDataPortPlan(liveOverride) {
         // The typed port when there is one, otherwise the line's own number
         const port = portFixed.has(line) ? portFixed.get(line) : line;
         portsOn(dest.proc, box).add(port);
+        holdProc(dest.proc);
         markBlock(entry.screenId, dest.proc, box);
         claimedPorts.set(entry.screenId + '|' + line, { proc: dest.proc, box: box, port: port });
       });
@@ -350,6 +369,7 @@ function buildDataPortPlan(liveOverride) {
       const firstProc = pinProc !== null ? pinProc : 1;
       const lastProc = pinProc !== null ? pinProc : 1000;
       for(let proc = firstProc; proc <= lastProc; proc++) {
+        if(pinProc === null && isOtherKindOfProc(proc)) continue;
         for(let i = 0; i < boxes.length; i++) {
           const used = portsOn(proc, boxes[i]);
           if(used.size < capacity && !used.has(port)) return { proc: proc, box: boxes[i] };
@@ -361,6 +381,7 @@ function buildDataPortPlan(liveOverride) {
     }
 
     bucket.entries.forEach(entry => {
+      startScreen(entry.screenId);
       const portFixed = entry.info.portFixed || new Map();
       const partOf = entry.info.partOf || null;
       entry.info.lines.forEach(line => {
@@ -381,13 +402,16 @@ function buildDataPortPlan(liveOverride) {
         if(pairedBoxes && pinBox !== null && pinBox % 2 === 0) return;
         const slot = unitForFixedPort(port, pinProc, pinBox);
         portsOn(slot.proc, slot.box).add(port);
+        holdProc(slot.proc);
         claimedPorts.set(key, { proc: slot.proc, box: slot.box, port: port });
       });
     });
 
     // --- Pass 2: auto lines fill the remaining capacity, cursor running
-    // continuously across the whole bucket ---
+    // continuously across the whole bucket, with one cursor for the screens with
+    // redundancy and one for those without ---
     let curProc = 1, curBox = usesDistBox ? 1 : null;
+    const cursors = new Map([true, false].map(kind => [kind, { proc: curProc, box: curBox }]));
     function advance() {
       if(usesDistBox) {
         // Step by 2 when boxes pair off, so mains never land on B or D.
@@ -404,7 +428,7 @@ function buildDataPortPlan(liveOverride) {
     let inPart = false;
     function nextUnitWithRoom(screenId) {
       for(let guard = 0; guard < 100000; guard++) {
-        if(!inPart && partProcs.has(curProc)) {
+        if((!inPart && partProcs.has(curProc)) || isOtherKindOfProc(curProc)) {
           curProc++;
           if(usesDistBox) curBox = 1;
           continue;
@@ -427,6 +451,8 @@ function buildDataPortPlan(liveOverride) {
     }
 
     bucket.entries.forEach(entry => {
+      startScreen(entry.screenId);
+      ({ proc: curProc, box: curBox } = cursors.get(redundant));
       const lineMap = new Map();
       const partOf = entry.info.partOf || null;
       let lastPart = null;
@@ -456,6 +482,7 @@ function buildDataPortPlan(liveOverride) {
               const pinBox = usesDistBox ? ((pin && pin.box !== null) ? pin.box : curBox) : null;
               const typedPort = entry.info.portFixed.get(partLine);
               portsOn(pinProc, pinBox).add(typedPort);
+              holdProc(pinProc);
               claimedPorts.set(partKey, { proc: pinProc, box: pinBox, port: typedPort });
             });
           }
@@ -480,6 +507,7 @@ function buildDataPortPlan(liveOverride) {
         const box = usesDistBox ? ((dest && dest.box !== null) ? dest.box : slot.box) : null;
         const port = nextFreePortOn(proc, box);
         portsOn(proc, box).add(port);
+        holdProc(proc);
         markBlock(entry.screenId, proc, box);
         lineMap.set(line, { procType: procType, groupKey: bucketKey, proc: proc, box: box,
                             port: port, explicit: false,
@@ -492,6 +520,7 @@ function buildDataPortPlan(liveOverride) {
         curBox = afterFirstPart.box;
         inPart = false;
       }
+      cursors.set(redundant, { proc: curProc, box: curBox });
       perScreen.set(entry.screenId, lineMap);
     });
 
@@ -503,6 +532,7 @@ function buildDataPortPlan(liveOverride) {
     // rig total is the per-processor maximum summed over the processors in use.
     let procCount = 0;
     const maxBoxPerProc = new Map();
+    const boxesPairOff = proc => procRedundant.get(proc) && topology.backupMode === 'paired_boxes';
     occupancy.forEach((usedSet, k) => {
       const used = usedSet.size;
       if(!used) return;
@@ -511,25 +541,35 @@ function buildDataPortPlan(liveOverride) {
       const box = parts[1] === '-' ? null : (parseInt(parts[1]) || 0);
       if(proc > procCount) procCount = proc;
       if(usesDistBox && box !== null) {
-        const ord = boxOrdinal(box);
+        // With paired boxes, mains sit on the odd indices (A,C = 1,3), so index 3 is the
+        // SECOND main box. Counts must report that, not raw indices, or the explicit floor
+        // downstream inflates.
+        const ord = boxesPairOff(proc) ? Math.ceil(box / 2) : box;
         if(ord > (maxBoxPerProc.get(proc) || 0)) maxBoxPerProc.set(proc, ord);
       }
-      if(used > capacity) {
+      const unitCapacity = Math.max(1, mainPortsPerUnit(topology, procRedundant.get(proc)));
+      if(used > unitCapacity) {
         overflows.push({ procType: procType, proc: proc, box: box,
-                         capacity: capacity, assigned: used });
+                         capacity: unitCapacity, assigned: used });
       }
     });
-    let boxCount = 0;
-    maxBoxPerProc.forEach(maxBox => { boxCount += maxBox; });
+    let boxCount = 0, boxTotal = 0, singleBoxes = 0;
+    maxBoxPerProc.forEach((maxBox, proc) => {
+      boxCount += maxBox;
+      boxTotal += maxBox * (boxesPairOff(proc) ? 2 : 1);
+      if(!procRedundant.get(proc)) singleBoxes += maxBox;
+    });
 
     groups.set(bucketKey, {
       procType: procType,
       procCount: procCount,
-      boxCount: usesDistBox ? boxCount : 0,
+      boxCount: boxCount,
+      boxTotal: boxTotal,
+      singleBoxes: singleBoxes,
+      procRedundant: procRedundant,
       distBoxName: usesDistBox ? topology.distBoxName : '',
       usesDistBox: usesDistBox,
-      boxLabelStyle: topology.boxLabelStyle,
-      redundant: redundant
+      boxLabelStyle: topology.boxLabelStyle
     });
   });
 
@@ -559,7 +599,7 @@ function dataPortUnitAvailability(procType, proc, box, excludeScreenId, excludeL
   const plan = buildDataPortPlan();
   const topology = resolveProcessorTopology(procType, dataPortBucketIsIndirect(procType) ? 'indirect' : 'direct');
   const usesDistBox = topology.usesDistBox;
-  const redundant = dataPortBucketIsRedundant(procType);
+  const redundant = isDataProcessorRedundant(plan, excludeScreenId, proc);
   const targetGroupKey = procType + '|' + (dataPortBucketIsIndirect(procType) ? 'indirect' : 'direct');
   // Free MAIN ports only — offering a loop-back port as available would let the
   // user patch a main onto a backup.
@@ -601,13 +641,13 @@ function dataPortUnitAvailability(procType, proc, box, excludeScreenId, excludeL
   };
 }
 
-// True when any screen using this processor type has redundancy on — the same
-// rule core/gear-data.js applies when grouping.
-function dataPortBucketIsRedundant(procType) {
-  return dataPortScreenIds().some(id => {
-    const d = liveScreenData(id) || screens[id].data;
-    return (d.processor || 'Brompton_SX40') === procType && !!d.redundancy;
-  });
+// Is a processor one of this screen's type set up for redundancy? One not in use yet would
+// get the screen's own setting.
+function isDataProcessorRedundant(plan, screenId, proc) {
+  const data = liveScreenData(screenId) || screens[screenId].data;
+  const group = plan.groups.get((data.processor || 'Brompton_SX40') + '|' + (data.mx40ConnectionMode === 'indirect' ? 'indirect' : 'direct'));
+  return (group && group.procRedundant.has(proc)) ? group.procRedundant.get(proc)
+    : dataRedundancyByScreen(dataPortScreenIds()).get(screenId);
 }
 
 // True when any screen using this processor type is in indirect mode — the same
@@ -760,7 +800,7 @@ function dataPortAssignmentBlocker(screenId, panelKeys, topology, result) {
   if(!data) return null;
   const procType = data.processor || 'Brompton_SX40';
 
-  const redundant = dataPortBucketIsRedundant(procType);
+  const redundant = isDataProcessorRedundant(cachedDataPortPlan(), screenId, result.proc);
   return dataPortLoopbackBlocker(procType, topology, redundant, result.box, result.port);
 }
 
@@ -951,14 +991,16 @@ function applyDataPortAssignment(panelsByScreen, result) {
 // and indirect screens are separate signal paths, so their units add rather than
 // overlap.
 function dataPortGroupTotals(plan, procType) {
-  let procCount = 0, boxCount = 0, distBoxName = '';
+  let procCount = 0, boxCount = 0, boxTotal = 0, singleBoxes = 0, distBoxName = '';
   plan.groups.forEach(g => {
     if(g.procType !== procType) return;
     procCount += g.procCount;
     boxCount += g.boxCount;
+    boxTotal += g.boxTotal;
+    singleBoxes += g.singleBoxes;
     if(!distBoxName && g.distBoxName) distBoxName = g.distBoxName;
   });
-  return { procCount, boxCount, distBoxName };
+  return { procCount, boxCount, boxTotal, singleBoxes, distBoxName };
 }
 
 // Map of a screen's true data line numbers to the number each line is labelled with:

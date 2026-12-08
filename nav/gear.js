@@ -615,6 +615,10 @@ function calculateCabling(screenId) {
   // main trunk and a backup trunk.
   const pairedBoxes = resolveProcessorTopology(data.processor || 'Brompton_SX40', data.mx40ConnectionMode).backupMode === 'paired_boxes';
 
+  // How many of the boxes get a backup trunk: not the ones on processors without redundancy
+  const backedUpBoxes = redundancy
+    ? distributionBoxCount - dataPortGroupTotals(cachedDataPortPlan(), data.processor || 'Brompton_SX40').singleBoxes : 0;
+
   if(placement === 'wall' && hasDistBox) {
     // Main distribution box horizontal position
     let mainDistBoxPositionFt;
@@ -721,7 +725,7 @@ function calculateCabling(screenId) {
         type: mainType,
         label: isBackupBox ? 'backup' : 'main'
       });
-      if(pairedBoxes || !redundancy) continue;
+      if(pairedBoxes || b >= backedUpBoxes) continue;
       const backupType = backupTrunkFt > 200 ? 'fiber' : 'cat6a';
       distBoxCables.push({
         boxIndex: b + 1,
@@ -798,7 +802,7 @@ function calculateCabling(screenId) {
           pushTrunk(b, (redundancy && b >= distributionBoxCount / 2) ? 'backup' : 'main');
         } else {
           pushTrunk(b, 'main');
-          if(redundancy) pushTrunk(b, 'backup');
+          if(b < backedUpBoxes) pushTrunk(b, 'backup');
         }
       }
     }

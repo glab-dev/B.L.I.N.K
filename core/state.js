@@ -340,7 +340,7 @@ function toggleShowArrows() {
     if(flipBtn) flipBtn.classList.remove('active');
     if(screens[currentScreenId]) {
       screens[currentScreenId].data.dataFlip = false;
-      shareDataFlip(currentScreenId);
+      shareOnDataLines(currentScreenId, 'dataFlip');
     }
   }
   calculate();
@@ -353,7 +353,7 @@ function toggleDataFlip() {
   document.getElementById('dataFlipBtn').classList.toggle('active', dataFlipEnabled);
   if(screens[currentScreenId]) {
     screens[currentScreenId].data.dataFlip = dataFlipEnabled;
-    shareDataFlip(currentScreenId);
+    shareOnDataLines(currentScreenId, 'dataFlip');
   }
   calculate();
 }
@@ -391,8 +391,9 @@ function toggleRedundancy() {
   document.getElementById('redundancyBtn').classList.toggle('active', redundancyEnabled);
   if(screens[currentScreenId]) {
     screens[currentScreenId].data.redundancy = redundancyEnabled;
+    shareOnDataLines(currentScreenId, 'redundancy');
   }
-  calculate();
+  recalculateCombinedScreens(Object.keys(screens)); // ports, processors and boxes are shared by the whole show
 }
 
 // Processor Redundancy toggle

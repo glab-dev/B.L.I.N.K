@@ -1139,7 +1139,7 @@
             <p class="help-text"><strong>Assign Data Port</strong> &mdash; select panels and use the panel menu to set the processor, distribution box, and port for a line. The number you type is the port, not the line number. Processor and box accept a letter or a number, and Auto leaves the app to pick. The app warns before taking a port another line already holds, and other lines stay where they are when one port changes. Manual assignments drive the gear list counts.</p>
             <p class="help-text"><strong>Change a whole line</strong> &mdash; right-click the panel where a line starts and choose &ldquo;Change data line&hellip; (whole line)&rdquo; to select every panel on it and reassign it in one go.</p>
             <p class="help-text"><strong>No port</strong> &mdash; a line that lost its port to another line shows grey dashed panels and a red &ldquo;No port&rdquo; in the tables and PDF until you give it one.</p>
-            <p class="help-text">With Data Redundancy on, the map also shows each line&rsquo;s backup destination, and those loop-back ports appear in the PDF.</p>
+            <p class="help-text">With Data Redundancy on, the map also shows each line&rsquo;s backup destination, and those loop-back ports appear in the PDF. With several Combined blocks, each block follows its own setting, and blocks with different settings don&rsquo;t share a processor.</p>
           </div>
 
           <div class="help-complex-section" style="display: none;">
@@ -4210,8 +4210,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.306';
-const APP_CHANGELOG = 'Show white screen names on Combined cabling and hide the shared processor dropdown in Per Screen';
+const APP_VERSION = '2.11.307';
+const APP_CHANGELOG = 'Let each Combined block follow its own redundancy setting';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

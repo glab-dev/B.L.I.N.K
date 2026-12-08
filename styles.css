@@ -2506,22 +2506,7 @@ input[type="number"].canvas-size-prefilled,
 #combinedDataProcessorList {
   margin-bottom: 10px;
 }
-
-#combinedDataProcessorList .cdp-header {
-  font-family: 'Roboto Condensed', sans-serif;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: #888;
-  margin-bottom: 4px;
-}
-
-#combinedDataProcessorList .cdp-apply {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-}
+#combinedDataProcessorList:empty { margin-bottom: 0; }
 
 #combinedDataProcessorList .cdp-grid {
   display: grid;
@@ -2571,10 +2556,6 @@ input[type="number"].canvas-size-prefilled,
   border-radius: 0;
   box-shadow: 1px 1px 0px 0px rgba(0,0,0,1);
   box-sizing: border-box;
-}
-
-#combinedDataProcessorList .cdp-apply select {
-  max-width: 240px;
 }
 
 /* Compact Direct/Indirect toggle — the standard .slider-toggle-btn is 36px */
@@ -4481,10 +4462,6 @@ body.tab-reordering {
   #dataContent .layout-toggle-row { flex-wrap: wrap; row-gap: 10px; }
   /* Power toggles grew (SOCA + Phase Balance + Color by Leg) — wrap on mobile */
   #powerContent .layout-toggle-row { flex-wrap: wrap; row-gap: 10px; }
-  /* Same for the combined data toggles, so they don't force a horizontal scrollbar */
-  #combinedDataContent .layout-toggle-row { flex-wrap: wrap; row-gap: 10px; }
-  /* Combined power toggles gained Select Mode — wrap instead of overflowing on mobile */
-  #combinedPowerContent .layout-toggle-row { flex-wrap: wrap; row-gap: 10px; }
   /* One screen per row on phones — two cards side by side already fills the width */
   #combinedDataLineMap { grid-template-columns: 1fr; }
 }
@@ -7628,11 +7605,31 @@ input[type="number"].spare-qty-input::placeholder {
   margin: 0 0 0 6px;
   color: var(--primary);
 }
-/* Combined cabling: one row of cable distances per screen. As with the feed rows, the list
-   is the grid, so the columns line up; only the first row shows the column labels. */
+/* Combined cabling: units on the left, source feeds beside them. On desktop the feeds use
+   the same columns as the distances below (a 160px left column, then 110px fields), so
+   every box lines up; only the first feed shows the distance and signal headings. */
+@media (min-width: 769px) {
+  .combined-cabling-top {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr);
+    column-gap: 12px;
+    margin-bottom: 6px;
+  }
+  .combined-cabling-top .source-feed-list {
+    grid-template-columns: repeat(4, minmax(0, 110px)) 110px repeat(2, minmax(0, 110px));
+  }
+  .combined-cabling-top .source-feed-row label:nth-child(1) { grid-column: 1 / span 2; }
+  .combined-cabling-top .source-feed-row label:nth-child(2) { grid-column: 3 / span 2; }
+  .combined-cabling-top .source-feed-row:not(:first-child) label:not(:first-child) > span {
+    display: none;
+  }
+}
+/* Combined cabling: the All Screens row, and one row of cable distances per screen. As with
+   the feed rows, the list is the grid, so the columns line up; only the first row shows the
+   column labels. */
 .screen-cable-list {
   display: grid;
-  grid-template-columns: minmax(70px, auto) repeat(7, minmax(0, 110px));
+  grid-template-columns: 160px repeat(4, minmax(0, 110px)) 110px repeat(2, minmax(0, 110px));
   justify-content: start;
   gap: 8px 12px;
   align-items: end;
@@ -7651,7 +7648,19 @@ input[type="number"].spare-qty-input::placeholder {
 .screen-cable-row:not(:first-child) label > span {
   display: none;
 }
+.screen-cable-all {
+  grid-column: 1;
+}
+#combinedCablingPerScreenBtn {
+  width: 138px; /* as wide as the Cable Units toggle above it */
+  white-space: nowrap;
+}
+/* Proc to XD and XD to Drop only matter once a box is set to Remote */
+.screen-cable-list.no-remote-box .screen-cable-remote {
+  display: none;
+}
 .screen-cable-name {
+  grid-column: 1;
   font-weight: 700;
   color: var(--primary);
   white-space: nowrap;
@@ -7667,6 +7676,10 @@ input[type="number"].spare-qty-input::placeholder {
 }
 /* Mobile: each screen is its own block, name on top, fields two to a line with labels */
 @media (max-width: 768px) {
+  .combined-cabling-top > .flex-noshrink { width: fit-content; }
+  .combined-cabling-top .source-feed-list { margin-top: 10px; }
+  .screen-cable-all { grid-column: 1 / -1; }
+  .screen-cable-headings label { display: none; }
   .screen-cable-list {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -7816,6 +7829,8 @@ input[type="number"].spare-qty-input::placeholder {
    canvases below them, which all start at the container edge. Scoped to the combined
    wrapper so the non-combined .layout-toggle-row keeps its 14px indent. */
 #combinedLayoutsWrapper .layout-toggle-row {
+  flex-wrap: wrap;
+  row-gap: 10px;
   padding-left: 0;
   padding-right: 0;
 }
@@ -7878,12 +7893,24 @@ input[type="number"].spare-qty-input::placeholder {
   touch-action: none;
 }
 
-/* Zoom sits centred in its own row, between the layout's header and its options */
-.combined-zoom-row {
+/* Zoom sits at the right end of each layout's options row */
+.combined-zoom-group {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+/* Processor for all selected screens, in the data options row */
+.combined-processor-controls {
   display: flex;
-  justify-content: center;
-  margin-bottom: 12px;
-  text-align: center;
+  align-items: center;
+  gap: 6px;
+}
+#combinedDataProcessorAll {
+  width: 130px;
+}
+@media (max-width: 768px) {
+  .combined-zoom-group { margin-left: 0; }
+  #combinedDataProcessorGroup { flex: 1 0 100%; }
+  #combinedDataProcessorAll { flex: 1 1 auto; width: auto; min-width: 0; }
 }
 /* These match the other toggles' height: 36px plus the toggle's border */
 #combinedPowerZoomInput,

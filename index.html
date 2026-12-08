@@ -1180,8 +1180,9 @@
               <li><strong>Select Mode</strong> &mdash; turn it on before selecting panels, same as the Complex layouts</li>
               <li>Click panels to select across screens; Ctrl+click for multi-select; drag a box to select a region</li>
               <li>Right-click selected panels to assign circuits, SOCAs, or data ports, or to reset that layout</li>
-              <li><strong>Per-screen processor pickers</strong> &mdash; set processor and distribution box per screen, or apply one to all</li>
+              <li><strong>Processor</strong> &mdash; the dropdown above the data layout sets every selected screen; <em>Per Screen</em> opens a list to set the processor and distribution box of each one</li>
               <li><strong>Share Distro</strong> and <strong>Phase Balance</strong> &mdash; balance legs across every selected screen at once</li>
+              <li><strong>Cabling distances</strong> &mdash; the <em>All Screens</em> row sets every selected screen; <em>Per Screen</em> swaps it for a row for each one</li>
               <li>Combined specs across all selected screens, including SOCA and data line counts per screen</li>
               <li>Combined Power, Data, Structure, and Cable layout views</li>
               <li>Combined Cable list, with editable System and Spares quantities</li>
@@ -3538,7 +3539,7 @@
             <button type="button" class="slider-toggle-btn active" id="combinedSnapBtn" aria-pressed="true" title="Line a screen up with the ones near it while you drag it" onclick="toggleCombinedSnap()">Snap</button>
           </div>
           <!-- Zoom Controls (slider-toggle style to match Reset/Manual Adjust) -->
-          <div class="slider-toggle d-inline-flex">
+          <div class="slider-toggle d-inline-flex combined-zoom-group">
             <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedZoom(-10)" title="Zoom Out">−</button>
             <input type="number" id="combinedZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedZoom(parseInt(this.value))" title="Enter zoom percentage">
             <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedZoom(10)" title="Zoom In">+</button>
@@ -3557,16 +3558,6 @@
         <span>Power Layout (Combined)<button class="layout-collapse-btn" onclick="toggleLayoutCollapse('combinedPowerContainer')" id="combinedPowerCollapseBtn" title="Minimize">▼</button></span>
       </div>
       <div class="layout-content" id="combinedPowerContent">
-        <div class="combined-zoom-row">
-          <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Zoom</span>
-            <div class="slider-toggle">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', -10)" title="Zoom Out">−</button>
-              <input type="number" id="combinedPowerZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedPowerCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Power layout zoom percentage">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', 10)" title="Zoom In">+</button>
-            </div>
-          </div>
-        </div>
         <div class="layout-toggle-row">
           <div class="flex-noshrink" id="combinedPowerSelectModeRow" style="display:none;">
             <span class="toggle-label toggle-label-block">Select Mode</span>
@@ -3595,6 +3586,14 @@
             <span class="toggle-label toggle-label-block">Share Distro</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedShareDistroBtn" onclick="toggleCombinedShareDistro()">Off</button>
           </div>
+          <div class="flex-noshrink combined-zoom-group">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="slider-toggle">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', -10)" title="Zoom Out">−</button>
+              <input type="number" id="combinedPowerZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedPowerCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Power layout zoom percentage">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', 10)" title="Zoom In">+</button>
+            </div>
+          </div>
         </div>
         <div id="combinedPowerCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedPowerCanvas"></canvas>
@@ -3611,18 +3610,18 @@
         <span>Data Layout (Combined)<button class="layout-collapse-btn" onclick="toggleLayoutCollapse('combinedDataContainer')" id="combinedDataCollapseBtn" title="Minimize">▼</button></span>
       </div>
       <div class="layout-content" id="combinedDataContent">
-        <div class="combined-zoom-row">
-          <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Zoom</span>
-            <div class="slider-toggle">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', -10)" title="Zoom Out">−</button>
-              <input type="number" id="combinedDataZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedDataCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Data layout zoom percentage">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', 10)" title="Zoom In">+</button>
+        <div class="layout-toggle-row">
+          <div class="flex-noshrink" id="combinedDataProcessorGroup" style="display:none;">
+            <label class="toggle-label toggle-label-block" for="combinedDataProcessorAll">Processor</label>
+            <div class="combined-processor-controls">
+              <select id="combinedDataProcessorAll" title="Applies to all selected screens"></select>
+              <div class="slider-toggle" id="combinedDataModeAll" style="display:none;">
+                <button type="button" class="slider-toggle-btn" id="combinedDataModeDirectBtn" title="Direct connection on all selected screens" onclick="setCombinedModeForAll('direct')">Dir</button>
+                <button type="button" class="slider-toggle-btn" id="combinedDataModeIndirectBtn" title="Distribution box on all selected screens" onclick="setCombinedModeForAll('indirect')">Ind</button>
+              </div>
+              <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataPerScreenBtn" aria-expanded="false" aria-controls="combinedDataProcessorList" title="Set the processor of each screen" onclick="toggleCombinedProcessorList()">Per Screen</button>
             </div>
           </div>
-        </div>
-        <div id="combinedDataProcessorList" class="cdp-list"></div>
-        <div class="layout-toggle-row">
           <div class="flex-noshrink" id="combinedDataSelectModeRow" style="display:none;">
             <span class="toggle-label toggle-label-block">Select Mode</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataSelectModeBtn" aria-pressed="false" onclick="toggleCombinedSelectMode('combinedDataCanvas')">Off</button>
@@ -3638,8 +3637,8 @@
           <div class="flex-noshrink">
             <span class="toggle-label toggle-label-block">View</span>
             <div class="slider-toggle">
-              <button type="button" class="slider-toggle-btn active" id="combinedDataFrontViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('front')">Front View</button>
-              <button type="button" class="slider-toggle-btn" id="combinedDataRearViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('rear')">Rear View</button>
+              <button type="button" class="slider-toggle-btn active" id="combinedDataFrontViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('front')">Front</button>
+              <button type="button" class="slider-toggle-btn" id="combinedDataRearViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('rear')">Rear</button>
             </div>
           </div>
           <div class="flex-noshrink">
@@ -3661,7 +3660,16 @@
             <span class="toggle-label toggle-label-block">Data Redun.</span>
             <button type="button" class="toggle-btn toggle-btn-standalone active" id="combinedDataRedundancyBtn" title="Applies to all selected screens" onclick="toggleCombinedDataRedundancy()">On</button>
           </div>
+          <div class="flex-noshrink combined-zoom-group">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="slider-toggle">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', -10)" title="Zoom Out">−</button>
+              <input type="number" id="combinedDataZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedDataCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Data layout zoom percentage">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', 10)" title="Zoom In">+</button>
+            </div>
+          </div>
         </div>
+        <div id="combinedDataProcessorList" class="cdp-list"></div>
         <div id="combinedDrawInfo" class="combined-draw-info" aria-live="polite" style="display:none;"></div>
         <div id="combinedDataCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedDataCanvas"></canvas>
@@ -3677,8 +3685,8 @@
         <span>Structure Layout (Combined)<button class="layout-collapse-btn" onclick="toggleLayoutCollapse('combinedStructureContainer')" id="combinedStructureCollapseBtn" title="Minimize">▼</button></span>
       </div>
       <div class="layout-content" id="combinedStructureContent">
-        <div class="combined-zoom-row">
-          <div class="flex-noshrink">
+        <div class="layout-toggle-row">
+          <div class="flex-noshrink combined-zoom-group">
             <span class="toggle-label toggle-label-block">Zoom</span>
             <div class="slider-toggle">
               <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', -10)" title="Zoom Out">−</button>
@@ -3704,14 +3712,16 @@
     <div class="layout-content" id="combinedCablingContent">
       <!-- Source feeds are project-wide, one per processor, and edited here. Everything
            else in this diagram comes from each screen's own Cable tab settings. -->
-      <div class="cable-unit-row">
-        <span class="toggle-label">Cable Units</span>
-        <div class="slider-toggle">
-          <button type="button" class="slider-toggle-btn active" id="combinedCableUnitFtBtn" onclick="setCableUnit('ft')">Feet</button>
-          <button type="button" class="slider-toggle-btn" id="combinedCableUnitMBtn" onclick="setCableUnit('m')">Meters</button>
+      <div class="combined-cabling-top">
+        <div class="flex-noshrink">
+          <span class="toggle-label toggle-label-block">Cable Units</span>
+          <div class="slider-toggle">
+            <button type="button" class="slider-toggle-btn active" id="combinedCableUnitFtBtn" onclick="setCableUnit('ft')">Feet</button>
+            <button type="button" class="slider-toggle-btn" id="combinedCableUnitMBtn" onclick="setCableUnit('m')">Meters</button>
+          </div>
         </div>
+        <div id="combinedSourceFeeds" class="source-feed-list"></div>
       </div>
-      <div id="combinedSourceFeeds" class="source-feed-list"></div>
       <div id="combinedScreenCabling" class="screen-cable-list"></div>
       <div class="combined-hint-box">Cable drop side, power in and box positions are set in each screen&rsquo;s Cable tab</div>
 
@@ -4200,8 +4210,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.304';
-const APP_CHANGELOG = 'Show port numbers on the data layouts and keep their size the same without redundancy';
+const APP_VERSION = '2.11.305';
+const APP_CHANGELOG = 'Tidy the Combined options into single rows and set processors and cabling for all screens';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

@@ -381,27 +381,44 @@ function onSourceFeedRowInput(e) {
 }
 
 // ---- Screen Cabling Rows ----
-// One row per selected screen in the combined Cabling panel, editing the same distances as
-// that screen's own Cable tab (screens[id].data), so a rig's runs can be set in one place.
-// Rebuilt only when the set of screens changes, so typing never loses focus to a re-render.
+// The distances in the combined Cabling panel, the same ones as each screen's own Cable tab
+// (screens[id].data). The All Screens row sets every selected screen at once; Per Screen
+// swaps its fields for one row per screen, leaving only the column headings. Rebuilt only when the set of rows changes, so typing
+// never loses focus to a re-render.
 const SCREEN_CABLE_FIELDS = [
   ['wallToFloor', 'Wall to Floor'], ['cablePick', 'Cable Pick'], ['distroToWall', 'Distro to Drop'],
   ['processorToWall', 'Proc to Drop'], ['xdPlacement', 'Dist Box'], ['xdToProcessor', 'Proc to XD'], ['xdToWall', 'XD to Drop']
 ];
 
+const ALL_SCREENS_ROW = 'all';
+let screenCableRowsOpen = false; // not saved in the project
+
+// The screens a field's All Screens cell stands for: the box fields only count where they apply
+function allScreensCableTargets(field) {
+  const ids = combinedSelectedScreenIdsInOrder().filter(id => screens[id] && screens[id].data);
+  if(field === 'xdPlacement') return ids.filter(id => screenUsesDistBox(id));
+  if(field === 'xdToProcessor' || field === 'xdToWall') return ids.filter(id => resolveXdPlacement(screens[id].data) === 'remote');
+  return ids;
+}
+
 function renderScreenCableRows(selectedScreenIds) {
   const list = document.getElementById('combinedScreenCabling');
   if(!list) return;
   const ids = (selectedScreenIds || []).filter(id => screens[id] && screens[id].data);
-  const sig = JSON.stringify(ids);
+  // One screen has nothing to share, so it just shows its own row
+  const rows = ids.length < 2 ? ids : [ALL_SCREENS_ROW].concat(screenCableRowsOpen ? ids : []);
+  const sig = JSON.stringify(rows);
   if(list.dataset.sig !== sig) {
     list.dataset.sig = sig;
     list.replaceChildren();
-    ids.forEach(id => list.appendChild(buildScreenCableRow(id)));
+    rows.forEach(id => list.appendChild(buildScreenCableRow(id)));
   }
+  list.classList.toggle('no-remote-box', !ids.some(id => resolveXdPlacement(screens[id].data) === 'remote'));
   list.querySelectorAll('.screen-cable-name').forEach(el => { el.textContent = screens[el.dataset.screen].name; });
   list.querySelectorAll('[data-field]').forEach(el => {
-    const id = el.dataset.screen, field = el.dataset.field, data = screens[id].data;
+    const id = el.dataset.screen, field = el.dataset.field;
+    if(id === ALL_SCREENS_ROW) { showAllScreensCableValue(el, field); return; }
+    const data = screens[id].data;
     const remote = resolveXdPlacement(data) === 'remote';
     if(field === 'xdPlacement') {
       el.disabled = !screenUsesDistBox(id);
@@ -414,17 +431,78 @@ function renderScreenCableRows(selectedScreenIds) {
   });
 }
 
-function buildScreenCableRow(screenId) {
-  const row = document.createElement('div');
-  row.className = 'screen-cable-row';
+// The value the screens share, or "Mixed"
+function showAllScreensCableValue(el, field) {
+  const targets = allScreensCableTargets(field);
+  el.disabled = targets.length === 0;
+  if(field === 'xdPlacement') {
+    const placements = new Set((targets.length ? targets : combinedSelectedScreenIdsInOrder()).map(id => resolveXdPlacement(screens[id].data)));
+    if(el !== document.activeElement || placements.size === 1) el.value = placements.size === 1 ? [...placements][0] : '';
+    return;
+  }
+  const ftDefault = CABLE_INPUT_DEFAULTS[field];
+  const shown = new Set(targets.map(id => cableInputValue(screens[id].data[field], ftDefault)));
+  el.placeholder = shown.size > 1 ? 'Mixed' : cableDefaultDisplay(ftDefault);
+  if(el !== document.activeElement) el.value = shown.size === 1 ? [...shown][0] : '';
+}
+
+function toggleScreenCableRows() {
+  screenCableRowsOpen = !screenCableRowsOpen;
+  renderScreenCableRows(combinedSelectedScreenIdsInOrder());
+  document.getElementById('combinedCablingPerScreenBtn').focus({ preventScroll: true });
+}
+
+function buildScreenNameCell(screenId) {
   const name = document.createElement('div');
   name.className = 'screen-cable-name';
   name.dataset.screen = screenId;
-  row.appendChild(name);
+  return name;
+}
+
+// The button that opens the per-screen rows, labelled All Screens while they are closed
+function buildAllScreensCell() {
+  const cell = document.createElement('div');
+  cell.className = 'screen-cable-all';
+  if(!screenCableRowsOpen) {
+    const label = document.createElement('span');
+    label.className = 'toggle-label toggle-label-block';
+    label.textContent = 'All Screens';
+    cell.appendChild(label);
+  }
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'combinedCablingPerScreenBtn';
+  btn.className = 'toggle-btn toggle-btn-standalone' + (screenCableRowsOpen ? ' active' : '');
+  btn.textContent = 'Per Screen';
+  btn.title = 'Set the distances of each screen';
+  btn.setAttribute('aria-expanded', String(screenCableRowsOpen));
+  btn.addEventListener('click', toggleScreenCableRows);
+  cell.appendChild(btn);
+  return cell;
+}
+
+function buildScreenCableRow(screenId) {
+  const row = document.createElement('div');
+  row.className = 'screen-cable-row';
+  row.appendChild(screenId === ALL_SCREENS_ROW ? buildAllScreensCell() : buildScreenNameCell(screenId));
+  const headingsOnly = screenId === ALL_SCREENS_ROW && screenCableRowsOpen;
+  if(headingsOnly) row.classList.add('screen-cable-headings');
   SCREEN_CABLE_FIELDS.forEach(([field, labelText]) => {
+    const label = document.createElement('label');
+    if(field === 'xdToProcessor' || field === 'xdToWall') label.className = 'screen-cable-remote';
+    const span = document.createElement('span');
+    span.textContent = labelText;
+    label.appendChild(span);
+    row.appendChild(label);
+    if(headingsOnly) return;
     let control;
     if(field === 'xdPlacement') {
       control = document.createElement('select');
+      if(screenId === ALL_SCREENS_ROW) {
+        const mixed = new Option('Mixed', '');
+        mixed.disabled = mixed.hidden = true;
+        control.add(mixed);
+      }
       control.add(new Option('At Proc', 'proc'));
       control.add(new Option('On Wall', 'wall'));
       control.add(new Option('Remote', 'remote'));
@@ -437,11 +515,7 @@ function buildScreenCableRow(screenId) {
     control.dataset.screen = screenId;
     control.dataset.field = field;
     control.addEventListener('input', onScreenCableRowInput);
-    const label = document.createElement('label');
-    const span = document.createElement('span');
-    span.textContent = labelText;
-    label.append(span, control);
-    row.appendChild(label);
+    label.appendChild(control);
   });
   return row;
 }
@@ -449,11 +523,15 @@ function buildScreenCableRow(screenId) {
 function onScreenCableRowInput(e) {
   const el = e.target;
   const screenId = el.dataset.screen, field = el.dataset.field;
-  const data = screens[screenId].data;
-  if(field === 'xdPlacement') data.xdPlacement = el.value;
-  else data[field] = readCableInput(el, CABLE_INPUT_DEFAULTS[field], data[field]);
-  // The Cable tab's own inputs show one screen, which may be the one just edited
-  if(screenId === sourceFeedCableTabScreenId()) loadGearCablingInputs(screenId);
+  const targets = screenId === ALL_SCREENS_ROW ? allScreensCableTargets(field) : [screenId];
+  targets.forEach(id => {
+    const data = screens[id].data;
+    if(field === 'xdPlacement') data.xdPlacement = el.value;
+    else data[field] = readCableInput(el, CABLE_INPUT_DEFAULTS[field], data[field]);
+  });
+  // The Cable tab's own inputs show one screen, which may be one just edited
+  const cableTabScreenId = sourceFeedCableTabScreenId();
+  if(targets.includes(cableTabScreenId)) loadGearCablingInputs(cableTabScreenId);
   // As with a feed: only the cable diagram and the gear lists change, and redrawing the
   // whole combined view would throw the page's scroll position
   const selectedScreenIds = combinedSelectedScreenIdsInOrder();
@@ -748,6 +826,44 @@ function calculateCombinedCabling(selectedScreenIds, config) {
   };
 }
 
+// A screen's distances as drawn under its drop: distro, processor (or remote box), floor
+function combinedRunLabelLines(cab) {
+  return [
+    cableLabel(cab.distroToWall),
+    cableLabel(cab.xdPlacement === 'remote' ? cab.xdToWall : cab.processorToWall),
+    '\u2195 ' + cableLabel(cab.wallToFloor)
+  ];
+}
+
+// The distance labels of several screens, worked out before the canvas is sized because
+// they set its height. `same` is the one line to write when every screen matches;
+// otherwise each label takes the first row where it clears its neighbours.
+function layoutCombinedRunLabels(ctx, screenPos, fontPx, pxToCanvas) {
+  var cabs = screenPos.map(function(sp) { return screenCablingValues(sp.screenId); });
+  var keys = new Set(cabs.map(function(cab) { return JSON.stringify([cab.xdPlacement === 'remote', combinedRunLabelLines(cab)]); }));
+  if (keys.size === 1) {
+    var cab = cabs[0], remote = cab.xdPlacement === 'remote';
+    return { same: ['Distro ' + cableLabel(cab.distroToWall),
+      (remote ? 'XD ' + cableLabel(cab.xdToWall) : 'Proc ' + cableLabel(cab.processorToWall)),
+      'Floor ' + cableLabel(cab.wallToFloor)] };
+  }
+  ctx.font = 'bold ' + fontPx + 'px Arial';
+  var items = screenPos.map(function(sp, i) {
+    var lines = combinedRunLabelLines(cabs[i]);
+    var name = sp.screen.name || sp.screenId;
+    var side = cabs[i].cableDropPosition;
+    var x = side === 'sr' ? sp.x * pxToCanvas - 20 : (side === 'sl' ? (sp.x + sp.width) * pxToCanvas + 20 : (sp.x + sp.width / 2) * pxToCanvas);
+    var w = Math.max.apply(null, [name].concat(lines).map(function(t) { return ctx.measureText(t).width; }));
+    return { sp: sp, name: name, lines: lines, x: x, y: sp.y, w: w, level: 0 };
+  });
+  var rowRight = [];
+  items.sort(function(a, b) { return Math.abs(a.x - b.x) < 8 ? a.y - b.y : a.x - b.x; }).forEach(function(item) {
+    while (rowRight[item.level] !== undefined && item.x - item.w / 2 < rowRight[item.level] + 6) item.level++;
+    rowRight[item.level] = item.x + item.w / 2;
+  });
+  return { same: null, items: items, levels: rowRight.length };
+}
+
 // ---- Main Renderer ----
 
 // `target` ({ canvasId, containerId }) draws into another canvas instead — the Cable tab's,
@@ -914,7 +1030,8 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
   // sized in feet so it scales with the scene, and grows with the number of units so
   // more boxes get more room rather than being squeezed together.
 
-  var totalVertFt = wallHeightFt + cfg.wallToFloor + 3;
+  // One screen keeps spare room under its labels; several end right below them
+  var totalVertFt = wallHeightFt + cfg.wallToFloor + (screenPos.length > 1 ? 0 : 3);
 
   // Right padding in feet — extra room for an SL drop/pick on any screen
   var anySlPick = selectedScreenIds.some(function(id) {
@@ -980,10 +1097,13 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
   var FLOOR_ROW_STEP = isSmall ? 11 : 16;
   var FLOOR_BAND_TOP = 10;
   var floorBandPx = FLOOR_BAND_TOP + selectedScreenIds.length * FLOOR_ROW_STEP;
-  // Two staggered rows of per-screen distance labels (three lines each)
+  // Per-screen distance labels (one screen: two rows of three lines)
   var runLabelFont = isPdf ? 18 : (isSmall ? 8 : 10);
   var runLabelLineH = runLabelFont + 3;
   var dimRowsPx = 2 * (3 * runLabelLineH + 4) + 12;
+  var runLabels = screenPos.length > 1
+    ? layoutCombinedRunLabels(canvas.getContext('2d'), screenPos, runLabelFont, scale / ftToPx) : null;
+  if (runLabels) dimRowsPx = (runLabels.same ? runLabelLineH : runLabels.levels * (4 * runLabelLineH + 6)) + 12;
   var belowFloorPx = floorBandPx + dimRowsPx;
   var dpr = Math.max(window.devicePixelRatio || 1, combinedPrintScale);
   var legendExtra = isSmall ? 20 : 0;
@@ -1834,29 +1954,43 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
 
   // Each screen's own distances, under its drop: distro to drop (power colour), processor
   // or remote box to drop (data colour) and wall to floor. Screens no longer share one
-  // figure, so these replace the rig-wide dimension lines. A label that would run into
-  // its neighbour steps down a row.
+  // figure, so these replace the rig-wide dimension lines. With several screens they are
+  // written once when all match, and under each screen's name when they differ.
   ctx.font = 'bold ' + runLabelFont + 'px Arial';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   var runLabelTop = floorY + floorBandPx + 8;
-  var runLabelRight = [-Infinity, -Infinity];
-  screenPos.slice().sort(function(a, b) { return a.dropX - b.dropX; }).forEach(function(sp) {
-    if (!sp.calc) return;
-    var runLines = [
-      { text: cableLabel(sp.cab.distroToWall), color: CC_POWER_COLOR },
-      { text: cableLabel(sp.cab.xdPlacement === 'remote' ? sp.cab.xdToWall : sp.cab.processorToWall), color: CC_DATA_COLOR },
-      { text: '\u2195 ' + cableLabel(sp.cab.wallToFloor), color: ccDimColor }
-    ];
-    var runW = Math.max.apply(null, runLines.map(function(l) { return ctx.measureText(l.text).width; }));
-    var level = (sp.dropX - runW / 2 < runLabelRight[0] + 6) ? 1 : 0;
-    runLabelRight[level] = sp.dropX + runW / 2;
-    var runY = runLabelTop + level * (3 * runLabelLineH + 4);
-    runLines.forEach(function(l, li) {
-      ctx.fillStyle = isPrintMode ? ccFgColor : l.color;
-      ctx.fillText(l.text, sp.dropX, runY + li * runLabelLineH);
+  var runColors = [CC_POWER_COLOR, CC_DATA_COLOR, ccDimColor];
+  if (runLabels && runLabels.same) {
+    var runParts = [{ text: 'All screens:', color: ccFgColor }].concat(runLabels.same.map(function(t, i) { return { text: t, color: runColors[i] }; }));
+    var runGap = runLabelFont * 1.4;
+    var runTotalW = runParts.reduce(function(w, part) { return w + ctx.measureText(part.text).width; }, runGap * (runParts.length - 1));
+    var runX = Math.max(MARGIN.left + 4, Math.min((wallLeftX + wallRightX - runTotalW) / 2, canvasW - MARGIN.right - runTotalW));
+    ctx.textAlign = 'left';
+    runParts.forEach(function(part) {
+      ctx.fillStyle = isPrintMode ? ccFgColor : part.color;
+      ctx.fillText(part.text, runX, runLabelTop);
+      runX += ctx.measureText(part.text).width + runGap;
     });
-  });
+  } else if (runLabels) {
+    runLabels.items.forEach(function(item) {
+      var runY = runLabelTop + item.level * (4 * runLabelLineH + 6);
+      ctx.fillStyle = ccFgColor;
+      ctx.fillText(item.name, item.sp.dropX, runY);
+      item.lines.forEach(function(text, li) {
+        ctx.fillStyle = isPrintMode ? ccFgColor : runColors[li];
+        ctx.fillText(text, item.sp.dropX, runY + (li + 1) * runLabelLineH);
+      });
+    });
+  } else {
+    var sp = screenPos[0];
+    if (sp.calc) {
+      combinedRunLabelLines(sp.cab).forEach(function(text, li) {
+        ctx.fillStyle = isPrintMode ? ccFgColor : runColors[li];
+        ctx.fillText(text, sp.dropX, runLabelTop + li * runLabelLineH);
+      });
+    }
+  }
   ctx.textBaseline = 'alphabetic';
 
   // ---- Legend (wraps to multiple rows on small screens) ----

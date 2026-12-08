@@ -2265,6 +2265,8 @@ function showCombinedPlaceholder() {
   if(structureInfo) { structureInfo.innerHTML = ''; structureInfo.style.display = 'none'; }
   if(dataLineMap) dataLineMap.innerHTML = '';
   if(processorList) processorList.innerHTML = '';
+  const processorGroup = document.getElementById('combinedDataProcessorGroup');
+  if(processorGroup) processorGroup.style.display = 'none';
 
   // The cabling canvas is stretched to its diagram size by an inline width/height and the
   // wrapper's has-diagram class, so resetting the bitmap alone leaves a giant empty box —
@@ -3298,8 +3300,9 @@ function updateCombinedDataToggleButtons() {
 
 // ==================== COMBINED PER-SCREEN PROCESSOR PICKERS ====================
 // Each selected screen gets its own processor select, because a rig often runs
-// different processors on different walls. "Apply to all" writes one choice across
-// the whole selection. Choosing here updates screens[id].data.processor, which is
+// different processors on different walls. That list stays closed until Per Screen is
+// clicked; the dropdown in the options row writes one choice across the whole
+// selection. Choosing here updates screens[id].data.processor, which is
 // exactly what the Complex tab's #processor select reads.
 
 // Write a processor (and optionally a connection mode) to the given screens, then
@@ -3356,35 +3359,58 @@ async function applyCombinedProcessorToAll(procId) {
   writeCombinedProcessor([...combinedSelectedScreens], procId, mode);
 }
 
+function setCombinedModeForAll(mode) {
+  writeCombinedProcessor([...combinedSelectedScreens], null, mode);
+}
+
+// Whether the per-screen list is open. Not saved in the project.
+let combinedProcessorsOpen = false;
+
+function toggleCombinedProcessorList() {
+  combinedProcessorsOpen = !combinedProcessorsOpen;
+  renderCombinedProcessorPickers();
+}
+
 function renderCombinedProcessorPickers() {
   const host = document.getElementById('combinedDataProcessorList');
-  if(!host) return;
+  const group = document.getElementById('combinedDataProcessorGroup');
+  if(!host || !group) return;
   host.innerHTML = '';
+  group.style.display = combinedSelectedScreens.size === 0 ? 'none' : '';
   if(combinedSelectedScreens.size === 0) return;
 
-  const header = document.createElement('div');
-  header.className = 'cdp-header';
-  header.textContent = 'Processor per screen';
-  host.appendChild(header);
-
-  // "Apply to all" sits on its own row above the grid
-  const allRow = document.createElement('div');
-  allRow.className = 'cdp-apply';
-  const allSelect = document.createElement('select');
-  allSelect.title = 'Applies to every selected screen';
+  // The processor every selected screen shares, or "Mixed"
+  const selectedData = [...combinedSelectedScreens].filter(id => screens[id] && screens[id].data).map(id => screens[id].data);
+  const procIds = new Set(selectedData.map(d => d.processor || 'Brompton_SX40'));
+  const sharedProc = procIds.size === 1 ? [...procIds][0] : '';
+  const allSelect = document.getElementById('combinedDataProcessorAll');
   populateProcessorSelect(allSelect, false);
-  const placeholder = document.createElement('option');
-  placeholder.value = '';
-  placeholder.textContent = 'Apply to all...';
-  allSelect.insertBefore(placeholder, allSelect.firstChild);
-  allSelect.value = '';
-  allSelect.addEventListener('change', function() {
+  if(!sharedProc) {
+    const mixed = document.createElement('option');
+    mixed.value = '';
+    mixed.textContent = 'Mixed';
+    mixed.disabled = true;
+    allSelect.insertBefore(mixed, allSelect.firstChild);
+  }
+  allSelect.value = sharedProc;
+  allSelect.onchange = function() {
     const v = allSelect.value;
-    allSelect.value = '';
-    if(v) applyCombinedProcessorToAll(v);
-  });
-  allRow.appendChild(allSelect);
-  host.appendChild(allRow);
+    allSelect.value = sharedProc; // stays right if the Direct/Indirect question is cancelled
+    applyCombinedProcessorToAll(v);
+  };
+
+  // Direct/Indirect for all of them, only when the shared processor offers both
+  const sharedTopology = sharedProc ? resolveProcessorTopology(sharedProc, 'direct') : null;
+  const offersBoth = !!sharedTopology && sharedTopology.supportsDirect && sharedTopology.canUseDistBox;
+  const modes = new Set(selectedData.map(d => d.mx40ConnectionMode || 'direct'));
+  document.getElementById('combinedDataModeAll').style.display = offersBoth ? '' : 'none';
+  document.getElementById('combinedDataModeDirectBtn').classList.toggle('active', modes.size === 1 && modes.has('direct'));
+  document.getElementById('combinedDataModeIndirectBtn').classList.toggle('active', modes.size === 1 && modes.has('indirect'));
+
+  const perScreenBtn = document.getElementById('combinedDataPerScreenBtn');
+  perScreenBtn.classList.toggle('active', combinedProcessorsOpen);
+  perScreenBtn.setAttribute('aria-expanded', String(combinedProcessorsOpen));
+  if(!combinedProcessorsOpen) return;
 
   // One compact cell per selected screen, in tab order, flowing into columns
   const grid = document.createElement('div');

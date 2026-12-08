@@ -1,5 +1,5 @@
 {
-  "version": "2.11.304",
+  "version": "2.11.305",
   "updated": "2026-12-07",
-  "changelog": "Show port numbers on the data layouts and keep their size the same without redundancy"
+  "changelog": "Tidy the Combined options into single rows and set processors and cabling for all screens"
 }

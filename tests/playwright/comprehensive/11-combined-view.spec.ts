@@ -684,6 +684,59 @@ test.describe('Combined View @comprehensive @desktop', () => {
     await expect(page.locator('#combinedSnapBtn')).not.toHaveClass(/active/);
   });
 
+  test('should set the processor for all screens, or per screen from the list', async ({ page }) => {
+    const all = page.locator('#combinedDataProcessorAll');
+    const rows = page.locator('#combinedDataProcessorList .cdp-row select');
+    const processors = () => page.evaluate(() => (window as any).eval('[...combinedSelectedScreens].map(id => screens[id].data.processor)'));
+
+    await expect(all).toHaveValue('Brompton_SX40');
+    await expect(rows).toHaveCount(0);
+
+    await page.locator('#combinedDataPerScreenBtn').click();
+    await expect(rows).toHaveCount(2);
+    await rows.nth(1).selectOption('Brompton_S8');
+    await expect(all.locator('option:checked')).toHaveText('Mixed');
+    await expect(rows).toHaveCount(2); // still open after the redraw
+
+    await all.selectOption('Brompton_S8');
+    await expect(all).toHaveValue('Brompton_S8');
+    expect(await processors()).toEqual(['Brompton_S8', 'Brompton_S8']);
+
+    await page.locator('#combinedDataPerScreenBtn').click();
+    await expect(rows).toHaveCount(0);
+  });
+
+  test('should set cable distances for all screens, or per screen from the list', async ({ page }) => {
+    const cell = (screen: string, field: string) => page.locator(`#combinedScreenCabling [data-screen="${screen}"][data-field="${field}"]`);
+    const stored = (field: string) => page.evaluate(f => (window as any).eval('[...combinedSelectedScreens].map(id => screens[id].data)').map((d: any) => d[f]), field);
+
+    await expect(page.locator('#combinedScreenCabling .screen-cable-row')).toHaveCount(1);
+    await cell('all', 'distroToWall').fill('30');
+    await page.keyboard.press('Enter');
+    expect(await stored('distroToWall')).toEqual([30, 30]);
+
+    // Per Screen swaps the shared fields for one row per screen
+    const perScreen = page.locator('#combinedCablingPerScreenBtn');
+    await perScreen.click();
+    await expect(page.locator('#combinedScreenCabling .screen-cable-name')).toHaveCount(2);
+    await expect(cell('all', 'distroToWall')).toHaveCount(0);
+    await cell('screen_2', 'distroToWall').fill('45');
+    await page.keyboard.press('Enter');
+    expect(await stored('distroToWall')).toEqual([30, 45]);
+    await expect(cell('screen_2', 'xdToWall')).toBeHidden(); // only shown once a box is Remote
+    await cell('screen_2', 'xdPlacement').selectOption('remote');
+    await expect(cell('screen_2', 'xdToWall')).toBeVisible();
+
+    await perScreen.click();
+    await expect(cell('all', 'distroToWall')).toHaveValue('');
+    await expect(cell('all', 'distroToWall')).toHaveAttribute('placeholder', 'Mixed');
+    await expect(cell('all', 'xdPlacement').locator('option:checked')).toHaveText('Mixed');
+    const before = await stored('xdToWall');
+    await cell('all', 'xdToWall').fill('60');
+    await page.keyboard.press('Enter');
+    expect(await stored('xdToWall')).toEqual([before[0], 60]); // only the Remote screen
+  });
+
   test('should keep a separate zoom for each layout in each block', async ({ page }) => {
     const ids = ['#combinedZoomInput', '#combinedPowerZoomInput', '#combinedDataZoomInput', '#combinedStructureZoomInput'];
     const values = async () => Promise.all(ids.map(id => page.locator(id).inputValue()));

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.298",
-  "updated": "2026-12-06",
-  "changelog": "Keep processor labels off the port numbers in the Combined data layout"
+  "version": "2.11.299",
+  "updated": "2026-12-07",
+  "changelog": "Match the block tab arrows on phones to the desktop ones"
 }

@@ -7773,6 +7773,18 @@ input[type="number"].spare-qty-input::placeholder {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
+/* The fold arrow is drawn here because iPhones show the ▶ character as an emoji */
+.screen-tab-group::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.screen-tab-group[aria-expanded="true"]::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
 /* Starts the screen tabs on their own row under the block labels */
 .screen-tab-break {
   flex: 0 0 100%;

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.299",
+  "version": "2.11.300",
   "updated": "2026-12-07",
-  "changelog": "Match the block tab arrows on phones to the desktop ones"
+  "changelog": "Separate the block tabs when they wrap onto several rows"
 }

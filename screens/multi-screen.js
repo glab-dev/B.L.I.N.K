@@ -196,7 +196,7 @@ function screenTabsHtml(activeId, tabHtml) {
     const open = isScreenTabGroupOpen(group, activeId);
     html += `<button type="button" class="screen-tab-group" aria-expanded="${open}" onclick="toggleScreenTabGroup('${group.id}')" title="${open ? 'Hide' : 'Show'} these screens">${escapeHtml(group.name)}${open ? '' : ` (${group.screenIds.length})`}</button>`;
   });
-  if(groups.length > 0) html += '<div class="screen-tab-break"></div>';
+  if(groups.length > 0) html = `<div class="screen-tab-groups">${html}</div>`;
   groups.filter(group => isScreenTabGroupOpen(group, activeId)).forEach(group => { html += group.screenIds.map(tabHtml).join(''); });
   return html + screenIds.filter(id => !combinedBlockOf(id)).map(tabHtml).join('');
 }

@@ -895,6 +895,9 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
   CC_DELETED_COLOR = isPrintMode ? '#dddddd' : '#333333';
   CC_PANEL_FILL = isPrintMode ? '#f5f5f5' : '#2a2a2a';
   var ccFgColor = isPrintMode ? '#000000' : '#ffffff';
+  // Screen names: dark screen colours can't be read on the dark background. The Cable tab
+  // (target) shows one screen and keeps its colour.
+  var ccNameColor = (isPrintMode || !target) ? ccFgColor : null;
   var ccDimColor = isPrintMode ? '#000000' : '#999999';
   var ccLegendTextColor = isPrintMode ? '#000000' : '#cccccc';
   var ccSummaryColor = isPrintMode ? '#000000' : '#888888';
@@ -1256,7 +1259,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
     ctx.strokeRect(screenLeft, screenTop, screenW, screenH);
 
     // Screen label (name only, no per-screen dimensions)
-    ctx.fillStyle = isPrintMode ? ccFgColor : screenColor;
+    ctx.fillStyle = ccNameColor || screenColor;
     ctx.font = 'bold ' + (isPdf ? (isSmall ? '15' : '17') : (isSmall ? '9' : '11')) + 'px Arial';
     ctx.textAlign = 'center';
     ctx.fillText(sp.screen.name || sp.screenId, screenLeft + screenW / 2, screenTop - 14);
@@ -1926,7 +1929,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
     var labelY = screenTop - 14;
     ctx.fillStyle = CC_BG_COLOR;
     ctx.fillRect(labelX - labelW / 2, labelY - labelH, labelW, labelH + 2);
-    ctx.fillStyle = isPrintMode ? ccFgColor : screenColor;
+    ctx.fillStyle = ccNameColor || screenColor;
     ctx.fillText(labelText, labelX, labelY);
   });
 

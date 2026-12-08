@@ -3393,6 +3393,7 @@ function renderCombinedProcessorPickers() {
     allSelect.insertBefore(mixed, allSelect.firstChild);
   }
   allSelect.value = sharedProc;
+  allSelect.style.display = combinedProcessorsOpen ? 'none' : ''; // the list below replaces it
   allSelect.onchange = function() {
     const v = allSelect.value;
     allSelect.value = sharedProc; // stays right if the Direct/Indirect question is cancelled
@@ -3403,7 +3404,7 @@ function renderCombinedProcessorPickers() {
   const sharedTopology = sharedProc ? resolveProcessorTopology(sharedProc, 'direct') : null;
   const offersBoth = !!sharedTopology && sharedTopology.supportsDirect && sharedTopology.canUseDistBox;
   const modes = new Set(selectedData.map(d => d.mx40ConnectionMode || 'direct'));
-  document.getElementById('combinedDataModeAll').style.display = offersBoth ? '' : 'none';
+  document.getElementById('combinedDataModeAll').style.display = offersBoth && !combinedProcessorsOpen ? '' : 'none';
   document.getElementById('combinedDataModeDirectBtn').classList.toggle('active', modes.size === 1 && modes.has('direct'));
   document.getElementById('combinedDataModeIndirectBtn').classList.toggle('active', modes.size === 1 && modes.has('indirect'));
 

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.305",
+  "version": "2.11.306",
   "updated": "2026-12-07",
-  "changelog": "Tidy the Combined options into single rows and set processors and cabling for all screens"
+  "changelog": "Show white screen names on Combined cabling and hide the shared processor dropdown in Per Screen"
 }

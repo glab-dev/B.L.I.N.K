@@ -692,18 +692,20 @@ test.describe('Combined View @comprehensive @desktop', () => {
     await expect(all).toHaveValue('Brompton_SX40');
     await expect(rows).toHaveCount(0);
 
+    // Per Screen swaps the dropdown for one row per screen
     await page.locator('#combinedDataPerScreenBtn').click();
     await expect(rows).toHaveCount(2);
+    await expect(all).toBeHidden();
     await rows.nth(1).selectOption('Brompton_S8');
-    await expect(all.locator('option:checked')).toHaveText('Mixed');
+    expect(await processors()).toEqual(['Brompton_SX40', 'Brompton_S8']);
     await expect(rows).toHaveCount(2); // still open after the redraw
-
-    await all.selectOption('Brompton_S8');
-    await expect(all).toHaveValue('Brompton_S8');
-    expect(await processors()).toEqual(['Brompton_S8', 'Brompton_S8']);
 
     await page.locator('#combinedDataPerScreenBtn').click();
     await expect(rows).toHaveCount(0);
+    await expect(all.locator('option:checked')).toHaveText('Mixed');
+    await all.selectOption('Brompton_S8');
+    await expect(all).toHaveValue('Brompton_S8');
+    expect(await processors()).toEqual(['Brompton_S8', 'Brompton_S8']);
   });
 
   test('should set cable distances for all screens, or per screen from the list', async ({ page }) => {

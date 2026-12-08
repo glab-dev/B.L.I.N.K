@@ -2518,7 +2518,6 @@ function buildDataLineMapTable(screenId, perRowOverride) {
   if (endpoints.length === 0) return null;
   const redundancy = !!(screen.data && screen.data.redundancy);
   const tc = PDF_TOKENS.colors;
-  const fmt = (p) => p ? (p.c + 1) + '.' + (p.r + 1) : '—';
 
   // One card = underlined title + a four-column table:
   // data line, panel, the processor/distribution box it lands on, and the port.
@@ -2570,7 +2569,7 @@ function buildDataLineMapTable(screenId, perRowOverride) {
 
   const cards = [ buildCard('Mains', endpoints.map(ep => {
     const d = partsFor(ep.line);
-    return { line: String(shownLine(ep.line)), panel: fmt(ep.main),
+    return { line: String(shownLine(ep.line)), panel: formatDataLineMain(ep),
              unit: d ? d.unit : '', port: d ? d.port : null, unassigned: !!(d && d.unassigned) };
   })) ];
   if (redundancy) {

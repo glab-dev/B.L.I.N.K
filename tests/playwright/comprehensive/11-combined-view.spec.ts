@@ -539,6 +539,50 @@ test.describe('Combined View @comprehensive @desktop', () => {
       expect(await evalIn(page, `buildGearListData(Object.keys(screens)).betweenScreens.items.reduce((s, i) => s + i.qty, 0)`)).toBe(5);
     });
 
+    test('should turn a drawn line round with Flip, keeping its number and port', async ({ page }) => {
+      await evalIn(page, `Object.values(screens).forEach(s => { s.data.redundancy = true; }); redundancyEnabled = true;
+        startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0', 'screen_2:0,1'], null); recalculateCombinedScreens(Object.keys(screens))`);
+      const state = `['screen_1', 'screen_2'].map(id => {
+        const [line] = [...drawnLineNumbers(id).keys()];
+        const ep = screenDataLineDestinations(screens[id].data).endpoints.find(e => e.line === line);
+        const at = p => p ? p.c + ',' + p.r : null;
+        return { main: at(ep.main), backup: at(ep.backup), number: dataLineDisplayNumber(id, line), port: dataPortLinePortMap(id).get(line), flip: !!screens[id].data.dataFlip };
+      })`;
+      const drawn = await evalIn(page, state);
+      expect(drawn.map((s: any) => [s.main, s.backup])).toEqual([['0,0', null], [null, '0,1']]);
+      const flipped = drawn.map((s: any) => ({ ...s, main: s.backup, backup: s.main, flip: true }));
+
+      await page.locator('#combinedDataFlipBtn').click();
+      expect(await evalIn(page, state)).toEqual(flipped);
+      await page.locator('#combinedDataFlipBtn').click();
+      expect(await evalIn(page, state)).toEqual(drawn);
+
+      // In Complex, from either of its screens
+      await evalIn(page, `switchAppMode('complex'); switchToScreen('screen_2'); toggleDataFlip()`);
+      expect(await evalIn(page, state)).toEqual(flipped);
+      await evalIn(page, `switchToScreen('screen_1'); toggleDataFlip()`);
+      expect(await evalIn(page, state)).toEqual(drawn);
+    });
+
+    test('should label the lines in one size on every screen', async ({ page }) => {
+      const fonts = await evalIn(page, `(() => {
+        startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0', 'screen_2:0,1'], null);
+        Object.values(screens).forEach(s => { s.data.redundancy = true; s.data.dataLineLabels = true; });
+        redundancyEnabled = dataLineLabelsEnabled = true;
+        const ctx = document.getElementById('combinedDataCanvas').getContext('2d');
+        const seen = [];
+        const stroke = ctx.strokeText;
+        ctx.strokeText = function(text) { if(/^\\d+B?$/.test(text)) seen.push(ctx.font); return stroke.apply(ctx, arguments); };
+        calculate();
+        seen.length = 0;
+        redrawCombinedCanvas('combinedDataCanvas');
+        delete ctx.strokeText;
+        return seen;
+      })()`);
+      expect(fonts.length).toBeGreaterThan(2);
+      expect(new Set(fonts).size).toBe(1);
+    });
+
     test('should start each block on its own distribution box', async ({ page }) => {
       const boxes = `['screen_1', 'screen_2'].map(id => { const d = [...buildDataPortPlan().perScreen.get(id).values()][0]; return [d.proc, d.box, d.port]; })`;
       await evalIn(page, `Object.values(screens).forEach(s => { s.data.processor = 'Brompton_SX40'; s.data.redundancy = true; });

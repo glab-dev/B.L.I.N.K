@@ -212,7 +212,7 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       }
       if(seg.length >= 2) segments.push(seg);
       segments.forEach(s => {
-        const pts = (flip && !piece) ? s.slice().reverse() : s;
+        const pts = (piece ? isDataRunFlipped(piece.run) : flip) ? s.slice().reverse() : s;
         ctx.beginPath();
         ctx.moveTo(cX(pts[0].col), cY(pts[0].row));
         for(let i = 1; i < pts.length; i++) ctx.lineTo(cX(pts[i].col), cY(pts[i].row));
@@ -246,8 +246,8 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       const first = grp[0], last = grp[grp.length - 1];
       // A drawn line has each label only on the screen that end is on
       const piece = pieceOf.get(ln);
-      const mainP = piece ? (piece.head ? first : null) : (flip ? last : first);
-      const backupP = piece ? (piece.tail ? last : null) : (flip ? first : last);
+      const ends = piece ? drawnPieceEnds(piece, grp) : { main: flip ? last : first, backup: flip ? first : last };
+      const mainP = ends.main, backupP = ends.backup;
       const lineNum = shownLineFor(ln);
       const mainColor = noPortFor(ln) ? NO_PORT_COLOR : lineColorFor(colorNumFor(ln) - 1); // resistor colour, by port
       const backupColor = lightenHexCanvas(mainColor, 0.5); // muted/lighter shade

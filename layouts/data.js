@@ -423,19 +423,19 @@ function buildDataLineGroups(o) {
 // the start of the flow and the backup the opposite end — so when Flip reverses
 // the flow direction, main/backup swap ends too.
 // A line drawn through several screens has each end on the screen it is really on: continued
-// marks the screens it only passes through or ends on, and backupAt is an end on another screen.
+// marks the screens it only passes through or ends on, and mainAt / backupAt is an end on another screen.
 function computeDataLineEndpoints(groups, sortedDataLines, flip, drawnLines) {
   return sortedDataLines.map((ln, gi) => {
     const first = groups[gi][0];
     const last = groups[gi][groups[gi].length - 1];
     const piece = drawnLines && drawnLines.get(ln);
     if(piece) {
-      const end = { line: ln + 1, main: piece.head ? first : null, backup: piece.tail ? last : null };
+      const end = Object.assign({ line: ln + 1 }, drawnPieceEnds(piece, groups[gi]));
       if(!piece.head) end.continued = true;
       else if(!piece.tail) {
         const tail = liveDataRunPanels(piece.run).pop();
         const [c, r] = tail.key.split(',').map(Number);
-        end.backupAt = { screenId: tail.screenId, c, r };
+        end[isDataRunFlipped(piece.run) ? 'mainAt' : 'backupAt'] = { screenId: tail.screenId, c, r };
       }
       return end;
     }
@@ -447,10 +447,39 @@ function computeDataLineEndpoints(groups, sortedDataLines, flip, drawnLines) {
   });
 }
 
+// The start labels on a screen's panels: "N" where a line's main lands, "NB" for its backup.
+// Map("c,r" -> { text, backup }). shown(line) gives the number a line is labelled with.
+function dataStartLabels(endpoints, shown, redundancy) {
+  const labels = new Map();
+  endpoints.forEach(ep => {
+    const mKey = ep.main ? `${ep.main.c},${ep.main.r}` : null;
+    const bKey = (redundancy && ep.backup) ? `${ep.backup.c},${ep.backup.r}` : null;
+    const number = shown(ep.line);
+    if(mKey && mKey === bKey) {
+      labels.set(mKey, { text: `${number}/${number}B`, backup: false }); // single-panel line shares the panel
+      return;
+    }
+    if(mKey) labels.set(mKey, { text: `${number}`, backup: false });
+    if(bKey) labels.set(bKey, { text: `${number}B`, backup: true });
+  });
+  return labels;
+}
+
+// One font size for all the start labels, so they match: based on the smallest labelled panel (so
+// none overflow vertically), then shrunk to fit the widest label. labels: [{ text, h }], h being
+// the panel's height, and heightShare how much of it the font size may take.
+function dataStartLabelSize(ctx, labels, panelWidth, heightShare) {
+  let size = Math.floor(Math.min(...labels.map(l => l.h)) * (heightShare || 0.5));
+  const widest = () => { ctx.font = `bold ${size}px Arial`; return Math.max(...labels.map(l => ctx.measureText(l.text).width)); };
+  while(size > 8 && widest() > panelWidth * 0.85) size -= 1;
+  return size;
+}
+
 // ==================== DATA OVERLAY DRAWING ====================
 // Draws the panels, flow arrows and data-line start labels for one wall.
 // Works in cell coordinates offset by offsetX/offsetY, so the Complex canvas
 // (offset 0,0) and each screen on the Combined canvas share this one path.
+// labelSize: the start labels' font size, when several screens share one.
 // Returns the boxes its start labels take up, for anything drawn over them to keep clear of.
 function drawDataOverlay(ctx, o) {
   const {
@@ -487,20 +516,7 @@ function drawDataOverlay(ctx, o) {
                    : ((typeof ecoPrintMode !== 'undefined' && ecoPrintMode) ? toPastelColor(h) : h);
   const MAIN_LABEL_COLOR = _printColor('#10b981');   // app green (--primary)
   const BACKUP_LABEL_COLOR = _printColor('#d27fc7'); // muted magenta (same tone family)
-  const lineLabelMap = new Map();
-  if (showLabels) {
-    endpoints.forEach(ep => {
-      const mKey = ep.main ? `${ep.main.c},${ep.main.r}` : null;
-      const bKey = (redundancy && ep.backup) ? `${ep.backup.c},${ep.backup.r}` : null;
-      const shown = _shown(ep.line);
-      if (mKey && bKey && mKey === bKey) {
-        lineLabelMap.set(mKey, { text: `${shown}/${shown}B`, color: MAIN_LABEL_COLOR }); // single-panel line shares the panel
-      } else {
-        if (mKey) lineLabelMap.set(mKey, { text: `${shown}`, color: MAIN_LABEL_COLOR });
-        if (bKey) lineLabelMap.set(bKey, { text: `${shown}B`, color: BACKUP_LABEL_COLOR });
-      }
-    });
-  }
+  const lineLabelMap = showLabels ? dataStartLabels(endpoints, _shown, redundancy) : new Map();
 
   // Draw all panels first (including deleted)
   for(let c=0;c<pw;c++){
@@ -551,7 +567,7 @@ function drawDataOverlay(ctx, o) {
       if (_bigLabel) {
         // Defer the big start-label so all labels can share one uniform font size,
         // drawn below (under the arrows, so the lines/arrows stay visible)
-        bigLabelDraws.push({ label: _bigLabel.text, color: _bigLabel.color, cx: x + panelWidth/2, cy: y + currentPanelHeight/2, h: currentPanelHeight });
+        bigLabelDraws.push({ text: _bigLabel.text, color: _bigLabel.backup ? BACKUP_LABEL_COLOR : MAIN_LABEL_COLOR, cx: x + panelWidth/2, cy: y + currentPanelHeight/2, h: currentPanelHeight });
       } else {
         // Use white text only for data line 9 (black resistor color), black text for all others
         ctx.fillStyle = noPort ? colors.text : ((dataLineNum % 10 === 9) ? '#FFFFFF' : '#000000');
@@ -575,6 +591,7 @@ function drawDataOverlay(ctx, o) {
         (piece ? piece.segments : []).forEach(segment => {
           const pts = groupPoints[gi].slice(from, from + segment.length);
           from += segment.length;
+          if(isDataRunFlipped(piece.run)) pts.reverse();
           if(pts.length >= 2) drawArrowPath(ctx, pts, '#000000', arrowOpts);
         });
       });
@@ -674,31 +691,20 @@ function drawDataOverlay(ctx, o) {
 
   // Draw the deferred data-line start labels ON TOP of the lines so they stay
   // readable (the end arrowheads are hidden while labels are on — see
-  // drawArrowPath). All labels share one uniform font size: base it on the
-  // smallest labelled panel (so none overflow vertically), shrink to fit the
-  // widest label horizontally, then apply that single size to every label.
+  // drawArrowPath). All labels share one uniform font size.
   const labelBoxes = [];
   if (bigLabelDraws.length) {
     ctx.save();
-    const _minLabelH = Math.min.apply(null, bigLabelDraws.map(function(b){ return b.h; }));
-    let _fs = Math.floor(_minLabelH * 0.5);
+    const _fs = o.labelSize || dataStartLabelSize(ctx, bigLabelDraws, panelWidth);
     ctx.font = `bold ${_fs}px Arial`;
-    let _widest = bigLabelDraws[0].label;
-    bigLabelDraws.forEach(function(b){
-      if (ctx.measureText(b.label).width > ctx.measureText(_widest).width) _widest = b.label;
-    });
-    while (_fs > 8 && ctx.measureText(_widest).width > panelWidth * 0.85) {
-      _fs -= 1;
-      ctx.font = `bold ${_fs}px Arial`;
-    }
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(2.5, _fs * 0.18);
     bigLabelDraws.forEach(function(bl){
       ctx.strokeStyle = '#000000';
-      ctx.strokeText(bl.label, bl.cx, bl.cy);
+      ctx.strokeText(bl.text, bl.cx, bl.cy);
       ctx.fillStyle = bl.color;
-      ctx.fillText(bl.label, bl.cx, bl.cy);
-      const halfW = ctx.measureText(bl.label).width / 2 + ctx.lineWidth / 2, halfH = _fs * 0.4 + ctx.lineWidth / 2;
+      ctx.fillText(bl.text, bl.cx, bl.cy);
+      const halfW = ctx.measureText(bl.text).width / 2 + ctx.lineWidth / 2, halfH = _fs * 0.4 + ctx.lineWidth / 2;
       labelBoxes.push({ left: bl.cx - halfW, right: bl.cx + halfW, top: bl.cy - halfH, bottom: bl.cy + halfH });
     });
     ctx.restore();
@@ -893,7 +899,10 @@ function formatDataLinePanel(p) {
   return p ? `${p.c+1}.${p.r+1}` : '—';
 }
 
-// The panel a line's backup lands on, with the screen's name when it isn't the one the line starts on
+// The panel a line's main or backup lands on, with the screen's name when it isn't the one listing it
+function formatDataLineMain(ep) {
+  return ep.mainAt ? `${screens[ep.mainAt.screenId].name} ${formatDataLinePanel(ep.mainAt)}` : formatDataLinePanel(ep.main);
+}
 function formatDataLineBackup(ep) {
   return ep.backupAt ? `${screens[ep.backupAt.screenId].name} ${formatDataLinePanel(ep.backupAt)}` : formatDataLinePanel(ep.backup);
 }
@@ -928,7 +937,7 @@ function renderDataLineMap() {
 
   host.appendChild(buildDataLineMapBox('mains', 'Mains', endpoints.map(function(ep){
     const d = partsFor(ep.line);
-    return { line: `${shownLine(ep.line)}`, panel: formatDataLinePanel(ep.main),
+    return { line: `${shownLine(ep.line)}`, panel: formatDataLineMain(ep),
              unit: d ? d.unit : '', port: d ? d.port : null, unassigned: !!(d && d.unassigned) };
   })));
 

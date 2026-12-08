@@ -694,9 +694,38 @@ function buildDrawnDataLines() {
   return byScreen;
 }
 
-// Where a screen's cables to the processor land on its drawn lines: the main on the line's first
-// panel and the backup on its last, each only if that end is on this screen. Data Flip doesn't
-// turn a drawn line round, so the ends go in swapped for the callers that swap them back.
+// Flip swaps a drawn line's ends and keeps its number and port. The line follows the screen it was
+// drawn from; shareDataFlip() keeps the others it runs through the same.
+function isDataRunFlipped(run) {
+  const screen = screens[splitJoinedPanelRef(run.panels[0]).screenId];
+  return !!(screen && screen.data.dataFlip);
+}
+
+// Its live panels from the main cable to the backup
+function dataRunSignalPath(run) {
+  const path = liveDataRunPanels(run);
+  return isDataRunFlipped(run) ? path.reverse() : path;
+}
+
+// Give every screen on this one's drawn lines, and on theirs, the same Flip
+function shareDataFlip(screenId) {
+  const ids = new Set([screenId]);
+  for(const id of ids) { // also goes over the ones added on the way
+    dataRuns.map(run => run.panels.map(ref => splitJoinedPanelRef(ref).screenId)).filter(on => on.includes(id))
+      .forEach(on => on.forEach(other => ids.add(other)));
+  }
+  ids.forEach(id => { if(screens[id]) screens[id].data.dataFlip = screens[screenId].data.dataFlip; });
+}
+
+// The panels a piece's main and backup cables land on, null when that end is on another screen.
+// panels: the piece's own, as drawn
+function drawnPieceEnds(piece, panels) {
+  const first = piece.head ? panels[0] : null, last = piece.tail ? panels[panels.length - 1] : null;
+  return isDataRunFlipped(piece.run) ? { main: last, backup: first } : { main: first, backup: last };
+}
+
+// Where a screen's cables to the processor land on its drawn lines. flip is the screen's own, for
+// callers that swap entry and exit points by it: the ends go in so they come out right.
 // entryPoints / exitPoints are keyed by line, the drawn lines being the last ones.
 function setDrawnLineEnds(entryPoints, exitPoints, ordering, drawn, flip) {
   if(!drawn.length) return;
@@ -706,15 +735,16 @@ function setDrawnLineEnds(entryPoints, exitPoints, ordering, drawn, flip) {
     const panels = ordering[lines[i]];
     delete entryPoints[lines[i]];
     delete exitPoints[lines[i]];
-    if(piece.head) mains[lines[i]] = { col: panels[0].col, row: panels[0].row };
-    if(piece.tail) backups[lines[i]] = { col: panels[panels.length - 1].col, row: panels[panels.length - 1].row };
+    const { main, backup } = drawnPieceEnds(piece, panels);
+    if(main) mains[lines[i]] = { col: main.col, row: main.row };
+    if(backup) backups[lines[i]] = { col: backup.col, row: backup.row };
   });
 }
 
 // Each place a drawn data line goes from a screen to the next: [{ run, from, to, feet }]
 function joinedDataJumps() {
   return dataRuns.flatMap(run => {
-    const path = liveDataRunPanels(run);
+    const path = dataRunSignalPath(run);
     return path.slice(1).map((to, i) => ({ run, from: path[i], to })).filter(jump => jump.from.screenId !== jump.to.screenId)
       .map(jump => {
         const a = joinedPanelBox(jump.from.screenId, jump.from.key), b = joinedPanelBox(jump.to.screenId, jump.to.key);
@@ -728,7 +758,8 @@ function joinedDataJumps() {
 // from outside meets the chain at the top.
 function drawnLineCrossings(drawn, redundancy) {
   let crossings = 0, topCrossings = 0, feedCouplers = 0;
-  drawn.forEach(piece => piece.segments.forEach((segment, i) => {
+  const alongSignal = piece => isDataRunFlipped(piece.run) ? piece.segments.map(s => s.slice().reverse()).reverse() : piece.segments;
+  drawn.forEach(piece => alongSignal(piece).forEach((segment, i) => {
     const cells = segment.map(key => key.split(',').map(Number));
     let columnDown = null, lastDown = false, firstDown = null;
     const closeColumn = () => {
@@ -745,7 +776,7 @@ function drawnLineCrossings(drawn, redundancy) {
     }
     closeColumn();
     if(firstDown) feedCouplers++;
-    const isLineEnd = piece.tail && i === piece.segments.length - 1;
+    const isLineEnd = (isDataRunFlipped(piece.run) ? piece.head : piece.tail) && i === piece.segments.length - 1;
     if(!lastDown && (redundancy || !isLineEnd)) feedCouplers++;
   }));
   return { crossings, topCrossings, feedCouplers };

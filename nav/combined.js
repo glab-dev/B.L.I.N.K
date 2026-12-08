@@ -2805,7 +2805,12 @@ function combinedJoinPath(screenDimensions, panelSize, topPadding, from, to, mir
   const edge1 = right ? wa.right : wa.left, edge2 = right ? wb.left : wb.right, mid = (edge1 + edge2) / 2;
   // Square across the gap; the arrow only goes on where there's room for it
   return { vertical: false, start, end, dir: right ? 1 : -1, arrow: Math.abs(edge2 - edge1) > combinedJoinHead(panelSize) * 1.5,
-    points: [start, { x: mid, y: a.cy }, { x: mid, y: b.cy }, { x: edge2, y: b.cy }, end] };
+    points: [start, { x: edge1, y: a.cy }, { x: mid, y: a.cy }, { x: mid, y: b.cy }, { x: edge2, y: b.cy }, end] };
+}
+
+// The same join with its arrow at the other end
+function reversedJoinPath(path) {
+  return Object.assign({}, path, { dir: -path.dir, points: path.points.slice().reverse() });
 }
 
 function combinedJoinHead(panelSize) { return Math.max(5, panelSize * 0.3); }
@@ -2873,8 +2878,8 @@ function drawCombinedCircuitJoins(ctx, screenDimensions, panelSize, topPadding) 
   return reached;
 }
 
-// The drawn data lines as the data layout shows them: [{ path, boxes, joins }], joins being the
-// places the line goes on to another screen
+// The drawn data lines as the data layout shows them: [{ path, boxes, joins, flipped }], joins being
+// the places the line goes on to another screen. Laid out as drawn; Flip only turns the arrows round.
 function combinedDataRunPaths(screenDimensions, panelSize, topPadding) {
   return dataRuns.map(run => {
     const path = liveDataRunPanels(run);
@@ -2892,8 +2897,19 @@ function combinedDataRunPaths(screenDimensions, panelSize, topPadding) {
       const shift = doublesBack ? panelSize * 0.3 : 0;
       joins.push({ at: i, shift, path: combinedJoinPath(screenDimensions, panelSize, topPadding, from, to, true, shift) });
     });
-    return { path, boxes, joins, labels: shown.some(data => data.dataLineLabels) };
+    return { path, boxes, joins, flipped: isDataRunFlipped(run), labels: shown.some(data => data.dataLineLabels) };
   }).filter(Boolean);
+}
+
+// One size for the line labels on all the screens shown, or 0 when none has them on
+function combinedDataLabelSize(ctx, screenDimensions, panelSize) {
+  const labels = screenDimensions.filter(dim => dim.data.dataLineLabels).flatMap(({ screenId, data }) => {
+    const numbers = dataPortLineDisplayMap(screenId);
+    const geo = combinedRowGeometry(data, panelSize);
+    return [...dataStartLabels(screenDataLineDestinations(data).endpoints, line => numbers.get(line) || line, !!data.redundancy)]
+      .map(([key, label]) => ({ text: label.text, h: geo.rowH(Number(key.split(',')[1])) }));
+  });
+  return labels.length ? dataStartLabelSize(ctx, labels, panelSize, 0.7) : 0; // these panels are small, so fill more of them
 }
 
 function combinedDataLineWidth(panelSize) { return Math.max(1.5, panelSize * 0.075); }
@@ -2901,9 +2917,9 @@ function combinedDataLineWidth(panelSize) { return Math.max(1.5, panelSize * 0.0
 // The joins on the data layout
 function drawCombinedDataJoins(ctx, runPaths, panelSize) {
   const reached = new Map();
-  runPaths.forEach(({ path, joins }) => {
+  runPaths.forEach(({ path, joins, flipped }) => {
     joins.filter(join => join.path).forEach(join => {
-      drawCombinedJoin(ctx, join.path, panelSize);
+      drawCombinedJoin(ctx, flipped ? reversedJoinPath(join.path) : join.path, panelSize);
       noteCombinedJoin(reached, join.path, path[join.at - 1].screenId, path[join.at].screenId);
     });
   });
@@ -2914,11 +2930,14 @@ function drawCombinedDataJoins(ctx, runPaths, panelSize) {
 // panel where a join takes over, and in from the edge on the other side
 function drawCombinedDataRuns(ctx, runPaths, panelSize, screenId) {
   const arrow = { lineWidth: combinedDataLineWidth(panelSize), headSize: Math.max(5, panelSize * 0.3) };
-  runPaths.forEach(({ path, boxes, joins, labels }) => {
-    let segment = [];
+  runPaths.forEach(({ path, boxes, joins, labels, flipped }) => {
+    let segment = [], isStart = true;
     const close = (isEnd, last) => {
-      if(segment.length >= 2 && last.screenId === screenId) drawArrowPath(ctx, segment, '#000000', Object.assign({ hideArrowhead: labels || !isEnd }, arrow));
+      if(segment.length >= 2 && last.screenId === screenId) {
+        drawArrowPath(ctx, flipped ? segment.reverse() : segment, '#000000', Object.assign({ hideArrowhead: labels || !(flipped ? isStart : isEnd) }, arrow));
+      }
       segment = [];
+      isStart = false;
     };
     path.forEach((p, i) => {
       const join = joins.find(j => j.at === i);
@@ -3446,6 +3465,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
   const runPaths = combinedDataRunPaths(screenDimensions, panelSize, topPadding);
   const joinedScreens = drawCombinedDataJoins(ctx, runPaths, panelSize);
 
+  const labelSize = combinedDataLabelSize(ctx, screenDimensions, panelSize);
   const mapSections = []; // per-screen Mains/Backups, built from the endpoints actually drawn
   const hitEntries = [];
 
@@ -3558,6 +3578,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
       flip: screenFlip,
       showArrows: data.showArrows !== false,
       showLabels: !!data.dataLineLabels,
+      labelSize,
       redundancy: !!data.redundancy,
       lineDisplay: (typeof dataPortLineDisplayMap === 'function') ? dataPortLineDisplayMap(screenId) : null,
       linePorts: (typeof dataPortLinePortMap === 'function') ? dataPortLinePortMap(screenId) : null,
@@ -3657,7 +3678,7 @@ function renderCombinedDataLineMap(sections) {
 
     grid.appendChild(buildDataLineMapBox('mains', 'Mains', listedDataLines(section.endpoints).map(function(ep){
       const d = partsFor(ep.line);
-      return { line: `${shownLine(ep.line)}`, panel: formatDataLinePanel(ep.main),
+      return { line: `${shownLine(ep.line)}`, panel: formatDataLineMain(ep),
                unit: d ? d.unit : '', port: d ? d.port : null, unassigned: !!(d && d.unassigned) };
     })));
 

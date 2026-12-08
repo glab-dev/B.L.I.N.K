@@ -539,7 +539,7 @@ function buildDataPortPlan(liveOverride) {
     const dest = runDest.get(entry.piece.run.id);
     if(!dest) return;
     if(!perScreen.has(entry.screenId)) perScreen.set(entry.screenId, new Map());
-    perScreen.get(entry.screenId).set(entry.line, Object.assign({}, dest, { continued: true, endsHere: entry.piece.tail }));
+    perScreen.get(entry.screenId).set(entry.line, Object.assign({}, dest, { continued: true }));
   });
 
   return { perScreen: perScreen, groups: groups, conflicts: conflicts, overflows: overflows };
@@ -1216,9 +1216,12 @@ function projectDataUnits() {
       result.byScreen.set(screenId, reach);
     }
 
-    lineMap.forEach(dest => {
+    const drawn = drawnLineNumbers(screenId);
+    lineMap.forEach((dest, line) => {
       if(dest.unassigned) return; // no port, so no unit
-      if(dest.continued && !(dest.endsHere && dest.backup)) return; // no cable to a unit from this screen
+      const piece = drawn.get(line);
+      const ends = piece ? drawnPieceEnds(piece, piece.panels) : { main: true, backup: true };
+      if(!ends.main && !(ends.backup && dest.backup)) return; // no cable to a unit from this screen
       const group = plan.groups.get(dest.groupKey);
       if(!group) return;
 
@@ -1240,7 +1243,7 @@ function projectDataUnits() {
 
       // Backups land on their own box on a paired_boxes processor, so count them too
       const boxes = [];
-      if(group.usesDistBox && dest.box !== null && dest.box !== undefined && !dest.continued) boxes.push(dest.box);
+      if(group.usesDistBox && dest.box !== null && dest.box !== undefined && ends.main) boxes.push(dest.box);
       if(group.usesDistBox && dest.backup && dest.backup.box !== null && dest.backup.box !== undefined) {
         boxes.push(dest.backup.box);
       }

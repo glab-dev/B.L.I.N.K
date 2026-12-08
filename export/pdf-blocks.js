@@ -293,7 +293,7 @@ function buildBlocksPdf(opts, cache) {
       const name = screens[id].name;
       return {
         number: dataLineDisplayNumber(id, ep.line), screenName: name,
-        start: `${name} ${formatDataLinePanel(ep.main)}`, unit: dest.unassigned ? 'No port' : (dest.unit || '—'), port: dest.port || '—',
+        start: ep.mainAt ? formatDataLineMain(ep) : `${name} ${formatDataLinePanel(ep.main)}`, unit: dest.unassigned ? 'No port' : (dest.unit || '—'), port: dest.port || '—',
         end: ep.backupAt ? formatDataLineBackup(ep) : `${name} ${formatDataLinePanel(ep.backup)}`,
         backupUnit: data.redundancy ? (dest.backupUnit || '—') : '—', backupPort: data.redundancy ? (dest.backupPort || '—') : '—',
         panels: piece ? liveDataRunPanels(piece.run).length : ((screenLineLabels(id).linePanels.get(ep.line) || []).length)

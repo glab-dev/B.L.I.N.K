@@ -1,5 +1,5 @@
 {
-  "version": "2.11.302",
+  "version": "2.11.303",
   "updated": "2026-12-07",
-  "changelog": "Put the open block on the bottom row of tabs on phones"
+  "changelog": "Match data label sizes in Combined and make Flip turn drawn data lines round"
 }

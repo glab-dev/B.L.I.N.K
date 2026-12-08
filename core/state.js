@@ -338,6 +338,10 @@ function toggleShowArrows() {
   if(!showArrowsEnabled && dataFlipEnabled) {
     dataFlipEnabled = false;
     if(flipBtn) flipBtn.classList.remove('active');
+    if(screens[currentScreenId]) {
+      screens[currentScreenId].data.dataFlip = false;
+      shareDataFlip(currentScreenId);
+    }
   }
   calculate();
 }
@@ -349,6 +353,7 @@ function toggleDataFlip() {
   document.getElementById('dataFlipBtn').classList.toggle('active', dataFlipEnabled);
   if(screens[currentScreenId]) {
     screens[currentScreenId].data.dataFlip = dataFlipEnabled;
+    shareDataFlip(currentScreenId);
   }
   calculate();
 }

@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.308', date: '2026-12-09', notes: 'Name Resolume Advanced Output screens after their canvas tabs' },
   { version: '2.11.307', date: '2026-12-07', notes: 'Let each Combined block follow its own redundancy setting' },
   { version: '2.11.306', date: '2026-12-07', notes: 'Show white screen names on Combined cabling and hide the shared processor dropdown in Per Screen' },
   { version: '2.11.305', date: '2026-12-07', notes: 'Tidy the Combined options into single rows and set processors and cabling for all screens' },

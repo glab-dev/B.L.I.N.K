@@ -184,6 +184,9 @@ function buildResolumeXml(projectName) {
     const name = escapeXml(output.name);
     screensXml += `
       <Screen name="${name}" uniqueId="${generateUniqueId()}">
+        <Params name="Params">
+          <Param name="Name" T="STRING" default="" value="${name}"/>
+        </Params>
         <layers>${slicesXml}
         </layers>
         <OutputDevice>

@@ -60,7 +60,7 @@ A professional LED wall calculator PWA (Progressive Web App) for planning LED vi
 - **SOCA circuit grouping** — Group circuits onto SOCA runs, balance phase legs, share a distro across screens
 - **Manual assignment** — Assign circuit numbers, SOCA numbers, and data ports by hand
 - **Test pattern generator** — Professional test patterns with layers, animations, processor lines, save/load, PNG and MP4 export
-- **Export formats** — PDF report, PNG/JPEG, MP4, gear list (text or email), Resolume XML, and .blinkled / .blinkrast / .blinktp files
+- **Export formats** — PDF report, PNG/JPEG, MP4, gear list (text or email), Resolume XML, and .blinkled / .blinktp files
 - **Unit conversion** — Toggle between Imperial (ft/lbs) and Metric (m/kg)
 - **Aspect ratio lock** — Auto-calculate dimensions for 16:9, 4:3, or custom ratios
 - **Request new items** — Email request system for new panels and processors
@@ -594,7 +594,6 @@ A spreadsheet-style table to manage all screens at once:
 
 ### Toolbar
 - **Filename** — Custom filename for exports
-- **Save / Load** — Save and load .blinkrast project files
 - **Canvas Size** — 4K UHD, 4K DCI, 8K UHD, 8K DCI, HD, or Custom dimensions
 - **X/Y Pos** — Pixel position of selected screen
 - **Fine (px)** — Arrow key increment for precise adjustments
@@ -768,7 +767,7 @@ Export screen configurations as Resolume Arena 7 compatible XML files for LED ma
 ### Configuration Files
 - **Save** — Export all screens as a .blinkled file
 - **Load** — Import a previously saved .blinkled file to restore all screen configurations
-- **.blinkrast** — Raster mode projects
+- **.blinkrast** — Older Raster layout files; the test pattern tool can still load them
 - **.blinktp** — Test pattern projects
 
 ---

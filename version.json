@@ -1,5 +1,5 @@
 {
-  "version": "2.11.309",
+  "version": "2.11.310",
   "updated": "2026-12-13",
-  "changelog": "Give each canvas its own processor and move screens when reassigned"
+  "changelog": "Remove unused Raster save and load code and stale .blinkrast mentions"
 }

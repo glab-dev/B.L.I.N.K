@@ -1204,17 +1204,6 @@ canvas {
   overflow: hidden;
 }
 
-/* Save/Load only visible in raster mode */
-.toolbar-save,
-.toolbar-load {
-  display: none;
-}
-
-#canvasContainer.raster-mode .toolbar-save,
-#canvasContainer.raster-mode .toolbar-load {
-  display: flex;
-}
-
 /* Canvas options inline toolbar */
 .canvas-toolbar {
   display: flex;
@@ -1359,7 +1348,7 @@ canvas {
     grid-template-columns: 1fr 1fr auto auto;
     gap: 4px;
   }
-  /* Row 1: Filename (span 2) + Save + Load */
+  /* Row 1: Filename (span 2) */
   .canvas-toolbar-group.toolbar-filename {
     grid-row: 1;
     grid-column: 1 / 3;
@@ -1368,17 +1357,7 @@ canvas {
   .canvas-toolbar-group.toolbar-filename input[type="text"] {
     width: 100% !important;
   }
-  .canvas-toolbar-group.toolbar-save {
-    grid-row: 1;
-    grid-column: 3;
-  }
-  .canvas-toolbar-group.toolbar-load {
-    grid-row: 1;
-    grid-column: 4;
-  }
-  /* Hide empty labels on Save/Load/Export to save vertical space */
-  .canvas-toolbar-group.toolbar-save .canvas-toolbar-label,
-  .canvas-toolbar-group.toolbar-load .canvas-toolbar-label,
+  /* Hide the empty label on Export to save vertical space */
   .canvas-toolbar-group.toolbar-export .canvas-toolbar-label {
     display: none;
   }

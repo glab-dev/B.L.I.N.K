@@ -1245,7 +1245,7 @@
               <li><strong>Canvas</strong> &mdash; PNG or JPEG of the whole canvas, or each screen at its native resolution</li>
               <li><strong>Gear List</strong> &mdash; text file, or Send to Jared for an emailed breakdown by screen</li>
               <li><strong>Resolume XML</strong> &mdash; Arena 7 compatible LED mapping</li>
-              <li><strong>Save/Load</strong> &mdash; .blinkled, .blinkrast, .blinktp files with full project state</li>
+              <li><strong>Save/Load</strong> &mdash; .blinkled and .blinktp files with full project state</li>
             </ul>
           </div>
           <div class="help-complex-only" style="display: none;">
@@ -1256,7 +1256,7 @@
               <li><strong>Gear List</strong> &mdash; text file, or Send to Jared for an emailed breakdown by screen</li>
               <li><strong>Export All</strong> &mdash; every format at once, as a foldered zip</li>
               <li><strong>Per-view export</strong> &mdash; the share button on any layout, specs, or gear box exports just that view as a one-page PDF</li>
-              <li><strong>Save/Load</strong> &mdash; .blinkled, .blinkrast, .blinktp files with full project state</li>
+              <li><strong>Save/Load</strong> &mdash; .blinkled and .blinktp files with full project state</li>
             </ul>
           </div>
           <p class="help-text"><strong>PDF preview</strong> &mdash; the left panel chooses which sections are included, then Page Size (A4 or Letter), Orientation (Portrait or Landscape), SOCA Outlines, SOCA Label, and a logo upload. <strong>Eco Friendly</strong> and <strong>Greyscale</strong> are print-saving colour modes. The preview is the PDF &mdash; what you see is exactly what exports.</p>
@@ -1394,7 +1394,7 @@
             <li><strong>Duplicate Button</strong> &mdash; duplicate screen</li>
             <li><strong>+ Add Screen</strong> &mdash; add new screens with built-in or custom panels</li>
             <li><strong>Canvas</strong> &mdash; works the same as the calculator canvas, including canvas tabs and the Header/Footer band</li>
-            <li><strong>Toolbar</strong> &mdash; filename, save/load .blinkrast files, canvas size presets, X/Y position, fine increment, snap, export format (PNG, JPEG, Resolume)</li>
+            <li><strong>Toolbar</strong> &mdash; filename, canvas size presets, X/Y position, fine increment, snap, export format (PNG, JPEG, Resolume)</li>
           </ul>
         </div>
 
@@ -4210,8 +4210,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.309';
-const APP_CHANGELOG = 'Give each canvas its own processor and move screens when reassigned';
+const APP_VERSION = '2.11.310';
+const APP_CHANGELOG = 'Remove unused Raster save and load code and stale .blinkrast mentions';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings

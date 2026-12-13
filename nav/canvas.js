@@ -375,6 +375,9 @@ function deleteCanvas(canvasId) {
     loadCanvasData(currentCanvasId);
   }
 
+  // Each canvas feeds its own processor, so the processors are worked out again
+  invalidateDataPortPlan();
+  calculate();
   renderCanvasTabs();
   showCanvasView();
 }
@@ -1613,6 +1616,33 @@ function canvasItemForScreen(screenId) {
   if(!split) return screen;
   const k = split.parts.findIndex(p => p.canvasId === currentCanvasId);
   return k >= 0 ? splitPartView(screenId, k) : null;
+}
+
+// The canvas a screen is on: the first in tab order that shows it (a split screen's first
+// part's), or null when no canvas shows it. Each canvas feeds its own processor.
+function screenCanvasId(screenId) {
+  const screen = screens[screenId];
+  if(!screen) return null;
+  const split = screen.data.split;
+  if(split) return split.parts.length ? split.parts[0].canvasId : null;
+  return getCanvasIdsInOrder().find(cid => cid === currentCanvasId
+    ? !!screen.visible
+    : !!((canvases[cid].data && canvases[cid].data.screenVisibility) || {})[screenId]) || null;
+}
+
+// Put a screen on this canvas only. Its data moves to that canvas's processor, so the
+// ports pinned on its panels are let go and fill again there — all but keepPanels, the
+// panels an assignment has just placed.
+function moveScreenToCanvas(screenId, canvasId, keepPanels) {
+  if(!screens[screenId] || !canvases[canvasId]) return;
+  Object.keys(canvases).forEach(cid => {
+    if(!canvases[cid].data.screenVisibility) canvases[cid].data.screenVisibility = {};
+    canvases[cid].data.screenVisibility[screenId] = cid === canvasId;
+  });
+  screens[screenId].visible = canvasId === currentCanvasId;
+  const keep = new Set(keepPanels || []);
+  const destMap = dataDestMapFor(screenId);
+  [...destMap.keys()].forEach(k => { if(!keep.has(k)) destMap.delete(k); });
 }
 
 // Id a canvas item is selected / dragged by: the screen id, or "screenId#part"

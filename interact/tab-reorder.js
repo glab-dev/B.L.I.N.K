@@ -226,7 +226,14 @@ function initTabReorderHandlers() {
   initTabReorder('canvasTabsContainer', {
     idAttr: 'canvasId',
     commit: function(orderedIds) {
+      // Processors are numbered in canvas order: the pinned ones are renumbered to stay
+      // with their canvas, and the rest follow when the plan is worked out again
+      invalidateDataPortPlan();
+      const before = buildDataPortPlan();
       canvasOrder = orderedIds;
+      renumberProcessorsByCanvas(before);
+      invalidateDataPortPlan();
+      calculate();
       renderCanvasTabs();
     }
   });

@@ -561,33 +561,33 @@ function toggleRasterScreenVisible(screenId) {
       d.screenVisibility[screenId] = turnOn;
     });
     screens[screenId].visible = turnOn && split.parts.some(function(part) { return part.canvasId === currentCanvasId; });
+    // Each canvas feeds its own processor, so the screen's data lines move with it
+    invalidateDataPortPlan();
+    calculate();
     renderRasterScreenTable();
     showCanvasView();
     return;
   }
 
-  screens[screenId].visible = !screens[screenId].visible;
-
   // Update current canvas's visibility tracking
   if(typeof currentCanvasId !== 'undefined' && currentCanvasId && typeof canvases !== 'undefined' && canvases[currentCanvasId]) {
-    if(!canvases[currentCanvasId].data.screenVisibility) {
-      canvases[currentCanvasId].data.screenVisibility = {};
+    if(!screens[screenId].visible) {
+      // Turning ON puts it on this canvas only (exclusive assignment), and on this canvas's processor
+      moveScreenToCanvas(screenId, currentCanvasId);
+    } else {
+      screens[screenId].visible = false;
+      if(!canvases[currentCanvasId].data.screenVisibility) {
+        canvases[currentCanvasId].data.screenVisibility = {};
+      }
+      canvases[currentCanvasId].data.screenVisibility[screenId] = false;
     }
-    canvases[currentCanvasId].data.screenVisibility[screenId] = screens[screenId].visible;
-
-    // If turning ON, turn it OFF in all other canvases (exclusive assignment)
-    if(screens[screenId].visible) {
-      Object.keys(canvases).forEach(function(canvasId) {
-        if(canvasId !== currentCanvasId) {
-          if(!canvases[canvasId].data.screenVisibility) {
-            canvases[canvasId].data.screenVisibility = {};
-          }
-          canvases[canvasId].data.screenVisibility[screenId] = false;
-        }
-      });
-    }
+  } else {
+    screens[screenId].visible = !screens[screenId].visible;
   }
 
+  // Each canvas feeds its own processor, so the screen's data lines move with it
+  invalidateDataPortPlan();
+  calculate();
   renderRasterScreenTable();
   showCanvasView();
 }

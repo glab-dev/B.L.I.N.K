@@ -3173,8 +3173,7 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
       outlineLineWidth: 1.5,
       socaLabelIdx: _socaLabelIdx,
       holeBlocked: combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topPadding),
-      // Every wall's labels at one size and in one style, the same as the data layout's
-      labelPlateBelow: Infinity,
+      // Every wall's labels at one size, the same as the data layout's
       labelMaxSize: panelSize,
       drawOutlines: (typeof socaOutlinesEnabled !== 'undefined') ? socaOutlinesEnabled : true,
       drawLabels:   (typeof socaDiagonalLabelEnabled !== 'undefined') ? socaDiagonalLabelEnabled : true
@@ -3666,7 +3665,6 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
           labelFor: (idx) => unitGroups.labels.get(idx) || '',
           labelColor: '#10b981',
           labelDiagonal: false,
-          labelPlateBelow: Infinity,
           labelMaxSize: panelSize,
           keepClear: portLabelBoxes,
           holeBlocked: combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topPadding)

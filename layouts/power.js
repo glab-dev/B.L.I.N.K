@@ -250,7 +250,7 @@ function drawSocaOverlay(ctx, o) {
         if (spot) { cx = spot.x; cy = spot.y; }
       }
       ctx.translate(cx, cy);
-      ctx.rotate((turned ? -Math.PI / 2 : 0) - 0.05);
+      ctx.rotate(turned ? -Math.PI / 2 + 0.05 : -0.05); // an upright tag leans right
       const shadow = Math.max(2, fontSize * 0.15);
       ctx.fillStyle = '#000000';
       ctx.fillRect(-tag.w / 2 + shadow, -tag.h / 2 + shadow, tag.w, tag.h);

@@ -328,6 +328,13 @@ const LAYOUT_OPTIONS = [
   {section: 'structureSection', content: 'structureContent', toggles: ['#structureContent > .structure-mode-toggle', '#structureSelectModeRow']}
 ];
 
+// The Combined settings that move into its sidebar on wide desktops, box by box, in order
+const COMBINED_SETTINGS = [
+  {box: 'combinedScreensSettings', moves: ['.combined-options-col > .combined-hint-box', '#combinedScreenToggles']},
+  {box: 'combinedDataSettings', moves: ['#combinedDataProcessorGroup', '#combinedDataProcessorList', '#combinedDataRedundancyGroup']},
+  {box: 'combinedCablingSettings', moves: ['#combinedCablingContent > .combined-cabling-top', '#combinedScreenCabling', '#combinedCablingContent > .combined-hint-box']}
+];
+
 // Puts el in `home` (at its start, or its end), or back after the marker left where it began
 function moveLayoutOption(el, home, atStart) {
   if(!el.layoutOptionAnchor) {
@@ -339,6 +346,17 @@ function moveLayoutOption(el, home, atStart) {
   if(home === el.layoutOptionAnchor.parentNode) home.insertBefore(el, el.layoutOptionAnchor.nextSibling);
   else if(atStart) home.insertBefore(el, home.firstChild);
   else home.appendChild(el);
+}
+
+// The between-screens cable length sits in the Combined sidebar's Between Screens box on wide
+// desktops. The gear list draws a new one each time it renders, so after a render the old one
+// is dropped from the box and the new one placed.
+function placeLinkCableStart(redrawn) {
+  const box = document.querySelector('#combinedGearSettings .section-content');
+  if(!box) return;
+  if(redrawn) box.replaceChildren();
+  const row = box.querySelector('.link-start-row') || document.querySelector('#combinedGearListContent .link-start-row');
+  if(row) moveLayoutOption(row, document.body.classList.contains('combined-sidebar') ? box : null, false);
 }
 
 function placeLayoutOptions() {
@@ -366,6 +384,17 @@ function placeLayoutOptions() {
   if(combinedSpecs && combinedCol && wide !== (combinedSpecs.parentNode === combinedCol)) {
     moveLayoutOption(combinedSpecs, wide ? combinedCol : null, false);
   }
+  // So do the Combined Data and Cabling settings, each in a box that shows with its tab; the
+  // switches that only change the drawing stay above it
+  COMBINED_SETTINGS.forEach(o => {
+    const box = document.querySelector('#' + o.box + ' .section-content');
+    if(!box) return;
+    if(!o.els) o.els = o.moves.map(sel => document.querySelector(sel)).filter(Boolean);
+    o.els.forEach(el => {
+      if(wide !== (el.parentNode === box)) moveLayoutOption(el, wide ? box : null, false);
+    });
+  });
+  placeLinkCableStart(false);
   // The Specs box takes the form's empty right-hand column
   const results = document.getElementById('results');
   const columns = document.querySelector('.two-column-layout');
@@ -455,7 +484,7 @@ function showMobileLayout(layout) {
   currentMobileLayout = layout;
 
   // Update toggle buttons
-  document.querySelectorAll('.layouts-toggle-container .toggle-btn').forEach(btn => {
+  document.querySelectorAll('#layoutsTogglesContainer .toggle-btn').forEach(btn => {
     btn.classList.remove('active');
   });
   const activeBtn = document.getElementById('layoutToggle' + layout.charAt(0).toUpperCase() + layout.slice(1));

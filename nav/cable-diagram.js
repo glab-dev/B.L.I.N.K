@@ -131,7 +131,14 @@ function renderCableDiagram(screenId) {
   const effectiveMaxSize = (!isPdf && heightRatio > 1)
     ? Math.floor(LAYOUT_MAX_SIZE / heightRatio)
     : LAYOUT_MAX_SIZE;
-  const cellSize = Math.max(LAYOUT_MIN_SIZE, Math.min(effectiveMaxSize, Math.floor(layoutMaxW / pw)));
+  // In the app, a wall too wide to fit beside the floor equipment lane shrinks its panels
+  // (down to 15px) so the whole diagram fits the box instead of scrolling sideways
+  const floorBoxCount = hasRemoteXd ? 3 : 2;
+  const fitWallW = containerWidth - MARGIN.left - MARGIN.right - BOX_W - (BOX_W + 10) * (floorBoxCount + 1);
+  const fitCell = Math.floor(fitWallW / pw);
+  const cellSize = (!isPdf && fitCell < LAYOUT_MIN_SIZE)
+    ? Math.max(15, fitCell)
+    : Math.max(LAYOUT_MIN_SIZE, Math.min(effectiveMaxSize, Math.floor(layoutMaxW / pw), isPdf ? Infinity : fitCell));
   const panelPixelW = cellSize;
   const fullPanelPixelH = cellSize * heightRatio;
   const halfPanelPixelH = fullPanelPixelH / 2;
@@ -296,7 +303,6 @@ function renderCableDiagram(screenId) {
   // are schematic: changing one only updates its dimension label, it never moves a box.
   // Slot width adapts to the room the wall leaves so the diagram usually fits without
   // scrolling — but it never depends on any distance, so the boxes stay put.
-  const floorBoxCount = hasRemoteXd ? 3 : 2;
   const idealSlot = isPdf ? (isSmall ? 90 : 150) : (isSmall ? 62 : 105);
   const spareW = containerWidth - MARGIN.left - MARGIN.right - BOX_W - wallWpx;
   const EQUIP_SLOT = Math.max(BOX_W + 10, Math.min(idealSlot, spareW / (floorBoxCount + 1)));

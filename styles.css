@@ -7877,6 +7877,42 @@ input[type="number"].spare-qty-input::placeholder {
   margin-left: auto;
   flex: 0 0 auto;
 }
+/* Fit sits left of the zoom box: a square as tall as it, in the toggles' look */
+.combined-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.combined-fit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  margin-bottom: 0;
+  background: #2a2a2a;
+  border: 2px solid #000;
+  border-radius: 0;
+  box-shadow: 2px 2px 0px 0px rgba(0,0,0,1);
+  text-shadow: none;
+  font-size: 20px;
+  font-weight: normal;
+  color: #9ca3af;
+  letter-spacing: normal;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.combined-fit-btn:hover {
+  color: var(--primary);
+  background: #383838;
+}
+.combined-fit-btn .material-symbols-outlined {
+  font-size: 34px;
+}
 /* Processor for all selected screens, in the data options row */
 .combined-processor-controls {
   display: flex;
@@ -7888,6 +7924,7 @@ input[type="number"].spare-qty-input::placeholder {
 }
 @media (max-width: 768px) {
   .combined-zoom-group { margin-left: 0; }
+  .combined-fit-btn { width: 39px; height: 39px; min-height: 39px; }
   #combinedDataProcessorGroup { flex: 1 0 100%; }
   #combinedDataProcessorAll { flex: 1 1 auto; width: auto; min-width: 0; }
 }
@@ -8453,7 +8490,9 @@ input[type="number"].spare-qty-input::placeholder {
 .header-project-slot,
 .header-desktop-btn,
 .key-specs-strip,
-.combined-layout-tabs {
+.combined-layout-tabs,
+.combined-tab-settings,
+.combined-screens-card {
   display: none;
 }
 
@@ -8481,13 +8520,16 @@ input[type="number"].spare-qty-input::placeholder {
 
   body.form-sidebar .two-column-layout .section-box,
   body.cable-sidebar .cable-options-col .section-box,
-  body.canvas-sidebar .canvas-options-row > .section-box {
+  body.canvas-sidebar .canvas-options-row > .section-box,
+  body.combined-sidebar .combined-tab-settings,
+  body.combined-sidebar .combined-screens-card {
     max-width: none;
     margin: 0 0 24px;
     padding: 24px 12px 12px;
   }
 
-  /* Compact controls so the boxes fit the sidebar: 30px instead of 40px, tighter spacing */
+  /* Compact controls so the boxes fit the sidebar: 30px instead of 40px, tighter spacing.
+     The options above the layouts' drawings take the same sizes. */
   body.form-sidebar .two-column-layout input[type="number"],
   body.form-sidebar .two-column-layout input[type="text"],
   body.form-sidebar .two-column-layout select,
@@ -8495,7 +8537,25 @@ input[type="number"].spare-qty-input::placeholder {
   body.cable-sidebar .cable-options-col input[type="text"],
   body.canvas-sidebar .canvas-options-row input[type="number"],
   body.canvas-sidebar .canvas-options-row input[type="text"],
-  body.canvas-sidebar .canvas-options-row select {
+  body.canvas-sidebar .canvas-options-row select,
+  body.complex-sidebar #complexMain .layout-toggle-row input[type="number"],
+  body.complex-sidebar #complexMain .layout-toggle-row input[type="text"],
+  body.complex-sidebar #complexMain .layout-toggle-row select,
+  body.complex-sidebar #complexMain .structure-mode-toggle input[type="number"],
+  body.complex-sidebar #complexMain .structure-mode-toggle input[type="text"],
+  body.complex-sidebar #complexMain .structure-mode-toggle select,
+  body.combined-sidebar #combinedContainer .layout-toggle-row input[type="number"],
+  body.combined-sidebar #combinedContainer .layout-toggle-row input[type="text"],
+  body.combined-sidebar #combinedContainer .layout-toggle-row select,
+  body.combined-sidebar #combinedPositionControls input[type="number"],
+  body.combined-sidebar #combinedPositionControls input[type="text"],
+  body.combined-sidebar #combinedPositionControls select,
+  body.combined-sidebar #combinedSpecsToggles input[type="number"],
+  body.combined-sidebar #combinedSpecsToggles input[type="text"],
+  body.combined-sidebar #combinedSpecsToggles select,
+  body.combined-sidebar .combined-tab-settings input[type="number"],
+  body.combined-sidebar .combined-tab-settings input[type="text"],
+  body.combined-sidebar .combined-tab-settings select {
     min-height: 30px;
     padding: 4px 10px;
     font-size: 13px;
@@ -8503,7 +8563,13 @@ input[type="number"].spare-qty-input::placeholder {
 
   body.form-sidebar .two-column-layout .toggle-btn,
   body.cable-sidebar .cable-options-col .toggle-btn,
-  body.canvas-sidebar .canvas-options-row .toggle-btn {
+  body.canvas-sidebar .canvas-options-row .toggle-btn,
+  body.complex-sidebar #complexMain .layout-toggle-row .toggle-btn,
+  body.complex-sidebar #complexMain .structure-mode-toggle .toggle-btn,
+  body.combined-sidebar #combinedContainer .layout-toggle-row .toggle-btn,
+  body.combined-sidebar #combinedPositionControls .toggle-btn,
+  body.combined-sidebar #combinedSpecsToggles .toggle-btn,
+  body.combined-sidebar .combined-tab-settings .toggle-btn {
     min-height: 30px;
     padding: 4px 10px;
     font-size: 12px;
@@ -8511,7 +8577,13 @@ input[type="number"].spare-qty-input::placeholder {
 
   body.form-sidebar .two-column-layout .slider-toggle-btn,
   body.cable-sidebar .cable-options-col .slider-toggle-btn,
-  body.canvas-sidebar .canvas-options-row .slider-toggle-btn {
+  body.canvas-sidebar .canvas-options-row .slider-toggle-btn,
+  body.complex-sidebar #complexMain .layout-toggle-row .slider-toggle-btn,
+  body.complex-sidebar #complexMain .structure-mode-toggle .slider-toggle-btn,
+  body.combined-sidebar #combinedContainer .layout-toggle-row .slider-toggle-btn,
+  body.combined-sidebar #combinedPositionControls .slider-toggle-btn,
+  body.combined-sidebar #combinedSpecsToggles .slider-toggle-btn,
+  body.combined-sidebar .combined-tab-settings .slider-toggle-btn {
     min-height: 26px;
     padding: 4px 10px;
     font-size: 12px;
@@ -8532,7 +8604,19 @@ input[type="number"].spare-qty-input::placeholder {
   body.cable-sidebar .cable-options-col label span,
   body.cable-sidebar .cable-options-col .toggle-label,
   body.canvas-sidebar .canvas-options-row label span,
-  body.canvas-sidebar .canvas-options-row .toggle-label {
+  body.canvas-sidebar .canvas-options-row .toggle-label,
+  body.complex-sidebar #complexMain .layout-toggle-row label span,
+  body.complex-sidebar #complexMain .layout-toggle-row .toggle-label,
+  body.complex-sidebar #complexMain .structure-mode-toggle label span,
+  body.complex-sidebar #complexMain .structure-mode-toggle .toggle-label,
+  body.combined-sidebar #combinedContainer .layout-toggle-row label span,
+  body.combined-sidebar #combinedContainer .layout-toggle-row .toggle-label,
+  body.combined-sidebar #combinedPositionControls label span,
+  body.combined-sidebar #combinedPositionControls .toggle-label,
+  body.combined-sidebar #combinedSpecsToggles label span,
+  body.combined-sidebar #combinedSpecsToggles .toggle-label,
+  body.combined-sidebar .combined-tab-settings label span,
+  body.combined-sidebar .combined-tab-settings .toggle-label {
     margin-bottom: 2px;
   }
 
@@ -8594,27 +8678,37 @@ input[type="number"].spare-qty-input::placeholder {
   }
 
   /* Click a box's title to fold it (initMobileUI already toggles .collapsed on every box) */
-  body.form-sidebar .two-column-layout .section-title {
+  body.form-sidebar .two-column-layout .section-title,
+  body.combined-sidebar .combined-tab-settings .section-title,
+  body.combined-sidebar .combined-screens-card .section-title {
     cursor: pointer;
   }
 
-  body.form-sidebar .two-column-layout .section-title::after {
+  body.form-sidebar .two-column-layout .section-title::after,
+  body.combined-sidebar .combined-tab-settings .section-title::after,
+  body.combined-sidebar .combined-screens-card .section-title::after {
     content: '\25BC';
     display: inline-block;
     margin-left: 6px;
     font-size: 11px;
   }
 
-  body.form-sidebar .two-column-layout .section-box.collapsed .section-title::after {
+  body.form-sidebar .two-column-layout .section-box.collapsed .section-title::after,
+  body.combined-sidebar .combined-tab-settings.collapsed .section-title::after,
+  body.combined-sidebar .combined-screens-card.collapsed .section-title::after {
     transform: rotate(-90deg);
   }
 
   body.form-sidebar .two-column-layout .section-box.collapsed .section-content,
-  body.form-sidebar #dataSection.collapsed .section-content {
+  body.form-sidebar #dataSection.collapsed .section-content,
+  body.combined-sidebar .combined-tab-settings.collapsed .section-content,
+  body.combined-sidebar .combined-screens-card.collapsed .section-content {
     display: none;
   }
 
-  body.form-sidebar .two-column-layout .section-box.collapsed {
+  body.form-sidebar .two-column-layout .section-box.collapsed,
+  body.combined-sidebar .combined-tab-settings.collapsed,
+  body.combined-sidebar .combined-screens-card.collapsed {
     padding-bottom: 8px;
   }
 
@@ -9041,5 +9135,178 @@ input[type="number"].spare-qty-input::placeholder {
   body.combined-sidebar #combinedSocaCircuitTable,
   body.combined-sidebar #combinedStructureInfo {
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+
+  /* The zoom boxes shrink with the other options: 26px buttons and box inside the toggle's
+     2px border, the − and + keeping their own padding */
+  body.combined-sidebar #combinedContainer .combined-zoom-group .combined-zoom-btn,
+  body.combined-sidebar #combinedContainer .combined-zoom-group .combined-zoom-btn-plus {
+    height: 26px;
+    min-height: 26px;
+    padding: 0 14px;
+  }
+
+  body.combined-sidebar #combinedContainer .combined-zoom-group input[type="number"] {
+    height: 26px;
+    min-height: 26px;
+    padding: 0;
+    font-size: 12px;
+  }
+
+  body.combined-sidebar #combinedContainer .combined-fit-btn {
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+  }
+
+  body.combined-sidebar #combinedContainer .combined-fit-btn .material-symbols-outlined {
+    font-size: 26px;
+  }
+
+  /* The Data and Cabling settings in the sidebar, under the screen buttons, each shown while
+     its tab is open */
+  body.combined-sidebar .combined-tab-settings {
+    display: block;
+    margin-top: 12px;
+  }
+
+  /* The Screens box at the top of the sidebar holds the hint and the screen buttons */
+  body.combined-sidebar .combined-screens-card {
+    display: block;
+  }
+
+  body.combined-sidebar .combined-screens-card #combinedScreenToggles {
+    margin-bottom: 0;
+  }
+
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="data"]) #combinedDataSettings,
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="cabling"]) #combinedCablingSettings,
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="gear"]) #combinedGearSettings,
+  body.combined-sidebar #combinedGearSettings:not(:has(.link-start-row)) {
+    display: none;
+  }
+
+  body.combined-sidebar #combinedGearSettings .link-start-row {
+    margin: 0;
+  }
+
+  /* The gear list (Combined and Cable): every band on the same four columns, one hint, and
+     each band folds from its title */
+  .gear-grid-2,
+  .gear-grid-3 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .spare-hint-repeat {
+    display: none;
+  }
+
+  /* Between Screens and System side by side, each on two of the four columns. System's own
+     hint keeps its room, unseen, so both lists start level */
+  .gear-section-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    align-items: start;
+  }
+
+  .gear-section-row .gear-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gear-section-row .gear-section + .gear-section .spare-hint-repeat {
+    display: block;
+    visibility: hidden;
+  }
+
+  .gear-band {
+    cursor: pointer;
+  }
+
+  .gear-band::after {
+    content: '\25BC';
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 11px;
+  }
+
+  .gear-section.collapsed .gear-band::after {
+    transform: rotate(-90deg);
+  }
+
+  .gear-section.collapsed .gear-section-body {
+    display: none;
+  }
+
+  body.combined-sidebar .combined-tab-settings .section-content {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  body.combined-sidebar #combinedDataSettings #combinedDataProcessorAll {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  body.combined-sidebar #combinedDataSettings #combinedDataProcessorList {
+    margin-bottom: 0;
+  }
+
+  body.combined-sidebar #combinedDataSettings #combinedDataProcessorList .cdp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Cabling: units on top, then each source feed and each screen as its own block with its
+     labels, as on a phone, fields two (feeds) or three (screens) to a line */
+  body.combined-sidebar #combinedCablingSettings .combined-cabling-top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 0;
+  }
+
+  body.combined-sidebar #combinedCablingSettings .combined-cabling-top > .flex-noshrink {
+    width: fit-content;
+  }
+
+  body.combined-sidebar #combinedCablingSettings .source-feed-list,
+  body.combined-sidebar #combinedCablingSettings .screen-cable-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-bottom: 0;
+  }
+
+  body.combined-sidebar #combinedCablingSettings .source-feed-row,
+  body.combined-sidebar #combinedCablingSettings .screen-cable-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    align-items: end;
+  }
+
+  body.combined-sidebar #combinedCablingSettings .screen-cable-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  body.combined-sidebar #combinedCablingSettings .source-feed-row label {
+    grid-column: auto;
+  }
+
+  body.combined-sidebar #combinedCablingSettings .source-feed-row label > span,
+  body.combined-sidebar #combinedCablingSettings .screen-cable-row label > span {
+    display: block;
+  }
+
+  body.combined-sidebar #combinedCablingSettings .screen-cable-headings label {
+    display: none;
+  }
+
+  body.combined-sidebar #combinedCablingSettings .screen-cable-name,
+  body.combined-sidebar #combinedCablingSettings .screen-cable-all {
+    grid-column: 1 / -1;
+    max-width: none;
+    line-height: 1.2;
   }
 }

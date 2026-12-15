@@ -3523,6 +3523,11 @@
   <div class="layout-title"><span>Combined View</span></div>
   <!-- The screen picker: the sidebar in the wide desktop layout -->
   <div class="combined-options-col">
+  <!-- The Screens box (wide desktop only): the hint and screen buttons move into it -->
+  <div class="section-box combined-screens-card" id="combinedScreensSettings">
+    <div class="section-title">Screens</div>
+    <div class="section-content"></div>
+  </div>
   <!-- Hint Box -->
   <div class="combined-hint-box">
     Toggle screens below to view combined specs
@@ -3531,6 +3536,20 @@
   <!-- Screen Toggle Buttons -->
   <div id="combinedScreenToggles">
     <!-- Screen toggle buttons will be dynamically generated here -->
+  </div>
+  <!-- The Data, Cabling and Between Screens settings (wide desktop only), moved in by placeLayoutOptions and
+       shown while their tab is open -->
+  <div class="section-box combined-tab-settings" id="combinedDataSettings">
+    <div class="section-title">Data</div>
+    <div class="section-content"></div>
+  </div>
+  <div class="section-box combined-tab-settings" id="combinedCablingSettings">
+    <div class="section-title">Cabling</div>
+    <div class="section-content"></div>
+  </div>
+  <div class="section-box combined-tab-settings" id="combinedGearSettings">
+    <div class="section-title">Between Screens</div>
+    <div class="section-content"></div>
   </div>
   </div>
 
@@ -3574,11 +3593,14 @@
             <button type="button" class="slider-toggle-btn" id="manualAdjustBtn" onclick="toggleManualAdjust()">Manual Adjust</button>
             <button type="button" class="slider-toggle-btn active" id="combinedSnapBtn" aria-pressed="true" title="Line a screen up with the ones near it while you drag it" onclick="toggleCombinedSnap()">Snap</button>
           </div>
-          <!-- Zoom Controls (slider-toggle style to match Reset/Manual Adjust) -->
-          <div class="slider-toggle d-inline-flex combined-zoom-group">
-            <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedZoom(-10)" title="Zoom Out">−</button>
-            <input type="number" id="combinedZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedZoom(parseInt(this.value))" title="Enter zoom percentage">
-            <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedZoom(10)" title="Zoom In">+</button>
+          <!-- Fit and Zoom Controls (slider-toggle style to match Reset/Manual Adjust) -->
+          <div class="combined-zoom-group combined-zoom-controls">
+            <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedStandardCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+            <div class="slider-toggle d-inline-flex">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedZoom(-10)" title="Zoom Out">−</button>
+              <input type="number" id="combinedZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedZoom(parseInt(this.value))" title="Enter zoom percentage">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedZoom(10)" title="Zoom In">+</button>
+            </div>
           </div>
         </div>
         <div id="combinedStandardCanvasWrapper" class="overflow-x-auto">
@@ -3624,10 +3646,13 @@
           </div>
           <div class="flex-noshrink combined-zoom-group">
             <span class="toggle-label toggle-label-block">Zoom</span>
-            <div class="slider-toggle">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', -10)" title="Zoom Out">−</button>
-              <input type="number" id="combinedPowerZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedPowerCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Power layout zoom percentage">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', 10)" title="Zoom In">+</button>
+            <div class="combined-zoom-controls">
+              <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedPowerCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+              <div class="slider-toggle">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', -10)" title="Zoom Out">−</button>
+                <input type="number" id="combinedPowerZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedPowerCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Power layout zoom percentage">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', 10)" title="Zoom In">+</button>
+              </div>
             </div>
           </div>
         </div>
@@ -3692,16 +3717,19 @@
             <span class="toggle-label toggle-label-block">Unit Labels</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataUnitLabelsBtn" title="Distribution box / processor label across each screen" onclick="toggleDataUnitLabels()">On</button>
           </div>
-          <div class="flex-noshrink">
+          <div class="flex-noshrink" id="combinedDataRedundancyGroup">
             <span class="toggle-label toggle-label-block">Data Redun.</span>
             <button type="button" class="toggle-btn toggle-btn-standalone active" id="combinedDataRedundancyBtn" title="Applies to all selected screens" onclick="toggleCombinedDataRedundancy()">On</button>
           </div>
           <div class="flex-noshrink combined-zoom-group">
             <span class="toggle-label toggle-label-block">Zoom</span>
-            <div class="slider-toggle">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', -10)" title="Zoom Out">−</button>
-              <input type="number" id="combinedDataZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedDataCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Data layout zoom percentage">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', 10)" title="Zoom In">+</button>
+            <div class="combined-zoom-controls">
+              <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedDataCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+              <div class="slider-toggle">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', -10)" title="Zoom Out">−</button>
+                <input type="number" id="combinedDataZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedDataCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Data layout zoom percentage">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', 10)" title="Zoom In">+</button>
+              </div>
             </div>
           </div>
         </div>
@@ -3724,10 +3752,13 @@
         <div class="layout-toggle-row">
           <div class="flex-noshrink combined-zoom-group">
             <span class="toggle-label toggle-label-block">Zoom</span>
-            <div class="slider-toggle">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', -10)" title="Zoom Out">−</button>
-              <input type="number" id="combinedStructureZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedStructureCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Structure layout zoom percentage">
-              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', 10)" title="Zoom In">+</button>
+            <div class="combined-zoom-controls">
+              <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedStructureCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+              <div class="slider-toggle">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', -10)" title="Zoom Out">−</button>
+                <input type="number" id="combinedStructureZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedStructureCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Structure layout zoom percentage">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', 10)" title="Zoom In">+</button>
+              </div>
             </div>
           </div>
         </div>

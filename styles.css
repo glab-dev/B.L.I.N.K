@@ -8440,3 +8440,493 @@ input[type="number"].spare-qty-input::placeholder {
      button's centreline. */
   margin-bottom: 0;
 }
+
+/* ==================== COMPLEX SIDEBAR LAYOUT (wide desktop only) ==================== */
+/* 1100px and wider (classes set by placeLayoutOptions in nav/navigation.js): body.form-sidebar
+   in Complex and Simple, body.complex-sidebar in Complex only (tabs, layouts, tables). Nothing is restyled, only placed: the form's boxes stack in a sidebar
+   on the left, the layouts sit on the right behind the Standard / Power / Data / Structure /
+   Specs tabs, each layout's tables line up in a row under it, and the project name sits in
+   the header. Phones and narrower desktops never get these rules. */
+
+/* Empty everywhere but wide desktops, so it takes no room in the header; the Save As and
+   Load header buttons exist on wide desktops only */
+.header-project-slot,
+.header-desktop-btn {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  body.form-sidebar .two-column-layout,
+  body.cable-sidebar .cable-options-col,
+  body.canvas-sidebar .canvas-options-row {
+    position: fixed;
+    top: calc(var(--header-height) + var(--safe-area-top));
+    bottom: calc(var(--bottom-nav-height) + var(--safe-area-bottom));
+    left: 0;
+    width: 480px;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 28px 16px 16px calc(var(--safe-area-left) + 20px);
+    background: #1a1a1a;
+    border-right: 4px solid #000;
+    overscroll-behavior: contain;
+  }
+
+  body.form-sidebar .two-column-layout .section-box,
+  body.cable-sidebar .cable-options-col .section-box,
+  body.canvas-sidebar .canvas-options-row > .section-box {
+    max-width: none;
+    margin: 0 0 24px;
+    padding: 24px 12px 12px;
+  }
+
+  /* Compact controls so the boxes fit the sidebar: 30px instead of 40px, tighter spacing */
+  body.form-sidebar .two-column-layout input[type="number"],
+  body.form-sidebar .two-column-layout input[type="text"],
+  body.form-sidebar .two-column-layout select,
+  body.cable-sidebar .cable-options-col input[type="number"],
+  body.cable-sidebar .cable-options-col input[type="text"],
+  body.canvas-sidebar .canvas-options-row input[type="number"],
+  body.canvas-sidebar .canvas-options-row input[type="text"],
+  body.canvas-sidebar .canvas-options-row select {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+
+  body.form-sidebar .two-column-layout .toggle-btn,
+  body.cable-sidebar .cable-options-col .toggle-btn,
+  body.canvas-sidebar .canvas-options-row .toggle-btn {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  body.form-sidebar .two-column-layout .slider-toggle-btn,
+  body.cable-sidebar .cable-options-col .slider-toggle-btn,
+  body.canvas-sidebar .canvas-options-row .slider-toggle-btn {
+    min-height: 26px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  body.form-sidebar .two-column-layout .number-input-with-arrows,
+  body.canvas-sidebar .canvas-options-row .number-input-with-arrows {
+    height: 30px;
+  }
+
+  body.form-sidebar .two-column-layout .number-input-with-arrows input,
+  body.canvas-sidebar .canvas-options-row .number-input-with-arrows input {
+    min-height: 0;
+  }
+
+  body.form-sidebar .two-column-layout label span,
+  body.form-sidebar .two-column-layout .toggle-label,
+  body.cable-sidebar .cable-options-col label span,
+  body.cable-sidebar .cable-options-col .toggle-label,
+  body.canvas-sidebar .canvas-options-row label span,
+  body.canvas-sidebar .canvas-options-row .toggle-label {
+    margin-bottom: 2px;
+  }
+
+  body.form-sidebar .two-column-layout .mb-12 {
+    margin-bottom: 8px;
+  }
+
+  body.form-sidebar .two-column-layout .mb-8 {
+    margin-bottom: 6px;
+  }
+
+  body.form-sidebar .two-column-layout .dim-group + .dim-group {
+    margin-top: 8px;
+  }
+
+  body.form-sidebar .two-column-layout .compact-row {
+    gap: 8px;
+  }
+
+  /* Fuller rows: Imperial / Metric beside Aspect Ratio Lock, Processor beside Data
+     Direction, Config Type beside Bumpers */
+  body.form-sidebar .two-column-layout .dimension-toggles-row {
+    float: left;
+    margin: 18px 12px 0 0;
+  }
+
+  body.form-sidebar .two-column-layout .dim-group {
+    clear: both;
+  }
+
+  body.form-sidebar #dataSection .section-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 8px;
+  }
+
+  body.form-sidebar #dataSection .section-content > * {
+    grid-column: 1 / -1;
+  }
+
+  body.form-sidebar #dataSection .section-content > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  body.form-sidebar #dataSection .section-content > #dataDirectionRow {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  body.form-sidebar #structureSection .section-content > .mb-8:first-child {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  body.form-sidebar #structureSection .section-content > .mb-8:first-child > label {
+    margin-bottom: 0;
+  }
+
+  /* Click a box's title to fold it (initMobileUI already toggles .collapsed on every box) */
+  body.form-sidebar .two-column-layout .section-title {
+    cursor: pointer;
+  }
+
+  body.form-sidebar .two-column-layout .section-title::after {
+    content: '\25BC';
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 11px;
+  }
+
+  body.form-sidebar .two-column-layout .section-box.collapsed .section-title::after {
+    transform: rotate(-90deg);
+  }
+
+  body.form-sidebar .two-column-layout .section-box.collapsed .section-content,
+  body.form-sidebar #dataSection.collapsed .section-content {
+    display: none;
+  }
+
+  body.form-sidebar .two-column-layout .section-box.collapsed {
+    padding-bottom: 8px;
+  }
+
+  /* Cable: the Cabling box sits in the sidebar in fuller rows (Cable Units beside View, then
+     General, Power and Data each on one row, Dist Box under Data); the diagram and gear list
+     fill the right, under the screen tabs */
+  body.cable-sidebar .cable-options-col .section-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 16px;
+    align-items: end;
+  }
+
+  body.cable-sidebar .cable-options-col .section-content > * {
+    grid-column: 1 / -1;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-row {
+    display: contents;
+  }
+
+  /* Cable Units and View: titles on one row, their buttons on the next, the "Set in
+     Combined view" note under Cable Units */
+  body.cable-sidebar .cable-options-col .cable-unit-row,
+  body.cable-sidebar .cable-options-col .cabling-view {
+    display: contents;
+  }
+
+  body.cable-sidebar .cable-options-col .cable-unit-row > .toggle-label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  body.cable-sidebar .cable-options-col .cable-unit-row > .slider-toggle {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  body.cable-sidebar .cable-options-col #cableUnitLockHint {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-view > .cabling-header {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-view > .cabling-subsection {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-grid {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    margin-top: 8px;
+  }
+
+  body.cable-sidebar .cable-options-col #cableTabSourceFeeds {
+    margin-top: 8px;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-3col {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  /* General: Wall to Floor | Cable Pick | Cable Drop; Power: Distro to Drop | Power In */
+  body.cable-sidebar .cable-options-col .cabling-3col > div:nth-child(1),
+  body.cable-sidebar .cable-options-col .cabling-3col > div:nth-child(2) {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 4px 12px;
+    align-items: end;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-3col > div > .cabling-header {
+    grid-column: 1 / -1;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-inputs-2col {
+    display: contents;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-grid label,
+  body.cable-sidebar .cable-options-col .cabling-subsection {
+    margin: 0;
+  }
+
+  /* Data: Proc to Drop | Source | Source to Proc, then Dist Box underneath, no side divider */
+  body.cable-sidebar .cable-options-col .cabling-data-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-data-grid > .cabling-divider {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    justify-content: start;
+    gap: 4px 12px;
+    align-items: end;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-data-grid > .cabling-divider input {
+    max-width: 90px;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-data-grid > .cabling-divider #sourceFeedName {
+    max-width: 120px;
+  }
+
+  /* "Set in Combined view" belongs to the Source fields, so it sits under Source */
+  body.cable-sidebar .cable-options-col .cabling-data-grid > .cabling-divider > .source-feed-lock-hint {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+
+  body.cable-sidebar .cable-options-col .cabling-divider-indent {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  body.cable-sidebar .cable-options-col #xdRemoteControls:not([style*="display: none"]) {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 4px 12px;
+    margin-top: 6px;
+  }
+
+  body.cable-sidebar #gearListContainer {
+    max-width: none;
+    margin-left: 500px;
+    margin-right: 8px;
+  }
+
+  body.cable-sidebar #gearScreenToggles {
+    max-width: none;
+    margin-left: 520px;
+  }
+
+  /* Canvas: Canvas Options and Header/Footer stack in the sidebar (the toolbar's 40px
+     controls at the sidebar's 30px); the canvas and the Screens table fill the right */
+  body.canvas-sidebar .canvas-options-row {
+    align-items: stretch;
+  }
+
+  /* The Raster page has no bottom nav, so its sidebar runs to the bottom of the window */
+  body.raster-sidebar .canvas-options-row {
+    bottom: var(--safe-area-bottom);
+  }
+
+  body.canvas-sidebar .canvas-options-row > .section-box {
+    flex: 0 0 auto;
+  }
+
+  body.canvas-sidebar .canvas-options-row .canvas-toolbar select,
+  body.canvas-sidebar .canvas-options-row .canvas-toolbar input[type="text"],
+  body.canvas-sidebar .canvas-options-row .canvas-toolbar > .canvas-toolbar-group > input[type="number"],
+  body.canvas-sidebar .canvas-options-row .canvas-toolbar .number-input-with-arrows,
+  body.canvas-sidebar .canvas-options-row .canvas-toolbar .toggle-btn,
+  body.canvas-sidebar .canvas-options-row .canvas-toolbar .config-btn {
+    height: 30px;
+  }
+
+  /* Header/Footer cells on fewer rows: the cell name, its type and Choose File on one row;
+     a Title Block's two inputs, or an uploaded logo's preview, under the type */
+  body.canvas-sidebar #headerFooterSection .hf-cell-editor {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    align-items: center;
+    padding: 8px;
+    margin-bottom: 8px;
+  }
+
+  body.canvas-sidebar #headerFooterSection .hf-cell-head {
+    grid-column: 1;
+    grid-row: 1;
+    margin-bottom: 0;
+  }
+
+  body.canvas-sidebar #headerFooterSection .hf-cell-type {
+    grid-column: 2;
+    grid-row: 1;
+    margin-bottom: 0;
+  }
+
+  body.canvas-sidebar #headerFooterSection .hf-logo-row {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  body.canvas-sidebar #headerFooterSection .hf-logo-row:has(.tb-logo-thumb) {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  body.canvas-sidebar #headerFooterSection .hf-title-input {
+    grid-column: 2 / -1;
+    margin-top: 0;
+  }
+
+  body.canvas-sidebar #headerFooterSection .tp-choose-file-btn,
+  body.canvas-sidebar #headerFooterSection .tb-remove-logo-btn {
+    min-height: 30px;
+    padding: 4px 12px;
+    font-size: 12px;
+  }
+
+  body.canvas-sidebar #headerFooterSection .tb-logo-thumb {
+    height: 30px;
+  }
+
+  body.canvas-sidebar #canvasTabsContainer,
+  body.canvas-sidebar #canvasContainer,
+  body.canvas-sidebar #rasterScreenTableContainer {
+    max-width: none;
+    margin-left: 500px;
+    margin-right: 8px;
+  }
+
+  body.form-sidebar #screenTabsContainer,
+  body.form-sidebar .main-container {
+    max-width: none;
+    margin-left: 500px;
+    margin-right: 8px;
+  }
+
+  /* The tabs: Standard / Power / Data / Structure / Specs, one showing at a time */
+  body.complex-sidebar #layoutsTogglesContainer {
+    display: block !important;
+  }
+
+  body.complex-sidebar #layoutsTogglesContainer .toggle-group {
+    justify-content: flex-start;
+  }
+
+  body.complex-sidebar #layoutsTogglesContainer .toggle-btn {
+    flex: 0 0 120px;
+  }
+
+  body.complex-sidebar #complexMain:not([data-layout-tab="standard"]) #standardContainer,
+  body.complex-sidebar #complexMain:not([data-layout-tab="power"]) #powerContainer,
+  body.complex-sidebar #complexMain:not([data-layout-tab="data"]) #dataContainer,
+  body.complex-sidebar #complexMain:not([data-layout-tab="structure"]) #structureContainer,
+  body.complex-sidebar #complexMain:not([data-layout-tab="specs"]) #results {
+    display: none !important;
+  }
+
+  /* Each layout's tables side by side under it */
+  body.complex-sidebar .layout-tables-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  body.complex-sidebar .layout-tables-row > #phaseBalanceLegend {
+    flex: 0 0 300px;
+  }
+
+  body.complex-sidebar #structureInfoPanel {
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  }
+
+  body.complex-sidebar #structureInfoPanel .structure-info-box {
+    grid-column: auto;
+  }
+
+  /* Header: Undo / Redo after the title; the project name with Quick Save, Save As, Load and
+     Recent in the middle; Home, Export and Menu on the right */
+  .mobile-header-actions {
+    display: contents;
+  }
+
+  .header-history {
+    order: 1;
+    flex: 0 0 auto;
+    margin-left: 20px;
+  }
+
+  .header-project-slot:not(:empty) {
+    order: 2;
+    display: block;
+    flex: 0 0 auto;
+    margin-left: auto;
+    margin-right: 8px;
+  }
+
+  #headerProjectSlot #configName {
+    width: 320px;
+    margin: 0;
+  }
+
+  .mobile-header-actions > .mobile-header-btn {
+    order: 7;
+    margin-left: 4px;
+  }
+
+  .mobile-header-actions > .header-quicksave-btn { order: 3; }
+  .mobile-header-actions > .header-saveas-btn { order: 4; }
+  .mobile-header-actions > .header-load-btn { order: 5; }
+
+  .mobile-header-actions > .header-recent-btn {
+    order: 6;
+    margin-right: auto;
+  }
+
+  .header-desktop-btn {
+    display: inline-block;
+  }
+}

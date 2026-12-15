@@ -2582,6 +2582,7 @@
 <!-- Mobile Header -->
 <header class="mobile-header">
   <h1>CALCULATOR</h1>
+  <div class="header-project-slot" id="headerProjectSlot"></div>
   <div class="header-history">
     <button class="mobile-header-btn" id="undoBtn" onclick="undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
       <span class="material-symbols-outlined">undo</span>
@@ -2594,11 +2595,17 @@
     <button class="mobile-header-btn" onclick="showWelcomePage()" title="Home" aria-label="Home">
       <span class="material-symbols-outlined">home</span>
     </button>
-    <button class="mobile-header-btn" onclick="showRecentProjects()" title="Recents">
+    <button class="mobile-header-btn header-file-btn header-recent-btn" onclick="showRecentProjects()" title="Recents">
       <span class="material-symbols-outlined">history</span>
     </button>
-    <button class="mobile-header-btn" onclick="quickSaveToApp()" title="Quick Save" aria-label="Quick Save">
+    <button class="mobile-header-btn header-file-btn header-quicksave-btn" onclick="quickSaveToApp()" title="Quick Save" aria-label="Quick Save">
       <span class="material-symbols-outlined">cloud_upload</span>
+    </button>
+    <button class="mobile-header-btn header-file-btn header-desktop-btn header-saveas-btn" onclick="saveConfiguration()" title="Save As (.blinkled file)" aria-label="Save As">
+      <span class="material-symbols-outlined">download</span>
+    </button>
+    <button class="mobile-header-btn header-file-btn header-desktop-btn header-load-btn" onclick="openConfiguration()" title="Load project file" aria-label="Load project file">
+      <span class="material-symbols-outlined">folder_open</span>
     </button>
     <button class="mobile-header-btn" onclick="openExportModal()" title="Export">
       <span class="material-symbols-outlined">ios_share</span>
@@ -2643,7 +2650,7 @@
       </div>
       <div class="mobile-menu-section">
         <div class="mobile-menu-label">Configuration</div>
-        <input type="text" id="configName" placeholder="Config name..." class="mb-12">
+        <input type="text" id="configName" placeholder="Config name..." class="mb-12" aria-label="Project name">
         <div class="mobile-menu-btn-row">
           <button class="mobile-menu-btn" onclick="newProject()">New</button>
           <button class="mobile-menu-btn" onclick="modalOpenedFromMenu = true; showRecentProjects()">Recent</button>
@@ -3155,6 +3162,21 @@
 
     </div>
 
+    <!-- Right-hand side of Complex: in the wide desktop layout the form above becomes a
+         sidebar and this holds the tabs, the selected layout and its tables -->
+    <div class="complex-main" id="complexMain" data-layout-tab="specs">
+
+    <!-- Layouts Toggle Bar (for mobile layouts view) -->
+    <div id="layoutsTogglesContainer" class="layouts-toggle-container" style="display: none;">
+      <div class="toggle-group">
+        <button type="button" class="toggle-btn active" id="layoutToggleSpecs" onclick="showMobileLayout('specs')">Specs</button>
+        <button type="button" class="toggle-btn" id="layoutToggleStandard" onclick="showMobileLayout('standard')">Standard</button>
+        <button type="button" class="toggle-btn" id="layoutTogglePower" onclick="showMobileLayout('power')">Power</button>
+        <button type="button" class="toggle-btn" id="layoutToggleData" onclick="showMobileLayout('data')">Data</button>
+        <button type="button" class="toggle-btn" id="layoutToggleStructure" onclick="showMobileLayout('structure')">Structure</button>
+      </div>
+    </div>
+
     <div id="results" class="result">Configure your LED wall above - results update automatically.</div>
     <div id="specWarning" class="warn"></div>
     <div id="canvasFitWarning" class="warn"></div>
@@ -3212,8 +3234,10 @@
           </div>
         </div>
         <canvas id="powerCanvas"></canvas>
-        <div id="phaseBalanceLegend" class="phase-balance-legend" style="display:none;"></div>
-        <div id="socaCircuitTable" class="soca-circuit-table" style="display:none;"></div>
+        <div class="layout-tables-row">
+          <div id="phaseBalanceLegend" class="phase-balance-legend" style="display:none;"></div>
+          <div id="socaCircuitTable" class="soca-circuit-table" style="display:none;"></div>
+        </div>
       </div>
     </div>
 
@@ -3324,15 +3348,6 @@
       </div>
       </div>
     </div>
-    
-    <!-- Layouts Toggle Bar (for mobile layouts view) -->
-    <div id="layoutsTogglesContainer" class="layouts-toggle-container" style="display: none;">
-      <div class="toggle-group">
-        <button type="button" class="toggle-btn active" id="layoutToggleStandard" onclick="showMobileLayout('standard')">Standard</button>
-        <button type="button" class="toggle-btn" id="layoutTogglePower" onclick="showMobileLayout('power')">Power</button>
-        <button type="button" class="toggle-btn" id="layoutToggleData" onclick="showMobileLayout('data')">Data</button>
-        <button type="button" class="toggle-btn" id="layoutToggleStructure" onclick="showMobileLayout('structure')">Structure</button>
-      </div>
     </div>
 
   </div>
@@ -3343,7 +3358,8 @@
   <!-- Dynamically generated screen-tab style tabs -->
 </div>
 <div class="layout-container gear-list-layout" id="gearListContainer" style="display:none;">
-  <!-- Cabling Section -->
+  <!-- Cabling Section (a sidebar on wide desktops) -->
+  <div class="cable-options-col">
   <div class="section-box mb-16" id="cablingSection">
     <div class="section-title">Cabling</div>
     <button type="button" class="view-export-btn" onclick="exportViewPdf('cabling')" title="Export this view as PDF" aria-label="Export this view as PDF"><span class="material-symbols-outlined">ios_share</span></button>
@@ -3483,6 +3499,7 @@
     </div>
     <!-- One Source row per processor, when the project's only screen needs more than one -->
     <div id="cableTabSourceFeeds" class="source-feed-list" style="display: none;"></div>
+  </div>
   </div>
 
   <div id="cableDiagramContainer" class="cable-diagram-wrap">

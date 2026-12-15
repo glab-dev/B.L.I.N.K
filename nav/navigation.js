@@ -313,6 +313,13 @@ function switchMobileView(view) {
 // layout, beside its canvas, and take that layout's own toggles (the row above the canvas)
 // in with them. Until the layout shows (a screen with no size yet) the box is hidden.
 // The Specs box moves up beside the form (in Simple too), into the form's right-hand column.
+// On wide desktops (1100px+) Complex (and Simple, without the tabs) is laid out as a sidebar
+// instead: the form, Power, Data
+// and Structure boxes included, stack on the left, and the layouts sit on the right behind
+// tabs, Specs being one of them, each layout keeping its own toggles above its canvas. The
+// Cable view gets the same sidebar for its Cabling box, the diagram and gear list on the
+// right, and the Canvas view (and the Raster page, which is built from the same parts) for
+// Canvas Options and Header/Footer, the canvas and Screens table on the right. The project name moves up into the header there, in every view.
 // On mobile and in Simple everything stays where the page puts it. Elements are moved, not
 // copied, so every control keeps its id and handlers.
 const LAYOUT_OPTIONS = [
@@ -336,8 +343,22 @@ function moveLayoutOption(el, home, atStart) {
 
 function placeLayoutOptions() {
   const desktop = window.matchMedia('(min-width: 768px)').matches;
-  const beside = desktop && currentMobileView === 'complex';
-  const specsBeside = desktop && (currentMobileView === 'complex' || currentMobileView === 'simple');
+  const wide = window.matchMedia('(min-width: 1100px)').matches;
+  const sidebar = wide && currentMobileView === 'complex';
+  const formSidebar = wide && (currentMobileView === 'complex' || currentMobileView === 'simple');
+  document.body.classList.toggle('complex-sidebar', sidebar);
+  document.body.classList.toggle('form-sidebar', formSidebar);
+  document.body.classList.toggle('cable-sidebar', wide && currentMobileView === 'gear');
+  document.body.classList.toggle('canvas-sidebar', wide && (currentMobileView === 'canvas' || currentMobileView === 'raster'));
+  document.body.classList.toggle('raster-sidebar', wide && currentMobileView === 'raster');
+  const beside = desktop && !sidebar && currentMobileView === 'complex';
+  const specsBeside = desktop && !formSidebar && (currentMobileView === 'complex' || currentMobileView === 'simple');
+  // The project name sits in the header on wide desktops
+  const nameInput = document.getElementById('configName');
+  const nameSlot = document.getElementById('headerProjectSlot');
+  if(nameInput && nameSlot && wide !== (nameInput.parentNode === nameSlot)) {
+    moveLayoutOption(nameInput, wide ? nameSlot : null, false);
+  }
   // The Specs box takes the form's empty right-hand column
   const results = document.getElementById('results');
   const columns = document.querySelector('.two-column-layout');
@@ -371,6 +392,16 @@ function setupLayoutOptions() {
     if(content) observer.observe(content.parentNode, {attributes: true, attributeFilter: ['style']});
   });
   window.matchMedia('(min-width: 768px)').addEventListener('change', placeLayoutOptions);
+  window.matchMedia('(min-width: 1100px)').addEventListener('change', placeLayoutOptions);
+  // Wide-desktop sidebars scroll on their own: the wheel over one never scrolls the page
+  // behind it, even once the sidebar reaches its end or has nothing to scroll
+  document.addEventListener('wheel', e => {
+    const bar = e.target.closest && e.target.closest('body.form-sidebar .two-column-layout, body.cable-sidebar .cable-options-col, body.canvas-sidebar .canvas-options-row');
+    if(!bar) return;
+    const atTop = bar.scrollTop <= 0;
+    const atBottom = bar.scrollTop + bar.clientHeight >= bar.scrollHeight - 1;
+    if((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom)) e.preventDefault();
+  }, {passive: false});
   placeLayoutOptions();
 }
 
@@ -413,6 +444,19 @@ function showMobileLayout(layout) {
   });
   const activeBtn = document.getElementById('layoutToggle' + layout.charAt(0).toUpperCase() + layout.slice(1));
   if(activeBtn) activeBtn.classList.add('active');
+
+  // Wide desktop sidebar layout: the tab only picks which one shows (styles.css hides the
+  // rest), so calculate() can keep showing every layout as it does elsewhere. A layout is
+  // redrawn at its now-visible size only once calculate() has shown it (a blank wall has none).
+  if(document.body.classList.contains('complex-sidebar')) {
+    document.getElementById('complexMain').dataset.layoutTab = layout;
+    const shown = document.getElementById(layout + 'Container');
+    if(shown && shown.style.display !== 'none') {
+      if(layout === 'structure') generateStructureLayout();
+      else generateLayout(layout);
+    }
+    return;
+  }
 
   // Hide all layout containers
   const standardContainer = document.getElementById('standardContainer');

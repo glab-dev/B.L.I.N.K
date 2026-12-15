@@ -1115,6 +1115,8 @@ function buildComplexSummaryBar(screenData, calcData, panelSpec, gearScreenData)
   const maxPpc        = powerPerPanel > 0 ? Math.floor((voltage * breaker) / powerPerPanel) : 0;
 
   const dataLines    = cd.dataLinesFinal || cd.dataLines || 0;
+  // Drawn lines from other screens that run on through this one, as the Specs tab says
+  const dataFedFrom  = (cd.dataFedFrom || []).filter(id => screens[id]).map(id => screens[id].name).join(', ');
   const panelsPerDL  = cd.panelsPerDataLine || 0;
   const portsNeeded  = cd.portsNeededFinal || cd.portsNeeded || 0;
   const procName     = eq.processorName || '';
@@ -1177,7 +1179,7 @@ function buildComplexSummaryBar(screenData, calcData, panelSpec, gearScreenData)
 
   const colData = buildSummaryColumn('DATA', [
     ['Processor',     (procName && procCount > 0) ? `${procCount} × ${procName}` : (procName || null)],
-    ['Data Lines',    dataLines > 0  ? dataLines  : null],
+    ['Data Lines',    dataLines > 0  ? (dataFedFrom ? `${dataLines} (also fed from ${dataFedFrom})` : dataLines) : (dataFedFrom ? `0 (fed from ${dataFedFrom})` : null)],
     ['Ports Needed',  portsNeeded > 0 ? portsNeeded : null],
     ['Port Capacity', pixPerPort > 0  ? `${pixPerPort.toLocaleString()} px` : null],
     ['Max/Data Line', panelsPerDL > 0 ? `${panelsPerDL} panels` : null],

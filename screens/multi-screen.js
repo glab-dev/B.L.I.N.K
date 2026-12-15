@@ -182,7 +182,37 @@ function toggleScreenTabGroup(groupId) {
     openScreenTabGroups.add(groupId);
   }
   renderScreenTabs();
+  renderKeySpecsStrip();
   if(currentAppMode === 'gear') renderGearScreenTabs();
+}
+
+// The key specs strip above the layout tabs (wide desktop Complex). It shows the open screen
+// (keySpecsScreenHtml, set by calculate()), or the whole project once that screen's block is
+// closed, with the Combined Specs totals for every screen.
+let keySpecsScreenHtml = '';
+
+function keySpecHtml(label, value, note) {
+  return `<div class="key-spec"><div class="key-spec-label">${label}</div><div class="key-spec-value">${value}</div>` +
+    (note ? `<div class="key-spec-note">${note}</div>` : '') + `</div>`;
+}
+
+function renderKeySpecsStrip() {
+  const strip = document.getElementById('keySpecsStrip');
+  if(!strip) return;
+  const group = combinedBlocks.length >= 2 ? screenTabGroups().find(g => g.screenIds.includes(currentScreenId)) : null;
+  if(!group || isScreenTabGroupOpen(group, currentScreenId)) {
+    strip.innerHTML = keySpecsScreenHtml;
+    return;
+  }
+  const ids = getScreenIdsInOrder();
+  const t = combinedSpecsTotals(ids);
+  const weight = displayWeightUnit === 'lbs' ? Math.ceil(t.totalWeight * 2.20462) + ' lbs' : Math.ceil(t.totalWeight) + ' kg';
+  strip.innerHTML =
+    keySpecHtml('Total Panels', t.totalPanels, `all ${ids.length} screens`) +
+    keySpecHtml('Total Pixels', t.totalPixels.toLocaleString()) +
+    keySpecHtml('Total Amps', `${t.displayAmps.toFixed(1)} A`) +
+    keySpecHtml('Data Lines', t.totalDataLines) +
+    keySpecHtml('Total Weight', weight);
 }
 
 // The screen tabs, under their blocks when there are several. tabHtml(screenId) gives one tab.

@@ -8451,7 +8451,8 @@ input[type="number"].spare-qty-input::placeholder {
 /* Empty everywhere but wide desktops, so it takes no room in the header; the Save As and
    Load header buttons exist on wide desktops only */
 .header-project-slot,
-.header-desktop-btn {
+.header-desktop-btn,
+.key-specs-strip {
   display: none;
 }
 
@@ -8928,5 +8929,43 @@ input[type="number"].spare-qty-input::placeholder {
 
   .header-desktop-btn {
     display: inline-block;
+  }
+
+  /* Key specs strip above the layout tabs: one Specs card (same look as the Specs tab's
+     cards) holding the main numbers in a row. Hidden until the Specs have been worked out. */
+  body.complex-sidebar .key-specs-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0 0 24px;
+    background: #1a1a1a;
+    border: 2px solid #000;
+    border-radius: 2px;
+    padding: 10px 12px;
+    box-shadow: 2px 2px 0px 0px rgba(0,0,0,1);
+    font-family: 'Roboto Condensed', sans-serif;
+  }
+
+  body.complex-sidebar #complexMain:not(:has(#results .specs-columns)) .key-specs-strip {
+    display: none;
+  }
+
+  body.complex-sidebar .key-spec-label {
+    font-weight: 700;
+    font-size: 13px;
+    text-transform: uppercase;
+    color: var(--primary);
+  }
+
+  body.complex-sidebar .key-spec-value {
+    font-weight: 600;
+    font-size: 20px;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+
+  body.complex-sidebar .key-spec-note {
+    font-size: 12px;
+    color: #9ca3af;
   }
 }

@@ -4273,13 +4273,8 @@ function renderCombinedPhaseBalance(selectedScreenIds) {
   el.style.display = 'block';
 }
 
-// Render combined specifications
-function renderCombinedSpecs(selectedScreenIds) {
-  const specsContent = document.getElementById('combinedSpecsContent');
-  if(!specsContent) return;
-  const specsToggles = document.getElementById('combinedSpecsToggles');
-  if(specsToggles) specsToggles.style.display = 'flex';
-
+// The Combined Specs totals for these screens (also the key specs strip's project totals)
+function combinedSpecsTotals(selectedScreenIds) {
   let totalPixels = 0;
   let totalPowerW = 0;
   let totalWeight = 0;
@@ -4364,7 +4359,7 @@ function renderCombinedSpecs(selectedScreenIds) {
 
     // SOCA count already respects any manual Assign SOCA # (see calculatedData.socaCount)
     const screenSocas = calcData.socaCount || 0;
-    socaByScreen.push({ name: screen.name || screenId, count: screenSocas });
+    socaByScreen.push({ id: screenId, name: screen.name || screenId, count: screenSocas });
     totalSocas += screenSocas;
 
     // Weight - use stored calculated data (panels + structure)
@@ -4391,7 +4386,7 @@ function renderCombinedSpecs(selectedScreenIds) {
     const screenMainDataLines = calcData.dataLines || 0;
     const screenDataLines = calcData.dataLinesFinal
       || (screenMainDataLines * (data.redundancy !== false ? 2 : 1));
-    dataLinesByScreen.push({ name: screen.name || screenId, count: screenDataLines });
+    dataLinesByScreen.push({ id: screenId, name: screen.name || screenId, count: screenDataLines });
     totalDataLines += screenDataLines;
 
     // Dimensions
@@ -4406,6 +4401,25 @@ function renderCombinedSpecs(selectedScreenIds) {
 
   // Calculate total panels
   const totalPanels = Object.values(panelsByType).reduce((sum, count) => sum + count, 0);
+
+  // 3-phase Total Amps = combined phasor PEAK leg (matches the combined legend + each
+  // screen's shared-distro view); 1-phase = summed P/V. Service sizes off the same figure.
+  const cbLegs = (combinedPhase === 3) ? computeCombinedLegAmps(selectedScreenIds) : null;
+  const displayAmps = (cbLegs && cbLegs.any3phase) ? cbLegs.peakLeg : totalAmpsPerPhase;
+
+  return { panelsByType, totalPanels, totalPixels, totalPowerW, totalWeight, totalWidth, maxHeight,
+    totalDataLines, dataLinesByScreen, totalSocas, socaByScreen, displayAmps };
+}
+
+// Render combined specifications
+function renderCombinedSpecs(selectedScreenIds) {
+  const specsContent = document.getElementById('combinedSpecsContent');
+  if(!specsContent) return;
+  const specsToggles = document.getElementById('combinedSpecsToggles');
+  if(specsToggles) specsToggles.style.display = 'flex';
+
+  const { panelsByType, totalPanels, totalPixels, totalPowerW, totalWeight, totalWidth, maxHeight,
+    totalDataLines, dataLinesByScreen, totalSocas, socaByScreen, displayAmps } = combinedSpecsTotals(selectedScreenIds);
 
   const isImperial = displayLengthUnit === 'ft';
   const weightUnit = displayWeightUnit;
@@ -4455,10 +4469,6 @@ function renderCombinedSpecs(selectedScreenIds) {
   html += '<div style="display: flex; flex-direction: column; gap: 12px;">';
   html += `<div><div style="color: #10b981; font-family: 'Roboto Condensed', sans-serif; font-weight: 700; font-size: 13px;">Dimensions</div><div style="color: #fff; font-size: 13px;">${widthDisplay} × ${heightDisplay}</div></div>`;
   const powerLabel = combinedPowerType === 'max' ? 'Power (Max)' : 'Power (Avg)';
-  // 3-phase Total Amps = combined phasor PEAK leg (matches the combined legend + each
-  // screen's shared-distro view); 1-phase = summed P/V. Service sizes off the same figure.
-  const cbLegs = (combinedPhase === 3) ? computeCombinedLegAmps(selectedScreenIds) : null;
-  const displayAmps = (cbLegs && cbLegs.any3phase) ? cbLegs.peakLeg : totalAmpsPerPhase;
   const derateFactor = (document.getElementById('derate') && document.getElementById('derate').value === 'on') ? 0.8 : 1.0;
   const svcLabel = serviceNeededLabel(displayAmps, derateFactor) || '—';
   html += `<div><div style="color: #10b981; font-family: 'Roboto Condensed', sans-serif; font-weight: 700; font-size: 13px;">${powerLabel}</div><div style="color: #fff; font-size: 13px;">${totalPowerW.toLocaleString()} W</div></div>`;
@@ -4467,19 +4477,27 @@ function renderCombinedSpecs(selectedScreenIds) {
   html += '</div>';
 
   // Third and fourth columns: a rig total with the per-screen split beneath it
-  const breakdownHtml = rows => rows
-    .map(r => `<div style="color: #9ca3af; font-size: 12px;">${escapeHtml(String(r.name))}: ${r.count}</div>`)
+  // Screens with none of their own are left out. A screen whose SOCAs or drawn lines run on
+  // through others names them (fedKey: the calculatedData list of screens feeding a screen).
+  const breakdownHtml = (rows, fedKey) => rows
+    .filter(r => r.count > 0)
+    .map(r => {
+      const feeds = selectedScreenIds
+        .filter(id => id !== r.id && ((screens[id] && screens[id].calculatedData || {})[fedKey] || []).includes(r.id))
+        .map(id => screens[id].name || id);
+      return `<div style="color: #9ca3af; font-size: 12px;">${escapeHtml(String(r.name))}: ${r.count}${feeds.length ? ' → ' + escapeHtml(feeds.join(', ')) : ''}</div>`;
+    })
     .join('');
-  const totalBlock = (label, total, rows) =>
+  const totalBlock = (label, total, rows, fedKey) =>
     `<div><div style="color: #10b981; font-family: 'Roboto Condensed', sans-serif; font-weight: 700; font-size: 13px;">${label}</div>` +
-    `<div style="color: #fff; font-size: 13px;">${total}</div>${breakdownHtml(rows)}</div>`;
+    `<div style="color: #fff; font-size: 13px;">${total}</div>${breakdownHtml(rows, fedKey)}</div>`;
 
   html += '<div style="display: flex; flex-direction: column; gap: 12px;">';
-  html += totalBlock('SOCAs needed', totalSocas, socaByScreen);
+  html += totalBlock('SOCAs needed', totalSocas, socaByScreen, 'socaFedFrom');
   html += '</div>';
 
   html += '<div style="display: flex; flex-direction: column; gap: 12px;">';
-  html += totalBlock('Data Lines', totalDataLines, dataLinesByScreen);
+  html += totalBlock('Data Lines', totalDataLines, dataLinesByScreen, 'dataFedFrom');
   html += '</div>';
 
   html += '</div>';

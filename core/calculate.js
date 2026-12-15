@@ -1056,6 +1056,10 @@ function calculate(){
   const redundancyMultiplier = redundancy ? 2 : 1;
   const portsNeededFinal = portsNeeded * redundancyMultiplier;
   const dataLinesFinal = dataLines * redundancyMultiplier;
+  // Drawn lines from other screens that run on through this one are counted on those screens
+  const dataFedFrom = dataLinesFedFrom(currentScreenId);
+  const dataFedNote = dataFedFrom.length
+    ? `${dataLinesFinal ? 'also ' : ''}fed from ${dataFedFrom.map(id => escapeHtml(screens[id].name)).join(', ')}` : '';
 
   const ar = (wallWM&&wallHM) ? approxAspectRatio(wallWM, wallHM) : {label:"N/A", value:0};
 
@@ -1333,10 +1337,18 @@ function calculate(){
     html += `<div class="result-row"><strong>Port Capacity:</strong> ${adjustedCapacity.toLocaleString()} px</div>`;
     html += `<div class="result-row"><strong>Max panels per data line:</strong> ${suggestedPanelsPerData}</div>`;
     html += `<div class="result-row"><strong>Estimated 1G ports needed:</strong> ${portsNeededFinal}</div>`;
-    html += `<div class="result-row"><strong>Estimated data lines:</strong> ${dataLinesFinal}</div>`;
+    html += `<div class="result-row"><strong>Estimated data lines:</strong> ${dataLinesFinal}${dataFedNote ? ` (${dataFedNote})` : ''}</div>`;
     html += `<div class="result-row"><strong>Frame Rate:</strong> ${frameRate} Hz</div>`;
     html += `<div class="result-row"><strong>Bit Depth:</strong> ${bitDepth}-bit</div>`;
     html += `<div class="result-row"><strong>Redundancy:</strong> ${redundancy ? 'Yes' : 'No'}</div>`;
+
+    // Key specs strip above the layout tabs (wide desktop): the same values as the Specs above
+    keySpecsScreenHtml =
+      keySpecHtml('Panels', totalPanels) +
+      keySpecHtml('Resolution', `${resX} × ${resY}`) +
+      keySpecHtml('Total Amps', `${ampsPerPhase.toFixed(2)} A @ ${voltage} V`) +
+      keySpecHtml('Data Lines', dataLinesFinal, dataFedNote) +
+      keySpecHtml('Total Weight', `${adjustedTotalWeightDisplay} ${wtUnit}`);
   }
 
   html += `</div></div></div>`;
@@ -1392,7 +1404,8 @@ function calculate(){
       socaLabelMap: socaLabelMap,
       socaSpans: socaSpans,
       socaFedFrom: joinedPower ? joinedPower.socaFedFrom : undefined,
-      drawnDataLines: drawnDataLines(currentScreenId).length || undefined
+      drawnDataLines: drawnDataLines(currentScreenId).length || undefined,
+      dataFedFrom: dataFedFrom.length ? dataFedFrom : undefined
     };
 
     if(!isBulkRecalculating) {
@@ -1419,6 +1432,7 @@ function calculate(){
   if(typeof renderPhaseBalanceLegend === 'function') renderPhaseBalanceLegend();
   if(typeof renderSocaCircuitTable === 'function') renderSocaCircuitTable();
   generateLayout('data');
+  renderKeySpecsStrip();
   // The last joined circuit is gone: the other screens go back to their own numbers first
   const leftJoined = isBulkRecalculating ? [] : screensLeftWithJoinedPower();
   if(leftJoined.length) { recalculateCombinedScreens(leftJoined); return; }

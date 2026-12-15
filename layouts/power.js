@@ -281,7 +281,7 @@ function drawSocaOverlay(ctx, o) {
       if (_labelDiagonal) ctx.rotate(-Math.atan2(rh, rw));
       const step = fontSize * LINE_H;
       const y0 = -step * (lines.length - 1) / 2;
-      // Solid dark grey fill, outlined in the label colour — one flat pair that stays
+      // Solid dark grey fill, edged in the label colour and rimmed in black, so it stays
       // legible over every panel colour and over the black canvas behind them.
       if (fontSize < _plateBelow) {
         ctx.lineJoin = 'round';
@@ -293,12 +293,15 @@ function drawSocaOverlay(ctx, o) {
         ctx.restore();
         return;
       }
-      ctx.fillStyle = '#404040';
-      lines.forEach((t, i) => ctx.fillText(t, 0, y0 + i * step));
       ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(1.5, fontSize * 0.015);
+      ctx.lineWidth = Math.max(3, fontSize * 0.16);
+      ctx.strokeStyle = '#000000';
+      lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
+      ctx.lineWidth = Math.max(1.5, fontSize * 0.07);
       ctx.strokeStyle = _labelColor;
       lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
+      ctx.fillStyle = '#303030';
+      lines.forEach((t, i) => ctx.fillText(t, 0, y0 + i * step));
       ctx.restore();
     }
   });

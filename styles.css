@@ -8543,6 +8543,13 @@ input[type="number"].spare-qty-input::placeholder {
 #dimensionsSection.wall-drawn #wallBuildRow {
   margin-bottom: 0;
 }
+/* The wide-desktop sidebar floats each dimension toggle row so Imperial | Metric sits beside
+   Aspect Ratio Lock. Grid | Draw keeps its own line above them: floated, it pushed Aspect Ratio
+   Lock aside and, as the only thing showing on a drawn wall, left the box with no height. */
+body.form-sidebar .two-column-layout #wallBuildRow {
+  float: none;
+  margin: 0 0 8px;
+}
 .wall-build-hint {
   display: none;
   margin-left: 12px;

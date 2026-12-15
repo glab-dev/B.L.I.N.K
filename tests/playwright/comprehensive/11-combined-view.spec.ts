@@ -652,10 +652,13 @@ test.describe('Combined View @comprehensive @desktop', () => {
       calculate();
       Object.values(screens).forEach(s => { s.data.dataLineLabels = true; s.data.showArrows = true; });
       const ctx = document.getElementById('combinedDataCanvas').getContext('2d');
-      const calls = [], arrow = drawArrowPath, text = ctx.strokeText;
+      const calls = [], arrow = drawArrowPath, text = ctx.strokeText, fill = ctx.fillText;
+      const isLabel = t => !Object.values(screens).some(s => s.name === t) && !/^\d+\.\d+$/.test(t);
       drawArrowPath = function() { calls.push('line'); return arrow.apply(this, arguments); };
-      ctx.strokeText = function(t) { if(!Object.values(screens).some(s => s.name === t)) calls.push('label'); return text.apply(this, arguments); };
-      try { renderCombinedView(); } finally { drawArrowPath = arrow; delete ctx.strokeText; }
+      // Port numbers are stroked; the processor tag's text is filled
+      ctx.strokeText = function(t) { if(isLabel(t)) calls.push('label'); return text.apply(this, arguments); };
+      ctx.fillText = function(t) { if(isLabel(t)) calls.push('label'); return fill.apply(this, arguments); };
+      try { renderCombinedView(); } finally { drawArrowPath = arrow; delete ctx.strokeText; delete ctx.fillText; }
       return calls;
     })()`));
     // Screen by screen: its lines, then its labels
@@ -666,19 +669,15 @@ test.describe('Combined View @comprehensive @desktop', () => {
 
   test('should keep the processor label off the port numbers', async ({ page }) => {
     const r = await page.evaluate(() => (window as any).eval(`(() => {
-      const ctx = document.createElement('canvas').getContext('2d');
-      ctx.font = 'bold 100px Arial';
-      const lines = ['SX40 1', 'XD A'], rect = { left: 0, top: 0, right: 104, bottom: 52 }; // 4 panels by 1
-      const ports = [{ left: 5, right: 21, top: 18, bottom: 34 }, { left: 80, right: 102, top: 18, bottom: 34 }];
-      const spot = placeLabelClearOf(ctx, lines, 24, 0.9, rect, ports);
-      const half = Math.max(...spot.lines.map(t => ctx.measureText(t).width)) / 200 * spot.size;
-      return { spot, left: spot.x - half, right: spot.x + half, clear: placeLabelClearOf(ctx, lines, 24, 0.9, rect, []) };
+      const rect = { left: 0, top: 0, right: 104, bottom: 52 }; // 4 panels by 1
+      const ports = [{ left: 40, right: 64, top: 16, bottom: 36 }]; // a port number in the middle
+      return { spot: placeTagClearOf(30, 20, rect, ports), clear: placeTagClearOf(30, 20, rect, []) };
     })()`));
-    expect(r.clear).toEqual({ lines: ['SX40 1', 'XD A'], size: 24, x: 52, y: 26 }); // nothing in the way: as it was
-    expect(r.spot.size).toBeLessThan(24);
-    expect(r.spot.size).toBeGreaterThan(10);
-    expect(r.left).toBeGreaterThan(21);
-    expect(r.right).toBeLessThan(80);
+    expect(r.clear).toEqual({ x: 52, y: 26 }); // nothing in the way: the middle
+    const tag = { left: r.spot.x - 15, right: r.spot.x + 15, top: r.spot.y - 10, bottom: r.spot.y + 10 };
+    expect(tag.left).toBeGreaterThanOrEqual(0);
+    expect(tag.right).toBeLessThanOrEqual(104);
+    expect(tag.right <= 40 || tag.left >= 64 || tag.bottom <= 16 || tag.top >= 36).toBe(true);
   });
 
   test('should snap a dragged screen to the one above it, and leave it alone with Snap off', async ({ page, isMobile }) => {

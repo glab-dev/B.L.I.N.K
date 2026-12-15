@@ -44,6 +44,7 @@ test.describe('State Cascade Verification @comprehensive @desktop', () => {
 
     const initialResults = await page.locator('#results').textContent();
     const powerCanvas = page.locator('#powerCanvas');
+    await AppHelpers.openLayoutTab(page, 'power');
     await powerCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(powerCanvas);
     const initialPowerData = await CanvasHelpers.getCanvasPixelData(powerCanvas);
@@ -57,6 +58,7 @@ test.describe('State Cascade Verification @comprehensive @desktop', () => {
     expect(updatedResults).not.toBe(initialResults);
 
     // Power canvas should re-render (different circuit groupings)
+    await AppHelpers.openLayoutTab(page, 'power');
     await powerCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(powerCanvas);
     const updatedPowerData = await CanvasHelpers.getCanvasPixelData(powerCanvas);
@@ -72,6 +74,7 @@ test.describe('State Cascade Verification @comprehensive @desktop', () => {
     const placeholder1 = await page.locator('#maxPanelsPerData').getAttribute('placeholder');
 
     const dataCanvas = page.locator('#dataCanvas');
+    await AppHelpers.openLayoutTab(page, 'data');
     await dataCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(dataCanvas);
     const initialDataPx = await CanvasHelpers.getCanvasPixelData(dataCanvas);
@@ -85,6 +88,7 @@ test.describe('State Cascade Verification @comprehensive @desktop', () => {
     expect(placeholder2).not.toBe(placeholder1);
 
     // Data canvas should re-render
+    await AppHelpers.openLayoutTab(page, 'data');
     await dataCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(dataCanvas);
     const updatedDataPx = await CanvasHelpers.getCanvasPixelData(dataCanvas);
@@ -99,6 +103,7 @@ test.describe('State Cascade Verification @comprehensive @desktop', () => {
     await page.waitForTimeout(300);
 
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(structureCanvas);
     const hangingData = await CanvasHelpers.getCanvasPixelData(structureCanvas);
@@ -107,6 +112,7 @@ test.describe('State Cascade Verification @comprehensive @desktop', () => {
     await structure.setStructureType('ground');
     await page.waitForTimeout(500);
 
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(structureCanvas);
     const groundData = await CanvasHelpers.getCanvasPixelData(structureCanvas);
@@ -146,6 +152,7 @@ test.describe('State Cascade Verification @comprehensive @desktop', () => {
 
     // Structure canvas should have content
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(structureCanvas);
     expect(await CanvasHelpers.isCanvasDrawn(structureCanvas)).toBe(true);

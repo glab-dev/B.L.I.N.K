@@ -3,44 +3,31 @@
 // Called by generateLayout() dispatcher in index.html.
 
 // ==================== LABEL PLACEMENT ====================
-// Places an upright label (lines, one above the other) in rect without covering any of the boxes in
-// `clear`: { lines, size, x, y }, x / y being its middle. It stays in the middle at `size` if that is
-// clear, and otherwise goes where it can be biggest, on one line if that helps. Boxes are
-// { left, top, right, bottom }. null when there is no clear spot.
-function placeLabelClearOf(ctx, lines, size, lineHeight, rect, clear) {
-  const em = text => ctx.measureText(text).width / 100; // the font is at 100px
-  const shapes = [lines].concat(lines.length > 1 ? [[lines.join(' ')]] : []).map(shape => ({ lines: shape, widths: shape.map(em) }));
-  // Each line's box, with its black edge, at least `edge` inside rect
-  const fits = (shape, fs, x, y, edge) => shape.widths.every((w, i) => {
-    const half = (w / 2 + 0.1) * fs, mid = y + (i - (shape.lines.length - 1) / 2) * lineHeight * fs;
-    const box = { left: x - half, right: x + half, top: mid - 0.48 * fs, bottom: mid + 0.48 * fs };
-    return box.left >= rect.left + edge && box.right <= rect.right - edge && box.top >= rect.top + edge && box.bottom <= rect.bottom - edge &&
+// Places a w x h label tag in rect without covering any of the boxes in `clear`: { x, y }, its
+// middle. It stays in the middle if that is clear, and otherwise takes the clear spot nearest the
+// middle. Boxes are { left, top, right, bottom }. null when there is no clear spot.
+function placeTagClearOf(w, h, rect, clear) {
+  const fits = (x, y) => {
+    const box = { left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 };
+    return box.left >= rect.left && box.right <= rect.right && box.top >= rect.top && box.bottom <= rect.bottom &&
       !clear.some(b => b.left < box.right && b.right > box.left && b.top < box.bottom && b.bottom > box.top);
-  });
+  };
   const cx = (rect.left + rect.right) / 2, cy = (rect.top + rect.bottom) / 2;
-  if(fits(shapes[0], size, cx, cy, -1)) return { lines, size, x: cx, y: cy };
-
   const STEPS = 12; // places to try each way from the middle
-  let best = null;
-  shapes.forEach(shape => {
-    for(let fs = size; fs >= 6; fs -= Math.max(0.5, fs * 0.04)) {
-      if(best && fs <= best.score) break;
-      for(let i = -STEPS; i <= STEPS; i++) {
-        for(let j = -STEPS; j <= STEPS; j++) {
-          // Staying near the middle is worth a smaller label
-          const score = fs * (1 - 0.5 * Math.hypot(i, j) / STEPS);
-          if(best && score <= best.score) continue;
-          const x = cx + (i / STEPS) * (rect.right - rect.left) / 2, y = cy + (j / STEPS) * (rect.bottom - rect.top) / 2;
-          if(fits(shape, fs, x, y, fs * 0.05)) best = { lines: shape.lines, size: fs, x, y, score };
-        }
-      }
+  let best = null, bestDist = Infinity;
+  for(let i = -STEPS; i <= STEPS; i++) {
+    for(let j = -STEPS; j <= STEPS; j++) {
+      const dist = Math.hypot(i, j);
+      if(dist >= bestDist) continue;
+      const x = cx + (i / STEPS) * (rect.right - rect.left) / 2, y = cy + (j / STEPS) * (rect.bottom - rect.top) / 2;
+      if(fits(x, y)) { best = { x, y }; bestDist = dist; }
     }
-  });
+  }
   return best;
 }
 
 // ==================== SOCA OVERLAY (shared) ====================
-// Draws each SOCA's neon perimeter outline and its rotated "SOCA n" label over an
+// Draws each SOCA's neon perimeter outline and its "SOCA n" label tag over an
 // already-painted panel grid. Shared by the Complex power canvas (renderPowerLayout,
 // below) and the Combined power canvas (renderCombinedPowerLayout in nav/combined.js)
 // so the two can never drift apart. Cell coordinates are grid-relative; offsetX/offsetY
@@ -49,22 +36,15 @@ function drawSocaOverlay(ctx, o) {
   const { panelToCircuit, panelToSoca, deletedPanels,
           panelWidth, rowGeo,
           offsetX, offsetY, outlineLineWidth, socaLabelIdx } = o;
-  // labelFor/labelColor let another view reuse this grouping + diagonal-label
-  // geometry with its own text — the combined data layout labels distribution
-  // boxes with it. Omitted everywhere else, so SOCA behaviour is unchanged.
+  // labelFor/labelColor let another view reuse this grouping + label tag with its own
+  // text — the combined data layout labels distribution boxes with it. Omitted
+  // everywhere else, so SOCA behaviour is unchanged.
   const _labelFor = (typeof o.labelFor === 'function') ? o.labelFor : null;
   const _labelColor = o.labelColor || '#10b981';
-  // SOCA groups are usually wide column spans, so a diagonal label reads well.
-  // Tall narrow groups (a single screen on the data canvas) rotate almost
-  // vertical, so callers can ask for a horizontal label instead.
-  const _labelDiagonal = (o.labelDiagonal !== false);
-  // Below this font size the outlined grey letters blur together, so the label is drawn
-  // as coloured letters with a black edge instead. Off (0) unless a caller asks.
-  const _plateBelow = o.labelPlateBelow || 0;
   // Optional (panelKey) -> true when an empty/deleted hole is NOT free for the label —
   // on the combined canvas another screen placed over the hole is drawn there.
   const _holeBlocked = (typeof o.holeBlocked === 'function') ? o.holeBlocked : null;
-  // Optional boxes an upright label must not cover: the port numbers on the data canvas
+  // Optional boxes a label must not cover: the port numbers on the data canvas
   const _keepClear = o.keepClear || null;
   const _drawOutlines = !!o.drawOutlines;
   const _labelsOn     = !!o.drawLabels;
@@ -244,58 +224,71 @@ function drawSocaOverlay(ctx, o) {
       const rh = yBot - ry;
 
       let cx = rx + rw / 2, cy = ry + rh / 2;
-      const diag = Math.sqrt(rw * rw + rh * rh);
-      const cos = rw / diag, sin = rh / diag;   // label follows this rectangle's diagonal
       const rawLabel = _labelFor ? _labelFor(socaIdx) : `SOCA ${formatSocaLabel(socaLabelIdx(socaIdx))}`;
       // A label is either one string or an array of lines to stack — the combined data
-      // canvas sends [processor, box/index] so the model sits on its own row. A single
-      // line reduces the maths below to exactly what it was before stacking existed.
+      // canvas sends [processor, box/index] so the model sits on its own row.
       let lines = (Array.isArray(rawLabel) ? rawLabel : [rawLabel])
         .filter(t => t !== null && t !== undefined && t !== '').map(String);
       if (!lines.length) return;
-      const LINE_H = 0.9;                          // leading between stacked lines, in em
-      const emH = 1 + (lines.length - 1) * LINE_H; // block height in em
+      // The label is a tag: the text in the app's tab font on a dark box with a coloured
+      // border and a drop shadow, tipped slightly like the section titles. Its size follows the
+      // panel size, so the tags on a canvas match and scale with zoom. A group too narrow for
+      // it lies flat a little smaller when that is enough, else splits onto two lines ("SOCA"
+      // over "B") and lies flat smaller, else tips only as far as it needs to fit, up to
+      // reading upward, and shrinks further only when no angle fits.
+      const LINE_H = 1.1;
+      const tagSize = (fs, ls = lines) => {
+        ctx.font = `bold ${fs}px 'Roboto Condensed', Arial`;
+        return { w: Math.max(...ls.map(t => ctx.measureText(t).width)) + fs, h: ls.length * fs * LINE_H + fs * 0.5 };
+      };
       ctx.save();
-      ctx.font = `bold 100px Arial`;
-      const w100 = Math.max(...lines.map(t => ctx.measureText(t).width)); // widest line at 100px font
-      const margin = 0.9;
-      // Rotated footprint must fit rw x rh on both axes (H ≈ em = 100 * emH at 100px).
-      const fX = _labelDiagonal
-        ? (margin * rw) * 100 / (w100 * cos + 100 * emH * sin)
-        : (margin * rw) * 100 / w100;
-      const fY = _labelDiagonal
-        ? (margin * rh) * 100 / (w100 * sin + 100 * emH * cos)
-        : (margin * rh) / emH;
-      let fontSize = Math.max(14, Math.min(120, Math.floor(Math.min(fX, fY))));
-      if (_keepClear) {
-        const spot = placeLabelClearOf(ctx, lines, fontSize, LINE_H, { left: rx, top: ry, right: rx + rw, bottom: yBot }, _keepClear);
-        if (spot) { lines = spot.lines; fontSize = spot.size; cx = spot.x; cy = spot.y; }
+      let fontSize = Math.max(9, Math.round(panelWidth * 0.5));
+      let tag = tagSize(fontSize);
+      // The least tip, in whole degrees up to nearly upright, at which the tag fits the group
+      const UPRIGHT = 87;
+      const tipFor = t => {
+        for (let d = 0; d <= UPRIGHT; d++) {
+          const a = d * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+          if (t.w * c + t.h * sn <= rw * 0.95 && t.w * sn + t.h * c <= rh * 0.95) return a;
+        }
+        return null;
+      };
+      let tip = tipFor(tag);
+      if (tip > 0) {
+        let fs = fontSize, flat = tag;
+        while (fs > fontSize * 0.85 && tipFor(flat) !== 0) flat = tagSize(--fs);
+        if (tipFor(flat) === 0) { fontSize = fs; tag = flat; tip = 0; }
       }
-      ctx.font = `bold ${fontSize}px Arial`;
+      if (tip !== 0 && lines.length === 1 && lines[0].includes(' ')) {
+        const cut = lines[0].lastIndexOf(' ');
+        const stacked = [lines[0].slice(0, cut), lines[0].slice(cut + 1)];
+        let fs = fontSize, two = tagSize(fs, stacked);
+        while (fs > 9 && tipFor(two) !== 0) two = tagSize(--fs, stacked);
+        if (tipFor(two) === 0) { lines = stacked; fontSize = fs; tag = two; tip = 0; }
+      }
+      while (tip === null && fontSize > 8) { tag = tagSize(--fontSize); tip = tipFor(tag); }
+      if (tip === null) tip = rh > rw ? UPRIGHT * Math.PI / 180 : 0;
+      const turned = tip > 0;
+      if (_keepClear && !turned) {
+        const spot = placeTagClearOf(tag.w, tag.h, { left: rx, top: ry, right: rx + rw, bottom: yBot }, _keepClear);
+        if (spot) { cx = spot.x; cy = spot.y; }
+      }
+      ctx.translate(cx, cy);
+      ctx.rotate(-Math.max(tip, 0.05)); // a flat tag keeps its slight tilt
+      const shadow = Math.max(2, fontSize * 0.15);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(-tag.w / 2 + shadow, -tag.h / 2 + shadow, tag.w, tag.h);
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(-tag.w / 2, -tag.h / 2, tag.w, tag.h);
+      ctx.lineWidth = Math.max(1.5, fontSize * 0.1);
+      ctx.strokeStyle = _labelColor;
+      ctx.strokeRect(-tag.w / 2, -tag.h / 2, tag.w, tag.h);
+      ctx.font = `bold ${fontSize}px 'Roboto Condensed', Arial`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.translate(cx, cy);
-      if (_labelDiagonal) ctx.rotate(-Math.atan2(rh, rw));
+      ctx.fillStyle = _labelColor;
       const step = fontSize * LINE_H;
-      const y0 = -step * (lines.length - 1) / 2;
-      // Solid dark grey fill, outlined in the label colour — one flat pair that stays
-      // legible over every panel colour and over the black canvas behind them.
-      if (fontSize < _plateBelow) {
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = Math.max(_keepClear ? 2 : 3, fontSize * 0.2);
-        ctx.strokeStyle = '#000000';
-        lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
-        ctx.fillStyle = _labelColor;
-        lines.forEach((t, i) => ctx.fillText(t, 0, y0 + i * step));
-        ctx.restore();
-        return;
-      }
-      ctx.fillStyle = '#404040';
-      lines.forEach((t, i) => ctx.fillText(t, 0, y0 + i * step));
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(1.5, fontSize * 0.015);
-      ctx.strokeStyle = _labelColor;
-      lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
+      lines.forEach((t, i) => ctx.fillText(t, 0, -step * (lines.length - 1) / 2 + i * step));
       ctx.restore();
     }
   });

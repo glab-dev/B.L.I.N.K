@@ -644,6 +644,12 @@ function drawnDataLinesForData(data) {
   return screenId ? drawnDataLines(screenId) : [];
 }
 
+// The screens whose drawn data lines run on through this one (each line is counted there)
+function dataLinesFedFrom(screenId) {
+  return [...new Set(drawnDataLines(screenId).filter(piece => !piece.head)
+    .map(piece => liveDataRunPanels(piece.run)[0].screenId))];
+}
+
 // Is this panel there to carry data? Deleted and out-of-grid panels stay in their run, so
 // bringing them back puts them back on the line.
 function liveDataRunPanels(run) {

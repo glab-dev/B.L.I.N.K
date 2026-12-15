@@ -1,5 +1,5 @@
 {
-  "version": "2.11.312",
-  "updated": "2026-12-14",
-  "changelog": "Update dimension and raster tests for commit-on-blur fields and Auto canvas"
+  "version": "2.11.313",
+  "updated": "2026-12-15",
+  "changelog": "Add wide-desktop sidebar layouts, tidy Combined view and draw layout labels as tags"
 }

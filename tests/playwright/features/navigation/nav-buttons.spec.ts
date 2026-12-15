@@ -8,6 +8,7 @@ test.describe('Navigation Buttons', () => {
 
   test('should show complex mode by default @critical', async ({ page }) => {
     await expect(page.locator('button[data-mode="complex"]')).toHaveClass(/active/);
+    await AppHelpers.openLayoutTab(page, 'standard');
     await expect(page.locator('#standardContainer')).toBeVisible();
   });
 
@@ -46,6 +47,7 @@ test.describe('Navigation Buttons', () => {
     await page.waitForTimeout(200);
     await navigation.switchToComplex();
 
+    await AppHelpers.openLayoutTab(page, 'standard');
     await expect(page.locator('#standardContainer')).toBeVisible();
   });
 
@@ -69,6 +71,7 @@ test.describe('Navigation Buttons', () => {
     await page.locator('.welcome-btn-complex').click();
     await page.waitForSelector('#welcomePage', { state: 'hidden' });
 
+    await AppHelpers.openLayoutTab(page, 'standard');
     await expect(page.locator('#standardContainer')).toBeVisible();
   });
 });

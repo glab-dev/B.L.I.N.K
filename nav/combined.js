@@ -918,6 +918,22 @@ function setCombinedLayoutZoom(canvasId, level) {
   redrawCombinedCanvas(canvasId);
 }
 
+// Fit: the largest zoom that shows every screen of the layout across its box and within the
+// window between the header and the bottom bar, then the layout scrolled back into the middle
+function fitCombinedLayoutZoom(canvasId) {
+  const canvas = document.getElementById(canvasId);
+  if(!canvas || !canvas.width) return;
+  const zoom = combinedLayoutZoom[canvasId] / 100;
+  const viewTop = document.querySelector('.mobile-header').getBoundingClientRect().bottom;
+  const viewBottom = document.querySelector('.bottom-nav').getBoundingClientRect().top;
+  const border = canvas.offsetWidth - canvas.clientWidth;
+  const fit = Math.min((canvas.parentNode.clientWidth - border) / (canvas.width / zoom), (viewBottom - viewTop - border) / (canvas.height / zoom));
+  const level = Math.floor(fit * 100);
+  if(canvasId === 'combinedStandardCanvas') setCombinedZoom(level);
+  else setCombinedLayoutZoom(canvasId, level);
+  canvas.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
 // PDFs always get the layout at its normal size
 function combinedLayoutZoomFactor(canvasId) {
   return pdfWhiteBgMode ? (combinedPrintScale || 1) : combinedLayoutZoom[canvasId] / 100;
@@ -2251,6 +2267,7 @@ function showCombinedPlaceholder() {
   if(specsToggles) specsToggles.style.display = 'none';
   if(specsContent) specsContent.innerHTML = '';
   if(gearContent) gearContent.innerHTML = '';
+  placeLinkCableStart(true);
 
   // The tables under the canvases each live in their own host and are only ever written by
   // their render function, which never runs with nothing selected — so they have to be
@@ -2352,19 +2369,26 @@ function renderCombinedView() {
     return;
   }
 
-  // Calculate panel size to fit all screens (with minimum size of 15px, max of 40px)
-  const totalGapWidth = gapCount * minGap;
-  const maxPanelSize = Math.floor((availableWidth - totalGapWidth) / totalPanelsWide);
+  // Calculate panel size to fit all screens (with minimum size of 15px, max of 40px). The
+  // width is the arrangement's: screens moved under or over others don't add to it, and only
+  // the ones lined up in a row to the right have gaps between them.
+  const arranged = combinedPlacements(selectedScreenIds, 0);
+  let unitsWide = 0, rowCount = 0;
+  arranged.forEach((place, screenId) => {
+    unitsWide = Math.max(unitsWide, place.x + place.box.w);
+    if(!combinedScreenPositions[screenId]) rowCount++;
+  });
+  const totalGapWidth = (rowCount === arranged.size ? gapCount : rowCount) * minGap;
+  const maxPanelSize = Math.floor((availableWidth - totalGapWidth) / unitsWide);
   const panelSize = combinedPrintScale ? 40 : Math.max(15, Math.min(40, maxPanelSize));
   const gap = Math.max(minGap, Math.min(20, panelSize / 2)); // Scale gap with panel size
 
   // Calculate combined dimensions with dynamic panel size
-  let totalWidth = 0;
   let maxHeight = 0;
   const screenDimensions = [];
   const placements = combinedPlacements(selectedScreenIds, gap / panelSize);
 
-  selectedScreenIds.forEach((screenId, index) => {
+  selectedScreenIds.forEach(screenId => {
     const screen = screens[screenId];
     if(!screen || !screen.data) return;
 
@@ -2396,7 +2420,6 @@ function renderCombinedView() {
         y: Math.round(placements.get(screenId).y * panelSize * 1000) / 1000
       });
 
-      totalWidth += width + (index > 0 ? gap : 0);
       maxHeight = Math.max(maxHeight, height);
     }
   });
@@ -2410,7 +2433,7 @@ function renderCombinedView() {
   const topPadding = Math.max(40, panelSize * 1.5);
   const bottomPadding = Math.max(40, panelSize * 1.5);
   const canvasHeight = maxHeight + topPadding + bottomPadding;
-  const canvasWidth = totalWidth + 40; // Add side padding
+  const canvasWidth = Math.max(...screenDimensions.map(dim => dim.x + dim.width)) + 40; // Add side padding
 
   // Store dimensions globally for click handlers
   combinedScreenDimensions = screenDimensions;
@@ -3641,8 +3664,6 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
           drawLabels: true,
           labelFor: (idx) => unitGroups.labels.get(idx) || '',
           labelColor: '#10b981',
-          labelDiagonal: false,
-          labelPlateBelow: 40,
           keepClear: portLabelBoxes,
           holeBlocked: combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topPadding)
         });
@@ -4275,13 +4296,8 @@ function renderCombinedPhaseBalance(selectedScreenIds) {
   el.style.display = 'block';
 }
 
-// Render combined specifications
-function renderCombinedSpecs(selectedScreenIds) {
-  const specsContent = document.getElementById('combinedSpecsContent');
-  if(!specsContent) return;
-  const specsToggles = document.getElementById('combinedSpecsToggles');
-  if(specsToggles) specsToggles.style.display = 'flex';
-
+// The Combined Specs totals for these screens (also the key specs strip's project totals)
+function combinedSpecsTotals(selectedScreenIds) {
   let totalPixels = 0;
   let totalPowerW = 0;
   let totalWeight = 0;
@@ -4366,7 +4382,7 @@ function renderCombinedSpecs(selectedScreenIds) {
 
     // SOCA count already respects any manual Assign SOCA # (see calculatedData.socaCount)
     const screenSocas = calcData.socaCount || 0;
-    socaByScreen.push({ name: screen.name || screenId, count: screenSocas });
+    socaByScreen.push({ id: screenId, name: screen.name || screenId, count: screenSocas });
     totalSocas += screenSocas;
 
     // Weight - use stored calculated data (panels + structure)
@@ -4393,7 +4409,7 @@ function renderCombinedSpecs(selectedScreenIds) {
     const screenMainDataLines = calcData.dataLines || 0;
     const screenDataLines = calcData.dataLinesFinal
       || (screenMainDataLines * (data.redundancy !== false ? 2 : 1));
-    dataLinesByScreen.push({ name: screen.name || screenId, count: screenDataLines });
+    dataLinesByScreen.push({ id: screenId, name: screen.name || screenId, count: screenDataLines });
     totalDataLines += screenDataLines;
 
     // Dimensions
@@ -4408,6 +4424,25 @@ function renderCombinedSpecs(selectedScreenIds) {
 
   // Calculate total panels
   const totalPanels = Object.values(panelsByType).reduce((sum, count) => sum + count, 0);
+
+  // 3-phase Total Amps = combined phasor PEAK leg (matches the combined legend + each
+  // screen's shared-distro view); 1-phase = summed P/V. Service sizes off the same figure.
+  const cbLegs = (combinedPhase === 3) ? computeCombinedLegAmps(selectedScreenIds) : null;
+  const displayAmps = (cbLegs && cbLegs.any3phase) ? cbLegs.peakLeg : totalAmpsPerPhase;
+
+  return { panelsByType, totalPanels, totalPixels, totalPowerW, totalWeight, totalWidth, maxHeight,
+    totalDataLines, dataLinesByScreen, totalSocas, socaByScreen, displayAmps };
+}
+
+// Render combined specifications
+function renderCombinedSpecs(selectedScreenIds) {
+  const specsContent = document.getElementById('combinedSpecsContent');
+  if(!specsContent) return;
+  const specsToggles = document.getElementById('combinedSpecsToggles');
+  if(specsToggles) specsToggles.style.display = 'flex';
+
+  const { panelsByType, totalPanels, totalPixels, totalPowerW, totalWeight, totalWidth, maxHeight,
+    totalDataLines, dataLinesByScreen, totalSocas, socaByScreen, displayAmps } = combinedSpecsTotals(selectedScreenIds);
 
   const isImperial = displayLengthUnit === 'ft';
   const weightUnit = displayWeightUnit;
@@ -4457,10 +4492,6 @@ function renderCombinedSpecs(selectedScreenIds) {
   html += '<div style="display: flex; flex-direction: column; gap: 12px;">';
   html += `<div><div style="color: #10b981; font-family: 'Roboto Condensed', sans-serif; font-weight: 700; font-size: 13px;">Dimensions</div><div style="color: #fff; font-size: 13px;">${widthDisplay} × ${heightDisplay}</div></div>`;
   const powerLabel = combinedPowerType === 'max' ? 'Power (Max)' : 'Power (Avg)';
-  // 3-phase Total Amps = combined phasor PEAK leg (matches the combined legend + each
-  // screen's shared-distro view); 1-phase = summed P/V. Service sizes off the same figure.
-  const cbLegs = (combinedPhase === 3) ? computeCombinedLegAmps(selectedScreenIds) : null;
-  const displayAmps = (cbLegs && cbLegs.any3phase) ? cbLegs.peakLeg : totalAmpsPerPhase;
   const derateFactor = (document.getElementById('derate') && document.getElementById('derate').value === 'on') ? 0.8 : 1.0;
   const svcLabel = serviceNeededLabel(displayAmps, derateFactor) || '—';
   html += `<div><div style="color: #10b981; font-family: 'Roboto Condensed', sans-serif; font-weight: 700; font-size: 13px;">${powerLabel}</div><div style="color: #fff; font-size: 13px;">${totalPowerW.toLocaleString()} W</div></div>`;
@@ -4469,24 +4500,43 @@ function renderCombinedSpecs(selectedScreenIds) {
   html += '</div>';
 
   // Third and fourth columns: a rig total with the per-screen split beneath it
-  const breakdownHtml = rows => rows
-    .map(r => `<div style="color: #9ca3af; font-size: 12px;">${escapeHtml(String(r.name))}: ${r.count}</div>`)
+  // Screens with none of their own are left out. A screen whose SOCAs or drawn lines run on
+  // through others names them (fedKey: the calculatedData list of screens feeding a screen).
+  const breakdownHtml = (rows, fedKey) => rows
+    .filter(r => r.count > 0)
+    .map(r => {
+      const feeds = selectedScreenIds
+        .filter(id => id !== r.id && ((screens[id] && screens[id].calculatedData || {})[fedKey] || []).includes(r.id))
+        .map(id => screens[id].name || id);
+      return `<div style="color: #9ca3af; font-size: 12px;">${escapeHtml(String(r.name))}: ${r.count}${feeds.length ? ' → ' + escapeHtml(feeds.join(', ')) : ''}</div>`;
+    })
     .join('');
-  const totalBlock = (label, total, rows) =>
+  const totalBlock = (label, total, rows, fedKey) =>
     `<div><div style="color: #10b981; font-family: 'Roboto Condensed', sans-serif; font-weight: 700; font-size: 13px;">${label}</div>` +
-    `<div style="color: #fff; font-size: 13px;">${total}</div>${breakdownHtml(rows)}</div>`;
+    `<div style="color: #fff; font-size: 13px;">${total}</div>${breakdownHtml(rows, fedKey)}</div>`;
 
   html += '<div style="display: flex; flex-direction: column; gap: 12px;">';
-  html += totalBlock('SOCAs needed', totalSocas, socaByScreen);
+  html += totalBlock('SOCAs needed', totalSocas, socaByScreen, 'socaFedFrom');
   html += '</div>';
 
   html += '<div style="display: flex; flex-direction: column; gap: 12px;">';
-  html += totalBlock('Data Lines', totalDataLines, dataLinesByScreen);
+  html += totalBlock('Data Lines', totalDataLines, dataLinesByScreen, 'dataFedFrom');
   html += '</div>';
 
   html += '</div>';
 
   specsContent.innerHTML = html;
+
+  // Key specs strip above the Combined tabs (wide desktop): the same totals
+  const strip = document.getElementById('combinedKeySpecsStrip');
+  if(strip) {
+    strip.innerHTML =
+      keySpecHtml('Total Panels', totalPanels, `${selectedScreenIds.length} screens`) +
+      keySpecHtml('Total Pixels', totalPixels.toLocaleString()) +
+      keySpecHtml('Total Amps', `${displayAmps.toFixed(1)} A`) +
+      keySpecHtml('Data Lines', totalDataLines) +
+      keySpecHtml('Total Weight', weightDisplay);
+  }
 }
 
 // Render combined gear list - matches PDF export format with categories
@@ -4927,6 +4977,7 @@ function renderCombinedGearList(selectedScreenIds) {
   html += '</div>';
 
   gearContent.innerHTML = html;
+  placeLinkCableStart(true);
 }
 
 // Gear list section header, shared by the combined gear list and the Cable tab
@@ -4982,11 +5033,21 @@ function gearSystemSparesHtml(screenIds) {
     const override = getSpareOverride(key);
     const shown = override === undefined ? '' : override;
     return `<div class="spare-row"><input type="number" class="spare-qty-input" min="0" step="1" `
-      + `data-spare-key="${escapeHtml(key)}" placeholder="${auto}" value="${shown}" `
+      + `data-spare-key="${escapeHtml(key)}" placeholder="${auto || ''}" value="${shown}" `
       + `aria-label="${escapeHtml(label)} quantity" oninput="updateSpareOverride(this)">`
       + `<span class="spare-row-label">x ${escapeHtml(label)}</span></div>`;
   };
-  const editHint = '<div class="spare-hint">Leave blank for the auto-calculated quantity</div>';
+  // On wide desktops only the first of these hints shows
+  let hintShown = false;
+  const editHint = () => {
+    const cls = hintShown ? 'spare-hint spare-hint-repeat' : 'spare-hint';
+    hintShown = true;
+    return `<div class="${cls}">Leave blank for the auto-calculated quantity</div>`;
+  };
+  // Each band and what is under it, so the band can fold on wide desktops
+  const bandOpen = title => `<div class="gear-section${foldedGearBands.has(title) ? ' collapsed' : ''}">`
+    + `<div class="gear-band" onclick="toggleGearBand(this)">${title}</div><div class="gear-section-body">`;
+  const bandClose = '</div></div>';
 
   // Signal Cables + Utility — one row of two columns.
   let colSignal = '';
@@ -5014,17 +5075,18 @@ function gearSystemSparesHtml(screenIds) {
   }
 
   // Between Screens — the cables on the white lines that join screens on the power and data
-  // layouts, editable per block, with each line's own cable under Detail.
-  let html = '';
+  // layouts, editable per block, with each line's own cable under Detail. It shares a row with
+  // System on wide desktops.
+  let html = '<div class="gear-section-row">';
   (gearOverrideData.betweenScreens ? gearOverrideData.betweenScreens.blocks : []).forEach((block, i) => {
     if(i === 0) {
       const lengths = cableKit().true1;
       const startLabel = v => v === 'gap' ? 'The gap on the layout' : `At least ${cableLenLabel(lengths['true1_' + v])}`;
-      html += '<div class="gear-band">Between Screens</div>'
+      html += bandOpen('Between Screens')
         + '<div class="link-start-row"><label for="linkCableStart">Cable length</label>'
         + '<select id="linkCableStart" onchange="setLinkCableStart(this.value)">'
         + LINK_CABLE_STARTS.map(v => `<option value="${v}"${v === linkCableStart ? ' selected' : ''}>${escapeHtml(startLabel(v))}</option>`).join('')
-        + '</select></div>' + editHint;
+        + '</select></div>' + editHint();
     }
     const column = (kind, title) => {
       const rows = block.rows.filter(r => r.kind === kind);
@@ -5036,17 +5098,19 @@ function gearSystemSparesHtml(screenIds) {
     };
     html += gearGridHtml([column('power', 'Power Cables'), column('data', 'Data Cables')], 'gear-grid-2');
   });
+  if(gearOverrideData.betweenScreens && gearOverrideData.betweenScreens.blocks.length) html += bandClose;
 
-  html += '<div class="gear-band">System</div>';
-  html += editHint;
+  html += bandOpen('System');
+  html += editHint();
   html += gearGridHtml([colSignal, colUtility], 'gear-grid-2');
+  html += bandClose + '</div>';
 
   // Spares (panels 10%, cables/rigging 40%) — one row of three columns. Cat6 and Soca
   // list every stocked length, not just the ones this rig runs, so an unused length
   // can still be spared.
   if(sp && spAuto) {
-    html += '<div class="gear-band">Spares</div>';
-    html += editHint;
+    html += bandOpen('Spares');
+    html += editHint();
 
     let colSpareHardware = gearHeaderHtml('Panels & Hardware');
     for(const name of Object.keys(spAuto.panelsByType)) {
@@ -5078,9 +5142,22 @@ function gearSystemSparesHtml(screenIds) {
     colSparePower += editRow('true1Twofer', spAuto.true1Twofer, 'True1 Twofer');
 
     html += gearGridHtml([colSpareHardware, colSpareData, colSparePower], 'gear-grid-3');
+    html += bandClose;
   }
 
   return html;
+}
+
+// The gear list bands folded this session, by title, so a redraw keeps them folded
+const foldedGearBands = new Set();
+
+// Click a band's title to fold it — wide desktops only
+function toggleGearBand(band) {
+  if(!window.matchMedia('(min-width: 1100px)').matches) return;
+  const section = band.parentNode;
+  const title = band.textContent;
+  if(section.classList.toggle('collapsed')) foldedGearBands.add(title);
+  else foldedGearBands.delete(title);
 }
 
 // Spare quantity edit handler. Stores the override and stops there — the input already

@@ -52,4 +52,14 @@ export class AppHelpers {
     await page.locator('#panelsHigh').blur();
     await page.waitForTimeout(500);
   }
+
+  /**
+   * From 1100px wide, Complex shows one layout at a time behind the Specs / Standard / Power /
+   * Data / Structure tabs: open the one a test uses. Narrower windows show them all.
+   */
+  static async openLayoutTab(page: Page, layout: 'specs' | 'standard' | 'power' | 'data' | 'structure') {
+    if (await page.evaluate(() => document.body.classList.contains('complex-sidebar'))) {
+      await page.locator('#layoutToggle' + layout[0].toUpperCase() + layout.slice(1)).click();
+    }
+  }
 }

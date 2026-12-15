@@ -313,12 +313,26 @@ function switchMobileView(view) {
 // layout, beside its canvas, and take that layout's own toggles (the row above the canvas)
 // in with them. Until the layout shows (a screen with no size yet) the box is hidden.
 // The Specs box moves up beside the form (in Simple too), into the form's right-hand column.
+// On wide desktops (1100px+) Complex (and Simple, without the tabs) is laid out as a sidebar
+// instead: the form, Power, Data
+// and Structure boxes included, stack on the left, and the layouts sit on the right behind
+// tabs, Specs being one of them, each layout keeping its own toggles above its canvas. The
+// Cable view gets the same sidebar for its Cabling box, the diagram and gear list on the
+// right, and the Canvas view (and the Raster page, which is built from the same parts) for
+// Canvas Options and Header/Footer, the canvas and Screens table on the right. The project name moves up into the header there, in every view.
 // On mobile and in Simple everything stays where the page puts it. Elements are moved, not
 // copied, so every control keeps its id and handlers.
 const LAYOUT_OPTIONS = [
   {section: 'powerSection', content: 'powerContent', toggles: ['#powerContent > .layout-toggle-row']},
   {section: 'dataSection', content: 'dataContent', toggles: ['#dataContent > .layout-toggle-row']},
   {section: 'structureSection', content: 'structureContent', toggles: ['#structureContent > .structure-mode-toggle', '#structureSelectModeRow']}
+];
+
+// The Combined settings that move into its sidebar on wide desktops, box by box, in order
+const COMBINED_SETTINGS = [
+  {box: 'combinedScreensSettings', moves: ['.combined-options-col > .combined-hint-box', '#combinedScreenToggles']},
+  {box: 'combinedDataSettings', moves: ['#combinedDataProcessorGroup', '#combinedDataProcessorList', '#combinedDataRedundancyGroup']},
+  {box: 'combinedCablingSettings', moves: ['#combinedCablingContent > .combined-cabling-top', '#combinedScreenCabling', '#combinedCablingContent > .combined-hint-box']}
 ];
 
 // Puts el in `home` (at its start, or its end), or back after the marker left where it began
@@ -334,10 +348,53 @@ function moveLayoutOption(el, home, atStart) {
   else home.appendChild(el);
 }
 
+// The between-screens cable length sits in the Combined sidebar's Between Screens box on wide
+// desktops. The gear list draws a new one each time it renders, so after a render the old one
+// is dropped from the box and the new one placed.
+function placeLinkCableStart(redrawn) {
+  const box = document.querySelector('#combinedGearSettings .section-content');
+  if(!box) return;
+  if(redrawn) box.replaceChildren();
+  const row = box.querySelector('.link-start-row') || document.querySelector('#combinedGearListContent .link-start-row');
+  if(row) moveLayoutOption(row, document.body.classList.contains('combined-sidebar') ? box : null, false);
+}
+
 function placeLayoutOptions() {
   const desktop = window.matchMedia('(min-width: 768px)').matches;
-  const beside = desktop && currentMobileView === 'complex';
-  const specsBeside = desktop && (currentMobileView === 'complex' || currentMobileView === 'simple');
+  const wide = window.matchMedia('(min-width: 1100px)').matches;
+  const sidebar = wide && currentMobileView === 'complex';
+  const formSidebar = wide && (currentMobileView === 'complex' || currentMobileView === 'simple');
+  document.body.classList.toggle('complex-sidebar', sidebar);
+  document.body.classList.toggle('form-sidebar', formSidebar);
+  document.body.classList.toggle('cable-sidebar', wide && currentMobileView === 'gear');
+  document.body.classList.toggle('canvas-sidebar', wide && (currentMobileView === 'canvas' || currentMobileView === 'raster'));
+  document.body.classList.toggle('raster-sidebar', wide && currentMobileView === 'raster');
+  document.body.classList.toggle('combined-sidebar', wide && currentMobileView === 'combined');
+  const beside = desktop && !sidebar && currentMobileView === 'complex';
+  const specsBeside = desktop && !formSidebar && (currentMobileView === 'complex' || currentMobileView === 'simple');
+  // The project name sits in the header on wide desktops
+  const nameInput = document.getElementById('configName');
+  const nameSlot = document.getElementById('headerProjectSlot');
+  if(nameInput && nameSlot && wide !== (nameInput.parentNode === nameSlot)) {
+    moveLayoutOption(nameInput, wide ? nameSlot : null, false);
+  }
+  // Combined Specs sits in the Combined sidebar, under the screen buttons
+  const combinedSpecs = document.getElementById('combinedSpecsContainer');
+  const combinedCol = document.querySelector('.combined-options-col');
+  if(combinedSpecs && combinedCol && wide !== (combinedSpecs.parentNode === combinedCol)) {
+    moveLayoutOption(combinedSpecs, wide ? combinedCol : null, false);
+  }
+  // So do the Combined Data and Cabling settings, each in a box that shows with its tab; the
+  // switches that only change the drawing stay above it
+  COMBINED_SETTINGS.forEach(o => {
+    const box = document.querySelector('#' + o.box + ' .section-content');
+    if(!box) return;
+    if(!o.els) o.els = o.moves.map(sel => document.querySelector(sel)).filter(Boolean);
+    o.els.forEach(el => {
+      if(wide !== (el.parentNode === box)) moveLayoutOption(el, wide ? box : null, false);
+    });
+  });
+  placeLinkCableStart(false);
   // The Specs box takes the form's empty right-hand column
   const results = document.getElementById('results');
   const columns = document.querySelector('.two-column-layout');
@@ -371,6 +428,16 @@ function setupLayoutOptions() {
     if(content) observer.observe(content.parentNode, {attributes: true, attributeFilter: ['style']});
   });
   window.matchMedia('(min-width: 768px)').addEventListener('change', placeLayoutOptions);
+  window.matchMedia('(min-width: 1100px)').addEventListener('change', placeLayoutOptions);
+  // Wide-desktop sidebars scroll on their own: the wheel over one never scrolls the page
+  // behind it, even once the sidebar reaches its end or has nothing to scroll
+  document.addEventListener('wheel', e => {
+    const bar = e.target.closest && e.target.closest('body.form-sidebar .two-column-layout, body.cable-sidebar .cable-options-col, body.canvas-sidebar .canvas-options-row, body.combined-sidebar .combined-options-col');
+    if(!bar) return;
+    const atTop = bar.scrollTop <= 0;
+    const atBottom = bar.scrollTop + bar.clientHeight >= bar.scrollHeight - 1;
+    if((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom)) e.preventDefault();
+  }, {passive: false});
   placeLayoutOptions();
 }
 
@@ -403,16 +470,38 @@ function toggleLayoutCollapse(containerId) {
   }
 }
 
+// Wide-desktop Combined: the layout shown behind the tabs. The others stay laid out at full
+// width, only hidden, so their drawings keep sizing to it and the PDF can still capture them.
+function showCombinedTab(tab) {
+  document.getElementById('combinedContainer').dataset.combinedTab = tab;
+  document.querySelectorAll('#combinedLayoutTabs .toggle-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+}
+
 // Switch between layouts within the Layouts view
 function showMobileLayout(layout) {
   currentMobileLayout = layout;
 
   // Update toggle buttons
-  document.querySelectorAll('.layouts-toggle-container .toggle-btn').forEach(btn => {
+  document.querySelectorAll('#layoutsTogglesContainer .toggle-btn').forEach(btn => {
     btn.classList.remove('active');
   });
   const activeBtn = document.getElementById('layoutToggle' + layout.charAt(0).toUpperCase() + layout.slice(1));
   if(activeBtn) activeBtn.classList.add('active');
+
+  // Wide desktop sidebar layout: the tab only picks which one shows (styles.css hides the
+  // rest), so calculate() can keep showing every layout as it does elsewhere. A layout is
+  // redrawn at its now-visible size only once calculate() has shown it (a blank wall has none).
+  if(document.body.classList.contains('complex-sidebar')) {
+    document.getElementById('complexMain').dataset.layoutTab = layout;
+    const shown = document.getElementById(layout + 'Container');
+    if(shown && shown.style.display !== 'none') {
+      if(layout === 'structure') generateStructureLayout();
+      else generateLayout(layout);
+    }
+    return;
+  }
 
   // Hide all layout containers
   const standardContainer = document.getElementById('standardContainer');

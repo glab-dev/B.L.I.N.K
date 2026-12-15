@@ -36,6 +36,7 @@ test.describe('Manual Bumper Mode @comprehensive @desktop', () => {
 
   test('should show bumpers on structure canvas', async ({ page }) => {
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
     const hasContent = await CanvasHelpers.isCanvasDrawn(structureCanvas);
@@ -53,6 +54,7 @@ test.describe('Manual Bumper Mode @comprehensive @desktop', () => {
     await page.waitForTimeout(300);
 
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
 
@@ -167,6 +169,7 @@ test.describe('Manual Bumper Mode @comprehensive @desktop', () => {
     await page.waitForTimeout(300);
 
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     const before = await CanvasHelpers.getCanvasPixelData(structureCanvas);

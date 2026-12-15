@@ -2,6 +2,13 @@ import { test, expect } from '../fixtures/base';
 import { AppHelpers } from '../helpers/app-helpers';
 import { CanvasHelpers } from '../helpers/canvas-helpers';
 
+// From 1100px wide the Combined layouts sit behind tabs, one showing at a time: open the one a
+// test uses. Narrower windows show them all and have no tab bar.
+async function openCombinedTab(page: any, tab: string) {
+  const tabs = page.locator('#combinedLayoutTabs');
+  if (await tabs.isVisible()) await tabs.locator(`[data-tab="${tab}"]`).click();
+}
+
 /**
  * Comprehensive Test: Combined View
  * Tests combined view interactions: screen toggles, canvases, zoom, cabling, specs, gear list.
@@ -121,6 +128,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
   });
 
   test('should display combined cabling section', async ({ page }) => {
+    await openCombinedTab(page, 'cabling');
     await expect(page.locator('#combinedCablingContainer')).toBeVisible();
     // The combined cabling view is read-only now — its own inputs were removed, cabling is
     // edited per screen on the Cable tab — so assert the assembled content instead.
@@ -358,6 +366,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
         .map(k => (document.getElementById(`combined${k}Canvas`) as HTMLCanvasElement).width));
       const index = ['Standard', 'Power', 'Data', 'Structure'].indexOf(layout);
       const before = await widths();
+      await openCombinedTab(page, layout.toLowerCase());
       await page.locator(`#combined${layout}ZoomInput`).fill('150');
       await page.locator(`#combined${layout}ZoomInput`).press('Tab');
       const after = await widths();
@@ -485,6 +494,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
 
     test('should draw one line through two screens on one port', async ({ page, isMobile }) => {
       test.skip(!!isMobile, 'mouse drawing');
+      await openCombinedTab(page, 'data');
       await page.locator('#combinedDataDrawBtn').click();
       const down = await panelAt(page, 'screen_1', 0, 0);
       const to = await panelAt(page, 'screen_1', 0, 2);
@@ -552,6 +562,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
       expect(drawn.map((s: any) => [s.main, s.backup])).toEqual([['0,0', null], [null, '0,1']]);
       const flipped = drawn.map((s: any) => ({ ...s, main: s.backup, backup: s.main, flip: true }));
 
+      await openCombinedTab(page, 'data');
       await page.locator('#combinedDataFlipBtn').click();
       expect(await evalIn(page, state)).toEqual(flipped);
       await page.locator('#combinedDataFlipBtn').click();
@@ -605,6 +616,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
       const bothOn = [[[1, 1, 2], [1, 3, 4]], [[1, 5, 6], [1, 7, 8]]];
       expect(await evalIn(page, ports)).toEqual(bothOn);
 
+      await openCombinedTab(page, 'data');
       await page.locator('#combinedDataRedundancyBtn').click(); // the open block: screen_2
       expect(await evalIn(page, ports)).toEqual([[[1, 1, 2], [1, 3, 4]], [[2, 1, null], [2, 2, null]]]);
       expect(await evalIn(page, processors)).toBe(2);
@@ -640,10 +652,13 @@ test.describe('Combined View @comprehensive @desktop', () => {
       calculate();
       Object.values(screens).forEach(s => { s.data.dataLineLabels = true; s.data.showArrows = true; });
       const ctx = document.getElementById('combinedDataCanvas').getContext('2d');
-      const calls = [], arrow = drawArrowPath, text = ctx.strokeText;
+      const calls = [], arrow = drawArrowPath, text = ctx.strokeText, fill = ctx.fillText;
+      const isLabel = t => !Object.values(screens).some(s => s.name === t) && !/^\d+\.\d+$/.test(t);
       drawArrowPath = function() { calls.push('line'); return arrow.apply(this, arguments); };
-      ctx.strokeText = function(t) { if(!Object.values(screens).some(s => s.name === t)) calls.push('label'); return text.apply(this, arguments); };
-      try { renderCombinedView(); } finally { drawArrowPath = arrow; delete ctx.strokeText; }
+      // Port numbers are stroked; the processor tag's text is filled
+      ctx.strokeText = function(t) { if(isLabel(t)) calls.push('label'); return text.apply(this, arguments); };
+      ctx.fillText = function(t) { if(isLabel(t)) calls.push('label'); return fill.apply(this, arguments); };
+      try { renderCombinedView(); } finally { drawArrowPath = arrow; delete ctx.strokeText; delete ctx.fillText; }
       return calls;
     })()`));
     // Screen by screen: its lines, then its labels
@@ -654,19 +669,15 @@ test.describe('Combined View @comprehensive @desktop', () => {
 
   test('should keep the processor label off the port numbers', async ({ page }) => {
     const r = await page.evaluate(() => (window as any).eval(`(() => {
-      const ctx = document.createElement('canvas').getContext('2d');
-      ctx.font = 'bold 100px Arial';
-      const lines = ['SX40 1', 'XD A'], rect = { left: 0, top: 0, right: 104, bottom: 52 }; // 4 panels by 1
-      const ports = [{ left: 5, right: 21, top: 18, bottom: 34 }, { left: 80, right: 102, top: 18, bottom: 34 }];
-      const spot = placeLabelClearOf(ctx, lines, 24, 0.9, rect, ports);
-      const half = Math.max(...spot.lines.map(t => ctx.measureText(t).width)) / 200 * spot.size;
-      return { spot, left: spot.x - half, right: spot.x + half, clear: placeLabelClearOf(ctx, lines, 24, 0.9, rect, []) };
+      const rect = { left: 0, top: 0, right: 104, bottom: 52 }; // 4 panels by 1
+      const ports = [{ left: 40, right: 64, top: 16, bottom: 36 }]; // a port number in the middle
+      return { spot: placeTagClearOf(30, 20, rect, ports), clear: placeTagClearOf(30, 20, rect, []) };
     })()`));
-    expect(r.clear).toEqual({ lines: ['SX40 1', 'XD A'], size: 24, x: 52, y: 26 }); // nothing in the way: as it was
-    expect(r.spot.size).toBeLessThan(24);
-    expect(r.spot.size).toBeGreaterThan(10);
-    expect(r.left).toBeGreaterThan(21);
-    expect(r.right).toBeLessThan(80);
+    expect(r.clear).toEqual({ x: 52, y: 26 }); // nothing in the way: the middle
+    const tag = { left: r.spot.x - 15, right: r.spot.x + 15, top: r.spot.y - 10, bottom: r.spot.y + 10 };
+    expect(tag.left).toBeGreaterThanOrEqual(0);
+    expect(tag.right).toBeLessThanOrEqual(104);
+    expect(tag.right <= 40 || tag.left >= 64 || tag.bottom <= 16 || tag.top >= 36).toBe(true);
   });
 
   test('should snap a dragged screen to the one above it, and leave it alone with Snap off', async ({ page, isMobile }) => {
@@ -718,6 +729,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
     const all = page.locator('#combinedDataProcessorAll');
     const rows = page.locator('#combinedDataProcessorList .cdp-row select');
     const processors = () => page.evaluate(() => (window as any).eval('[...combinedSelectedScreens].map(id => screens[id].data.processor)'));
+    await openCombinedTab(page, 'data');
 
     await expect(all).toHaveValue('Brompton_SX40');
     await expect(rows).toHaveCount(0);
@@ -741,6 +753,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
   test('should set cable distances for all screens, or per screen from the list', async ({ page }) => {
     const cell = (screen: string, field: string) => page.locator(`#combinedScreenCabling [data-screen="${screen}"][data-field="${field}"]`);
     const stored = (field: string) => page.evaluate(f => (window as any).eval('[...combinedSelectedScreens].map(id => screens[id].data)').map((d: any) => d[f]), field);
+    await openCombinedTab(page, 'cabling');
 
     await expect(page.locator('#combinedScreenCabling .screen-cable-row')).toHaveCount(1);
     await cell('all', 'distroToWall').fill('30');
@@ -771,9 +784,11 @@ test.describe('Combined View @comprehensive @desktop', () => {
 
   test('should keep a separate zoom for each layout in each block', async ({ page }) => {
     const ids = ['#combinedZoomInput', '#combinedPowerZoomInput', '#combinedDataZoomInput', '#combinedStructureZoomInput'];
+    const tabs = ['standard', 'power', 'data', 'structure'];
     const values = async () => Promise.all(ids.map(id => page.locator(id).inputValue()));
     const set = async (levels: string[]) => {
       for (let i = 0; i < ids.length; i++) {
+        await openCombinedTab(page, tabs[i]);
         await page.locator(ids[i]).fill(levels[i]);
         await page.locator(ids[i]).press('Tab');
       }

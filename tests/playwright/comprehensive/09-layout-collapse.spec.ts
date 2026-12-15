@@ -18,6 +18,7 @@ test.describe('Layout Collapse/Expand @comprehensive @desktop', () => {
   });
 
   test('should collapse standard layout', async ({ page }) => {
+    await AppHelpers.openLayoutTab(page, 'standard');
     await page.locator('#standardCollapseBtn').click();
     await page.waitForTimeout(300);
     // Standard canvas should be hidden
@@ -25,6 +26,7 @@ test.describe('Layout Collapse/Expand @comprehensive @desktop', () => {
   });
 
   test('should expand standard layout after collapse', async ({ page }) => {
+    await AppHelpers.openLayoutTab(page, 'standard');
     await page.locator('#standardCollapseBtn').click();
     await page.waitForTimeout(300);
     await page.locator('#standardCollapseBtn').click();
@@ -33,12 +35,14 @@ test.describe('Layout Collapse/Expand @comprehensive @desktop', () => {
   });
 
   test('should collapse power layout', async ({ page }) => {
+    await AppHelpers.openLayoutTab(page, 'power');
     await page.locator('#powerCollapseBtn').click();
     await page.waitForTimeout(300);
     await expect(page.locator('#powerCanvas')).not.toBeVisible();
   });
 
   test('should expand power layout after collapse', async ({ page }) => {
+    await AppHelpers.openLayoutTab(page, 'power');
     await page.locator('#powerCollapseBtn').click();
     await page.waitForTimeout(300);
     await page.locator('#powerCollapseBtn').click();
@@ -47,41 +51,36 @@ test.describe('Layout Collapse/Expand @comprehensive @desktop', () => {
   });
 
   test('should collapse data layout', async ({ page }) => {
+    await AppHelpers.openLayoutTab(page, 'data');
     await page.locator('#dataCollapseBtn').click();
     await page.waitForTimeout(300);
     await expect(page.locator('#dataCanvas')).not.toBeVisible();
   });
 
   test('should collapse structure layout', async ({ page }) => {
+    await AppHelpers.openLayoutTab(page, 'structure');
     await page.locator('#structureCollapseBtn').click();
     await page.waitForTimeout(300);
     await expect(page.locator('#structureCanvas')).not.toBeVisible();
   });
 
   test('should collapse and expand all four layouts', async ({ page }) => {
+    const layouts = ['standard', 'power', 'data', 'structure'] as const;
     // Collapse all
-    await page.locator('#standardCollapseBtn').click();
-    await page.locator('#powerCollapseBtn').click();
-    await page.locator('#dataCollapseBtn').click();
-    await page.locator('#structureCollapseBtn').click();
-    await page.waitForTimeout(300);
-
-    await expect(page.locator('#standardCanvas')).not.toBeVisible();
-    await expect(page.locator('#powerCanvas')).not.toBeVisible();
-    await expect(page.locator('#dataCanvas')).not.toBeVisible();
-    await expect(page.locator('#structureCanvas')).not.toBeVisible();
+    for (const layout of layouts) {
+      await AppHelpers.openLayoutTab(page, layout);
+      await page.locator(`#${layout}CollapseBtn`).click();
+      await page.waitForTimeout(300);
+      await expect(page.locator(`#${layout}Canvas`)).not.toBeVisible();
+    }
 
     // Expand all
-    await page.locator('#standardCollapseBtn').click();
-    await page.locator('#powerCollapseBtn').click();
-    await page.locator('#dataCollapseBtn').click();
-    await page.locator('#structureCollapseBtn').click();
-    await page.waitForTimeout(300);
-
-    await expect(page.locator('#standardCanvas')).toBeVisible();
-    await expect(page.locator('#powerCanvas')).toBeVisible();
-    await expect(page.locator('#dataCanvas')).toBeVisible();
-    await expect(page.locator('#structureCanvas')).toBeVisible();
+    for (const layout of layouts) {
+      await AppHelpers.openLayoutTab(page, layout);
+      await page.locator(`#${layout}CollapseBtn`).click();
+      await page.waitForTimeout(300);
+      await expect(page.locator(`#${layout}Canvas`)).toBeVisible();
+    }
   });
 
   test('should collapse combined standard layout', async ({ page, navigation }) => {

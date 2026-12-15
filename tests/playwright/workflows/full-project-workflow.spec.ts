@@ -95,6 +95,7 @@ test.describe('Full Project Workflow', () => {
     await page.waitForTimeout(500);
 
     const standardCanvas = page.locator('#standardCanvas');
+    await AppHelpers.openLayoutTab(page, 'standard');
     await expect(standardCanvas).toBeVisible();
 
     const standardDrawn = await CanvasHelpers.isCanvasDrawn(standardCanvas);
@@ -102,14 +103,17 @@ test.describe('Full Project Workflow', () => {
 
     // In Complex mode, power/data/structure canvases are all visible
     const powerCanvas = page.locator('#powerCanvas');
+    await AppHelpers.openLayoutTab(page, 'power');
     await powerCanvas.scrollIntoViewIfNeeded();
     await expect(powerCanvas).toBeVisible();
 
     const dataCanvas = page.locator('#dataCanvas');
+    await AppHelpers.openLayoutTab(page, 'data');
     await dataCanvas.scrollIntoViewIfNeeded();
     await expect(dataCanvas).toBeVisible();
 
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await expect(structureCanvas).toBeVisible();
 

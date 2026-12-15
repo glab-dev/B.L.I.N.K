@@ -243,19 +243,23 @@ test.describe('Build 9-screen show with multiple panel types @desktop', () => {
 
     // Verify canvas renders
     const standardCanvas = page.locator('#standardCanvas');
+    await AppHelpers.openLayoutTab(page, 'standard');
     await standardCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(standardCanvas);
 
     // Scroll through all 4 layout canvases
     const powerCanvas = page.locator('#powerCanvas');
+    await AppHelpers.openLayoutTab(page, 'power');
     await powerCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
 
     const dataCanvas = page.locator('#dataCanvas');
+    await AppHelpers.openLayoutTab(page, 'data');
     await dataCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
 
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
 
@@ -530,6 +534,7 @@ test.describe('Build 3-screen show with knockouts and custom circuits @desktop',
     await verifyResults(page, '4 × 5');
 
     // Scroll to standard canvas for panel interactions
+    await AppHelpers.openLayoutTab(page, 'standard');
     await standardCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(standardCanvas);
     await page.waitForTimeout(500);
@@ -580,6 +585,7 @@ test.describe('Build 3-screen show with knockouts and custom circuits @desktop',
     await verifyResults(page, '4 × 4');
 
     // Scroll to canvas
+    await AppHelpers.openLayoutTab(page, 'standard');
     await standardCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(standardCanvas);
     await page.waitForTimeout(500);
@@ -648,6 +654,7 @@ test.describe('Build 3-screen show with knockouts and custom circuits @desktop',
     await verifyResults(page, '4 × 5');
 
     // Scroll to canvas
+    await AppHelpers.openLayoutTab(page, 'standard');
     await standardCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(standardCanvas);
     await page.waitForTimeout(500);
@@ -725,18 +732,23 @@ test.describe('Build 3-screen show with knockouts and custom circuits @desktop',
     await navigation.switchToComplex();
     await page.waitForTimeout(300);
 
+    await AppHelpers.openLayoutTab(page, 'standard');
+
     await standardCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
 
     const powerCanvas = page.locator('#powerCanvas');
+    await AppHelpers.openLayoutTab(page, 'power');
     await powerCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
 
     const dataCanvas = page.locator('#dataCanvas');
+    await AppHelpers.openLayoutTab(page, 'data');
     await dataCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
 
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
   });

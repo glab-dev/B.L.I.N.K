@@ -28,6 +28,7 @@ test.describe('Structure Types', () => {
 
     // Navigate to structure view (already in complex mode, just scroll)
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
 

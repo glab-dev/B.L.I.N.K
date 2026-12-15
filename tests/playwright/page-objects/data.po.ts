@@ -1,4 +1,5 @@
 import { Page, Locator } from '@playwright/test';
+import { AppHelpers } from '../helpers/app-helpers';
 
 /**
  * Page Object for Data Section
@@ -60,6 +61,7 @@ export class DataSection {
       'active'
     );
     if (enable !== isActive) {
+      await AppHelpers.openLayoutTab(this.page, 'data');
       await this.showArrowsBtn.click();
       await this.page.waitForTimeout(100);
     }
@@ -70,6 +72,7 @@ export class DataSection {
       'active'
     );
     if (enable !== isActive) {
+      await AppHelpers.openLayoutTab(this.page, 'data');
       await this.dataFlipBtn.click();
       await this.page.waitForTimeout(100);
     }

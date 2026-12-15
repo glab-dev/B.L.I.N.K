@@ -1,4 +1,5 @@
 import { Page, Locator } from '@playwright/test';
+import { AppHelpers } from '../helpers/app-helpers';
 
 /**
  * Page Object for Structure Section
@@ -49,6 +50,7 @@ export class StructureSection {
       await this.manualBumperModeBtn.getAttribute('class')
     )?.includes('active');
     if (enable !== isActive) {
+      await AppHelpers.openLayoutTab(this.page, 'structure');
       await this.manualBumperModeBtn.click();
       await this.page.waitForTimeout(100);
     }

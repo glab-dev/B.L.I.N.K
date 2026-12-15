@@ -52,6 +52,7 @@ test.describe('Panel Deletion Cascade @comprehensive @desktop', () => {
 
   test('should show deleted panels as dashed on standard canvas', async ({ page }) => {
     const standardCanvas = page.locator('#standardCanvas');
+    await AppHelpers.openLayoutTab(page, 'standard');
     await standardCanvas.scrollIntoViewIfNeeded();
     await CanvasHelpers.waitForCanvasRender(standardCanvas);
 
@@ -121,6 +122,7 @@ test.describe('Panel Deletion Cascade @comprehensive @desktop', () => {
     await page.waitForTimeout(300);
 
     const structureCanvas = page.locator('#structureCanvas');
+    await AppHelpers.openLayoutTab(page, 'structure');
     await structureCanvas.scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
     const initialData = await CanvasHelpers.getCanvasPixelData(structureCanvas);
@@ -158,6 +160,7 @@ test.describe('Panel Deletion Cascade @comprehensive @desktop', () => {
 
     // Power canvas should have rendered with the custom circuits
     const powerCanvas = page.locator('#powerCanvas');
+    await AppHelpers.openLayoutTab(page, 'power');
     await powerCanvas.scrollIntoViewIfNeeded();
     const hasContent = await CanvasHelpers.isCanvasDrawn(powerCanvas);
     expect(hasContent).toBe(true);
@@ -180,6 +183,7 @@ test.describe('Panel Deletion Cascade @comprehensive @desktop', () => {
 
     // Data canvas should have rendered with the custom data lines
     const dataCanvas = page.locator('#dataCanvas');
+    await AppHelpers.openLayoutTab(page, 'data');
     await dataCanvas.scrollIntoViewIfNeeded();
     const hasContent = await CanvasHelpers.isCanvasDrawn(dataCanvas);
     expect(hasContent).toBe(true);

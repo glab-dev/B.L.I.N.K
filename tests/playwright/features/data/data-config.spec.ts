@@ -134,6 +134,7 @@ test.describe('Data Configuration', () => {
   }) => {
     // In Complex mode, all layout canvases are visible on the same page
     const dataCanvas = page.locator('#dataCanvas');
+    await AppHelpers.openLayoutTab(page, 'data');
     await dataCanvas.scrollIntoViewIfNeeded();
     await expect(dataCanvas).toBeVisible();
 

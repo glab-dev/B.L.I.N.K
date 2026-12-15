@@ -2687,8 +2687,10 @@ function pushDownStackedScreens(boxes, panelSize, room) {
   boxes.forEach((box, i) => {
     for(let j = 0; j < i; j++) {
       const upper = boxes[j];
-      // Screens are placed by hand, so edges that overlap slightly still count as touching
-      if(upper.bottom - box.y > panelSize / 2) continue;
+      // Only a screen starting lower down sits under this one. Screens are placed by hand, so
+      // one overlapping the screen above, or nested inside its cut-out, is pushed clear of it
+      // too: its name would otherwise land on the screen around it.
+      if(box.y - upper.y < panelSize / 2) continue;
       if(Math.min(upper.right, box.right) - Math.max(upper.left, box.left) < panelSize / 4) continue;
       box.shift = Math.max(box.shift, upper.bottom + upper.shift + upper.below + room + box.above - box.y);
     }

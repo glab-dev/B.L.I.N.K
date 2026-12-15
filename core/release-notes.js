@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.311', date: '2026-12-14', notes: 'Push nested Combined screens apart so screen names never overlap' },
   { version: '2.11.310', date: '2026-12-13', notes: 'Remove unused Raster save and load code and stale .blinkrast mentions' },
   { version: '2.11.309', date: '2026-12-13', notes: 'Give each canvas its own processor and move screens when reassigned' },
   { version: '2.11.308', date: '2026-12-09', notes: 'Name Resolume Advanced Output screens after their canvas tabs' },

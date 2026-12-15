@@ -1,5 +1,5 @@
 {
-  "version": "2.11.310",
-  "updated": "2026-12-13",
-  "changelog": "Remove unused Raster save and load code and stale .blinkrast mentions"
+  "version": "2.11.311",
+  "updated": "2026-12-14",
+  "changelog": "Push nested Combined screens apart so screen names never overlap"
 }

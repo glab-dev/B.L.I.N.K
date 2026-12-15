@@ -227,18 +227,19 @@ function drawSocaOverlay(ctx, o) {
       const rawLabel = _labelFor ? _labelFor(socaIdx) : `SOCA ${formatSocaLabel(socaLabelIdx(socaIdx))}`;
       // A label is either one string or an array of lines to stack — the combined data
       // canvas sends [processor, box/index] so the model sits on its own row.
-      const lines = (Array.isArray(rawLabel) ? rawLabel : [rawLabel])
+      let lines = (Array.isArray(rawLabel) ? rawLabel : [rawLabel])
         .filter(t => t !== null && t !== undefined && t !== '').map(String);
       if (!lines.length) return;
       // The label is a tag: the text in the app's tab font on a dark box with a coloured
       // border and a drop shadow, tipped slightly like the section titles. Its size follows the
       // panel size, so the tags on a canvas match and scale with zoom. A group too narrow for
-      // it lies flat a little smaller when that is enough, else tips only as far as it needs
-      // to fit, up to reading upward, and shrinks further only when no angle fits.
+      // it lies flat a little smaller when that is enough, else splits onto two lines ("SOCA"
+      // over "B") and lies flat smaller, else tips only as far as it needs to fit, up to
+      // reading upward, and shrinks further only when no angle fits.
       const LINE_H = 1.1;
-      const tagSize = fs => {
+      const tagSize = (fs, ls = lines) => {
         ctx.font = `bold ${fs}px 'Roboto Condensed', Arial`;
-        return { w: Math.max(...lines.map(t => ctx.measureText(t).width)) + fs, h: lines.length * fs * LINE_H + fs * 0.5 };
+        return { w: Math.max(...ls.map(t => ctx.measureText(t).width)) + fs, h: ls.length * fs * LINE_H + fs * 0.5 };
       };
       ctx.save();
       let fontSize = Math.max(9, Math.round(panelWidth * 0.5));
@@ -257,6 +258,13 @@ function drawSocaOverlay(ctx, o) {
         let fs = fontSize, flat = tag;
         while (fs > fontSize * 0.85 && tipFor(flat) !== 0) flat = tagSize(--fs);
         if (tipFor(flat) === 0) { fontSize = fs; tag = flat; tip = 0; }
+      }
+      if (tip !== 0 && lines.length === 1 && lines[0].includes(' ')) {
+        const cut = lines[0].lastIndexOf(' ');
+        const stacked = [lines[0].slice(0, cut), lines[0].slice(cut + 1)];
+        let fs = fontSize, two = tagSize(fs, stacked);
+        while (fs > 9 && tipFor(two) !== 0) two = tagSize(--fs, stacked);
+        if (tipFor(two) === 0) { lines = stacked; fontSize = fs; tag = two; tip = 0; }
       }
       while (tip === null && fontSize > 8) { tag = tagSize(--fontSize); tip = tipFor(tag); }
       if (tip === null) tip = rh > rw ? UPRIGHT * Math.PI / 180 : 0;

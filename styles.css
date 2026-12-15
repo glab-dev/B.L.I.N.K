@@ -1199,6 +1199,11 @@ canvas {
 #freeDataModeCol {
   align-self: flex-start;
 }
+/* The port buttons start level with Automatic | Manual, so a processor with no box row
+   (MX40 Direct, S8) has its ports on that row instead of halfway down the column */
+#freeDataLinePicker {
+  align-self: flex-start;
+}
 /* Automatic | Manual keeps its own width on phones, not the column's */
 #freeDataModeCol .slider-toggle {
   width: fit-content;

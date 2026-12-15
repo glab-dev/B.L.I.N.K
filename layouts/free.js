@@ -509,6 +509,8 @@ async function setWallBuild(mode) {
   freeSelected.clear();
   loadScreenData(currentScreenId);
   calculate();
+  // On wide desktops the layouts sit behind tabs: open Standard, where the wall is drawn
+  if(mode === 'draw' && document.body.classList.contains('complex-sidebar')) showMobileLayout('standard');
 }
 
 // Draw row state for the current screen: panel chips, Delete button, and the Select

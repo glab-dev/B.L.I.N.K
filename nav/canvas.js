@@ -60,7 +60,7 @@ function initializeCanvases() {
 
 function getDefaultCanvasData() {
   return {
-    canvasSize: '4K_UHD',
+    canvasSize: 'auto',
     customCanvasWidth: 3840,
     customCanvasHeight: 2160,
     screenVisibility: {}, // Per-canvas screen visibility: {screenId: true/false}
@@ -127,8 +127,11 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
 
   // A drawn screen (see freeCellData) walks its own panels, each placed at its centre
   const isFree = !!data.freeCellPanel;
+  const drawn = (!isFree && screen.id && screens[screen.id] && !screens[screen.id].data.split) ? drawnDataLines(screen.id) : [];
   const ordering = isFree ? freeDataLinePanelOrdering(data, getAllPanels())
-    : getDataLinePanelOrdering(pw, effectivePh, panelsPerDataLine, startDir, deletedSet, data.customDataLineAssignments, undefined, gridDrawnDataPaths(data));
+    : getDataLinePanelOrdering(pw, effectivePh, panelsPerDataLine, startDir, deletedSet, data.customDataLineAssignments, undefined, gridDrawnDataPaths(data), drawn);
+  // Lines drawn through several screens come last
+  const pieceOf = new Map(drawn.map((piece, i) => [dataLineIndexes(ordering).slice(-drawn.length)[i], piece]));
   const sortedLines = Object.keys(ordering).map(Number).sort((a, b) => a - b);
   if(sortedLines.length === 0) return;
 
@@ -204,8 +207,13 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       if(!grp || grp.length < 2) return;
       ctx.strokeStyle = noPortFor(ln) ? NO_PORT_COLOR : lineColorFor(colorNumFor(ln) - 1);
       const segments = [];
+      const piece = pieceOf.get(ln);
+      if(piece) {
+        let from = 0;
+        piece.segments.forEach(s => { if(s.length >= 2) segments.push(grp.slice(from, from + s.length)); from += s.length; });
+      }
       let seg = [grp[0]];
-      for(let i = 1; i < grp.length; i++) {
+      for(let i = 1; !piece && i < grp.length; i++) {
         const prev = at(grp[i - 1]), curr = at(grp[i]);
         const colDiff = Math.abs(curr.col - prev.col), rowDiff = Math.abs(curr.row - prev.row);
         const isAdjacent = isFree ? freeJoins(grp[i - 1], grp[i]) : (colDiff === 0) ||
@@ -217,7 +225,7 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       }
       if(seg.length >= 2) segments.push(seg);
       segments.forEach(s => {
-        const pts = flip ? s.slice().reverse() : s;
+        const pts = (piece ? isDataRunFlipped(piece.run) : flip) ? s.slice().reverse() : s;
         ctx.beginPath();
         ctx.moveTo(cX(pts[0].col), cY(pts[0].row));
         for(let i = 1; i < pts.length; i++) ctx.lineTo(cX(pts[i].col), cY(pts[i].row));
@@ -249,18 +257,20 @@ function drawScreenDataOverlay(ctx, screen, offsetX, offsetY, panelResX, panelRe
       const grp = ordering[ln];
       if(!grp || grp.length === 0) return;
       const first = grp[0], last = grp[grp.length - 1];
-      const mainP = flip ? last : first;
-      const backupP = flip ? first : last;
-      const lineNum = shownLineFor(ln);
+      // A drawn line has each label only on the screen that end is on
+      const piece = pieceOf.get(ln);
+      const ends = piece ? drawnPieceEnds(piece, grp) : { main: flip ? last : first, backup: flip ? first : last };
+      const mainP = ends.main, backupP = ends.backup;
+      const ports = dataPortLabelsAtPanel(screen.id, (first.col + (data.splitColOffset || 0)) + ',' + (first.row + (data.splitRowOffset || 0)));
       const mainColor = noPortFor(ln) ? NO_PORT_COLOR : lineColorFor(colorNumFor(ln) - 1); // resistor colour, by port
       const backupColor = lightenHexCanvas(mainColor, 0.5); // muted/lighter shade
-      const mKey = mainP.col + ',' + mainP.row;
-      const bKey = redundancy ? (backupP.col + ',' + backupP.row) : null;
+      const mKey = mainP ? mainP.col + ',' + mainP.row : null;
+      const bKey = (redundancy && backupP) ? (backupP.col + ',' + backupP.row) : null;
       if(bKey && bKey === mKey) {
-        badges.push({ c: mainP.col, r: mainP.row, text: lineNum + '/' + lineNum + 'B', color: mainColor });
+        badges.push({ c: mainP.col, r: mainP.row, text: ports.main + '/' + ports.backup, color: mainColor });
       } else {
-        badges.push({ c: mainP.col, r: mainP.row, text: String(lineNum), color: mainColor });
-        if(bKey) badges.push({ c: backupP.col, r: backupP.row, text: lineNum + 'B', color: backupColor });
+        if(mKey) badges.push({ c: mainP.col, r: mainP.row, text: ports.main, color: mainColor });
+        if(bKey) badges.push({ c: backupP.col, r: backupP.row, text: ports.backup, color: backupColor });
       }
     });
     if(badges.length) {
@@ -378,6 +388,9 @@ function deleteCanvas(canvasId) {
     loadCanvasData(currentCanvasId);
   }
 
+  // Each canvas feeds its own processor, so the processors are worked out again
+  invalidateDataPortPlan();
+  calculate();
   renderCanvasTabs();
   showCanvasView();
 }
@@ -440,6 +453,8 @@ function loadCanvasData(canvasId) {
   const customHeightInput = document.getElementById('customCanvasHeight');
   if(customWidthInput) customWidthInput.value = canvas.data.customCanvasWidth || 3840;
   if(customHeightInput) customHeightInput.value = canvas.data.customCanvasHeight || 2160;
+  if(customWidthInput) customWidthInput.classList.remove('canvas-size-prefilled');
+  if(customHeightInput) customHeightInput.classList.remove('canvas-size-prefilled');
 
   // Restore screen visibility for this canvas
   // Default all screens to hidden, then restore saved visibility
@@ -1010,6 +1025,8 @@ function showCanvasView(){
   // Get all panels (built-in + custom) for use throughout this function
   const allPanels = getAllPanels();
 
+  refreshSuggestedCustomSize();
+
   // Split any screen that no longer fits one processor input / canvas (and undo splits
   // that are no longer needed) before drawing
   syncScreenSplits();
@@ -1047,28 +1064,14 @@ function showCanvasView(){
   const canvasSize = document.getElementById('canvasSize').value;
 
   // Get canvas resolution
-  let canvasResX, canvasResY, canvasName;
-  if(canvasSize === '4K_UHD'){
-    canvasResX = 3840; canvasResY = 2160; canvasName = '4K UHD (3840x2160)';
-  } else if(canvasSize === '4K_DCI'){
-    canvasResX = 4096; canvasResY = 2160; canvasName = '4K DCI (4096x2160)';
-  } else if(canvasSize === '8K_UHD'){
-    canvasResX = 7680; canvasResY = 4320; canvasName = '8K UHD (7680x4320)';
-  } else if(canvasSize === '8K_DCI'){
-    canvasResX = 8192; canvasResY = 4320; canvasName = '8K DCI (8192x4320)';
-  } else if(canvasSize === 'HD'){
-    canvasResX = 1920; canvasResY = 1080; canvasName = 'HD (1920x1080)';
-  } else if(canvasSize === 'custom'){
-    canvasResX = parseInt(document.getElementById('customCanvasWidth').value) || 1920;
-    canvasResY = parseInt(document.getElementById('customCanvasHeight').value) || 1080;
-    canvasName = `Custom (${canvasResX}x${canvasResY})`;
-  }
+  const canvasRes = canvasPixelSize(currentCanvasId);
+  const canvasResX = canvasRes.width, canvasResY = canvasRes.height;
 
   // Match wrapper aspect ratio to the canvas resolution for custom sizes only.
   // Built-in sizes keep the CSS 16:9 wrapper (4K UHD/HD already match it).
   const wrapperForRatio = document.getElementById('canvasViewWrapper');
   if(wrapperForRatio) {
-    if(canvasSize === 'custom') {
+    if(canvasSize === 'custom' || canvasSize === 'auto') {
       wrapperForRatio.style.aspectRatio = `${canvasResX} / ${canvasResY}`;
       wrapperForRatio.style.paddingBottom = '0';
       wrapperForRatio.style.height = 'auto';
@@ -1343,7 +1346,44 @@ function canvasPixelSize(canvasId) {
     const h = isOpen ? parseInt(document.getElementById('customCanvasHeight')?.value) : d.customCanvasHeight;
     return { width: w || 1920, height: h || 1080, name: 'custom' };
   }
+  if(size === 'auto') {
+    // Fits the screens on the canvas; an empty canvas shows at 4K UHD
+    const fit = canvasScreensSize(canvasId);
+    return fit ? { width: fit.width, height: fit.height, name: 'Auto' } : { width: 3840, height: 2160, name: 'Auto' };
+  }
   return { width: 3840, height: 2160, name: '4K UHD' };
+}
+
+// While Custom is picked, a W / H field that is empty or still the greyed suggestion follows
+// the size of the screens on the open canvas, so nothing on it is cut off. A size the user
+// typed (or one being typed) is left alone.
+function refreshSuggestedCustomSize() {
+  if(document.getElementById('canvasSize')?.value !== 'custom') return;
+  const fit = canvasScreensSize(currentCanvasId);
+  if(!fit) return;
+  [['customCanvasWidth', 'rasterToolbarCustomW', fit.width], ['customCanvasHeight', 'rasterToolbarCustomH', fit.height]].forEach(([coId, tbId, size]) => {
+    const co = document.getElementById(coId);
+    const tb = document.getElementById(tbId);
+    if(!co || document.activeElement === co || document.activeElement === tb) return;
+    if(co.value !== '' && !co.classList.contains('canvas-size-prefilled')) return;
+    [co, tb].forEach(el => { if(el) { el.value = size; el.classList.add('canvas-size-prefilled'); } });
+  });
+}
+
+// The smallest canvas that holds every screen on it, from 0,0 — or null when it has none
+function canvasScreensSize(canvasId) {
+  const allPanels = getAllPanels();
+  let width = 0, height = 0;
+  canvasItemsOn(canvasId).forEach(item => {
+    const data = item.splitItemId ? item.data : ((typeof liveScreenData === 'function' ? liveScreenData(item.id) : null) || item.data);
+    const p = allPanels[data.panelType];
+    if(!p || !(data.panelsWide > 0) || !(data.panelsHigh > 0)) return;
+    const halfP = allPanels[halfPanelTypeOf(data.panelType)];
+    const h = cb5RowGeometry(data.panelsHigh, getCB5HalfRows(data, data.panelType), p.res_y, halfP ? halfP.res_y : p.res_y).height;
+    width = Math.max(width, (data.canvasX || 0) + data.panelsWide * p.res_x);
+    height = Math.max(height, (data.canvasY || 0) + h);
+  });
+  return (width > 0 && height > 0) ? { width, height } : null;
 }
 
 // How a screen fits one processor input on the canvas it sits on. The limit is the
@@ -1376,10 +1416,11 @@ function screenCanvasFit(screenId) {
         canvases[id].data && canvases[id].data.screenVisibility && canvases[id].data.screenVisibility[screenId]);
   const canvas = canvasId ? canvasPixelSize(canvasId) : null;
 
-  // The tighter of the two limits; 0 / missing means that side sets no limit
-  const tighter = (procMax, canvasMax) => [procMax, canvasMax].filter(v => v > 0).reduce((a, b) => Math.min(a, b), Infinity);
-  const limitW = tighter(topology.maxInputWidth, canvas ? canvas.width : 0);
-  const limitH = tighter(topology.maxInputHeight, canvas ? canvas.height : 0);
+  // Only a preset canvas size forces the split; the processor input only warns. A custom or
+  // Auto canvas resolution is excluded from the automatic split: the screen stays whole
+  const isCustom = !canvas || canvas.name === 'custom' || canvas.name === 'Auto';
+  const limitW = isCustom ? Infinity : canvas.width;
+  const limitH = isCustom ? Infinity : canvas.height;
 
   // A drawn screen splits on its cell grid, only where no panel straddles the cut: each part
   // takes as many cells as fit, backed off to the last clean cut (or, when a panel is wider
@@ -1445,29 +1486,36 @@ function screenCanvasFit(screenId) {
     processorName: topology.name,
     processorW: topology.maxInputWidth, processorH: topology.maxInputHeight,
     canvas: canvas,
-    // Only the canvas size forces the split; a larger canvas would fit one processor
-    canvasIsLimit: !!canvas && (canvas.width < (topology.maxInputWidth || Infinity) || canvas.height < (topology.maxInputHeight || Infinity)),
-    fitsProcessorInput: (!topology.maxInputWidth || width <= topology.maxInputWidth) &&
-                        (!topology.maxInputHeight || height <= topology.maxInputHeight)
+    // A preset canvas bigger than one processor input
+    canvasTooLargeForProcessor: !isCustom &&
+      ((topology.maxInputWidth > 0 && canvas.width > topology.maxInputWidth) ||
+       (topology.maxInputHeight > 0 && canvas.height > topology.maxInputHeight))
   };
 }
 
-// Plain-text warning for a screen that needs more than one processor / canvas, or ''.
+// Plain-text warning for a screen that needs more than one canvas, or whose preset canvas is
+// bigger than its processor's input, or ''.
 function canvasFitWarningText(screenId) {
   const fit = screenCanvasFit(screenId);
-  if(!fit || fit.parts < 2) return '';
-  const limit = (fit.canvasIsLimit && fit.canvas)
-    ? fit.canvas.name + ' canvas (' + fit.canvas.width + ' × ' + fit.canvas.height + ')'
-    : fit.processorName + ' input (' + fit.processorW + ' × ' + fit.processorH + ')';
+  if(!fit) return '';
+  // Raster mode has no processors to fit, so only Simple / Complex say the canvas is too large
+  const tooLarge = (fit.canvasTooLargeForProcessor && !(typeof currentAppMode !== 'undefined' && currentAppMode === 'raster'))
+    ? fit.canvas.name + ' canvas (' + fit.canvas.width + ' × ' + fit.canvas.height + ') is too large for the ' +
+      fit.processorName + ' (max input ' + fit.processorW + ' × ' + fit.processorH + ').'
+    : '';
+  if(fit.parts < 2) return tooLarge ? '⚠️ ' + tooLarge : '';
   let text = '⚠️ ' + screens[screenId].name + ' is ' + fit.width + ' × ' + fit.height + ' px — larger than one ' +
-    limit + '. It needs ' + fit.parts + ' processors / canvases.';
-  if(fit.fitsProcessorInput) {
-    // The smallest canvas preset that holds the screen within the processor's input
-    const presets = [['4K UHD', 3840, 2160], ['4K DCI', 4096, 2160], ['8K UHD', 7680, 4320], ['8K DCI', 8192, 4320]];
-    const fits = presets.find(([, w, h]) => w >= fit.width && h >= fit.height &&
-      (!fit.processorW || w <= fit.processorW) && (!fit.processorH || h <= fit.processorH));
-    if(fits) text += ' It fits one ' + fit.processorName + (fits[0][0] === '8' ? ' on an ' : ' on a ') + fits[0] + ' canvas.';
-  }
+    fit.canvas.name + ' canvas (' + fit.canvas.width + ' × ' + fit.canvas.height + '). It needs ' + fit.parts + ' processors / canvases.';
+  // The smallest canvas preset that holds the screen — within the processor's input, except in
+  // Raster mode, where processors don't apply
+  const anySize = typeof currentAppMode !== 'undefined' && currentAppMode === 'raster';
+  const presets = [['4K UHD', 3840, 2160], ['4K DCI', 4096, 2160], ['8K UHD', 7680, 4320], ['8K DCI', 8192, 4320]];
+  const fits = presets.find(([, w, h]) => w >= fit.width && h >= fit.height &&
+    (anySize || ((!fit.processorW || w <= fit.processorW) && (!fit.processorH || h <= fit.processorH))));
+  if(fits) text += anySize
+    ? ' It fits' + (fits[0][0] === '8' ? ' an ' : ' a ') + fits[0] + ' canvas.'
+    : ' It fits one ' + fit.processorName + (fits[0][0] === '8' ? ' on an ' : ' on a ') + fits[0] + ' canvas.';
+  if(tooLarge) text += ' ' + tooLarge;
 
   // Once split: where the parts went, and any part resized past one input
   const split = screens[screenId].data.split;
@@ -1497,8 +1545,9 @@ function updateCanvasFitWarning() {
 }
 
 // Picking a processor sets the canvas the screen sits on to suit it: an 8K-input processor
-// (SQ200) gets an 8K UHD canvas, and moving an 8K canvas back to a smaller-input processor
-// returns it to 4K UHD, the usual default. Custom canvas sizes are left alone. Runs before
+// (SQ200) gets an 8K UHD canvas, and moving a canvas bigger than the processor's input back
+// returns it to 4K UHD, the usual default (HD for a 1080p-input processor). Custom and Auto
+// canvas sizes are left alone. Runs before
 // the recalculation, so the screen is never split against the old canvas size.
 function matchCanvasToProcessor(screenId) {
   const screen = screens[screenId];
@@ -1513,12 +1562,13 @@ function matchCanvasToProcessor(screenId) {
 
   const isOpen = canvasId === currentCanvasId;
   const sizeKey = isOpen ? document.getElementById('canvasSize')?.value : canvases[canvasId].data.canvasSize;
-  if(sizeKey === 'custom') return;
+  if(sizeKey === 'custom' || sizeKey === 'auto') return;
   const size = canvasPixelSize(canvasId);
   const takes8K = topology.maxInputWidth >= 7680 && topology.maxInputHeight >= 4320;
   let target = null;
   if(takes8K && size.width < 7680) target = '8K_UHD';
-  else if(!takes8K && topology.maxInputWidth && size.width > 4096) target = '4K_UHD';
+  else if(!takes8K && topology.maxInputWidth && (size.width > topology.maxInputWidth || size.height > topology.maxInputHeight))
+    target = (topology.maxInputWidth >= 3840 && topology.maxInputHeight >= 2160) ? '4K_UHD' : 'HD';
   if(!target) return;
 
   if(isOpen && typeof setCanvasSizePreset === 'function') setCanvasSizePreset('canvasSize', target);
@@ -1658,6 +1708,33 @@ function canvasItemForScreen(screenId) {
   return k >= 0 ? freeCanvasItem(splitPartView(screenId, k)) : null;
 }
 
+// The canvas a screen is on: the first in tab order that shows it (a split screen's first
+// part's), or null when no canvas shows it. Each canvas feeds its own processor.
+function screenCanvasId(screenId) {
+  const screen = screens[screenId];
+  if(!screen) return null;
+  const split = screen.data.split;
+  if(split) return split.parts.length ? split.parts[0].canvasId : null;
+  return getCanvasIdsInOrder().find(cid => cid === currentCanvasId
+    ? !!screen.visible
+    : !!((canvases[cid].data && canvases[cid].data.screenVisibility) || {})[screenId]) || null;
+}
+
+// Put a screen on this canvas only. Its data moves to that canvas's processor, so the
+// ports pinned on its panels are let go and fill again there — all but keepPanels, the
+// panels an assignment has just placed.
+function moveScreenToCanvas(screenId, canvasId, keepPanels) {
+  if(!screens[screenId] || !canvases[canvasId]) return;
+  Object.keys(canvases).forEach(cid => {
+    if(!canvases[cid].data.screenVisibility) canvases[cid].data.screenVisibility = {};
+    canvases[cid].data.screenVisibility[screenId] = cid === canvasId;
+  });
+  screens[screenId].visible = canvasId === currentCanvasId;
+  const keep = new Set(keepPanels || []);
+  const destMap = dataDestMapFor(screenId);
+  [...destMap.keys()].forEach(k => { if(!keep.has(k)) destMap.delete(k); });
+}
+
 // Id a canvas item is selected / dragged by: the screen id, or "screenId#part"
 function canvasItemId(item) {
   return item.splitItemId || item.id;
@@ -1679,6 +1756,7 @@ function createSplitCanvas(sizeFromCanvasId) {
   canvasIdCounter++;
   const canvasId = `canvas_${canvasIdCounter}`;
   const data = getDefaultCanvasData();
+  data.splitMade = true;
   Object.keys(screens).forEach(sid => { data.screenVisibility[sid] = false; });
   const from = canvases[sizeFromCanvasId];
   if(from) {
@@ -1756,9 +1834,17 @@ function syncScreenSplit(screenId) {
   }
 
   const sum = arr => arr.reduce((a, b) => a + b, 0);
-  if(split && split.cols.length === fit.colSizes.length && split.rows.length === fit.rowSizes.length &&
+  // A new canvas size re-splits (and re-places) the parts; a split saved before the size was
+  // recorded keeps its parts and records it now
+  const sameCanvasSize = split && (split.limitW === undefined ||
+    (split.limitW === fit.limitW && split.limitH === fit.limitH));
+  if(split && sameCanvasSize && split.cols.length === fit.colSizes.length && split.rows.length === fit.rowSizes.length &&
      sum(split.cols) === sum(fit.colSizes) && sum(split.rows) === sum(fit.rowSizes) &&
-     split.parts.every(p => canvases[p.canvasId])) return false;
+     split.parts.every(p => canvases[p.canvasId])) {
+    split.limitW = fit.limitW;
+    split.limitH = fit.limitH;
+    return false;
+  }
 
   // Start from the first part's canvas (or the screen's own canvas) — or, if that canvas
   // was deleted, the first canvas any part is still on
@@ -1782,7 +1868,7 @@ function syncScreenSplit(screenId) {
     used.add(canvasId);
     parts.push({ canvasId, x: 0, y: 0 });
   }
-  screen.data.split = { cols: fit.colSizes.slice(), rows: fit.rowSizes.slice(), parts };
+  screen.data.split = { cols: fit.colSizes.slice(), rows: fit.rowSizes.slice(), parts, limitW: fit.limitW, limitH: fit.limitH };
   layoutSplitParts(screenId);
   applySplitVisibility(screenId);
   return true;
@@ -1792,6 +1878,16 @@ function syncScreenSplit(screenId) {
 function syncScreenSplits() {
   let changed = false;
   Object.keys(screens).forEach(id => { if(syncScreenSplit(id)) changed = true; });
+  // Canvases a split made are removed once nothing is on them
+  Object.keys(canvases).forEach(cid => {
+    if(!canvases[cid].data.splitMade || Object.keys(canvases).length <= 1 || canvasItemsOn(cid).length) return;
+    delete canvases[cid];
+    if(currentCanvasId === cid) {
+      currentCanvasId = getCanvasIdsInOrder()[0];
+      loadCanvasData(currentCanvasId);
+    }
+    changed = true;
+  });
   if(changed) {
     // Data lines and processors are worked out per part, so the cached plan is stale
     if(typeof invalidateDataPortPlan === 'function') invalidateDataPortPlan();

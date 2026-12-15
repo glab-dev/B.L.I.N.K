@@ -103,7 +103,7 @@ function getDefaultScreenData() {
     // Canvas
     canvasX: 0,
     canvasY: 0,
-    canvasSize: '4K_UHD',
+    canvasSize: 'auto',
     customCanvasWidth: '',
     customCanvasHeight: '',
     snapMode: false,
@@ -156,6 +156,94 @@ function getScreenIdsInOrder() {
   return ordered;
 }
 
+// With several Combined blocks the screen tabs are grouped under them, so a big project's
+// tabs can be folded away. Screens in no block have no group and always show.
+function screenTabGroups() {
+  const ids = getScreenIdsInOrder();
+  return combinedBlocks
+    .map(b => ({ id: b.id, name: b.name, screenIds: ids.filter(id => b.selected.has(id)) }))
+    .filter(g => g.screenIds.length > 0);
+}
+
+// Groups opened by hand, in Complex or on the Cable tab. The open screen's group also shows, until
+// it is closed by hand (foldedScreenTabGroup: that group and screen).
+const openScreenTabGroups = new Set();
+let foldedScreenTabGroup = null;
+
+// activeId: the screen open in that view (the Cable tab has its own)
+function isScreenTabGroupOpen(group, activeId) {
+  return openScreenTabGroups.has(group.id) ||
+    (group.screenIds.includes(activeId) && foldedScreenTabGroup !== `${group.id}:${activeId}`);
+}
+
+function toggleScreenTabGroup(groupId) {
+  const group = screenTabGroups().find(g => g.id === groupId);
+  if(!group) return;
+  const activeId = currentAppMode === 'gear' ? gearActiveScreenId : currentScreenId;
+  if(isScreenTabGroupOpen(group, activeId)) {
+    openScreenTabGroups.delete(groupId);
+    if(group.screenIds.includes(activeId)) foldedScreenTabGroup = `${groupId}:${activeId}`;
+  } else {
+    openScreenTabGroups.add(groupId);
+  }
+  renderScreenTabs();
+  renderKeySpecsStrip();
+  if(currentAppMode === 'gear') renderGearScreenTabs();
+}
+
+// The key specs strip above the layout tabs (wide desktop Complex). It shows the open screen
+// (keySpecsScreenHtml, set by calculate()), or the whole project once that screen's block is
+// closed, with the Combined Specs totals for every screen.
+let keySpecsScreenHtml = '';
+
+function keySpecHtml(label, value, note) {
+  return `<div class="key-spec"><div class="key-spec-label">${label}</div><div class="key-spec-value">${value}</div>` +
+    (note ? `<div class="key-spec-note">${note}</div>` : '') + `</div>`;
+}
+
+function renderKeySpecsStrip() {
+  const strip = document.getElementById('keySpecsStrip');
+  if(!strip) return;
+  const group = combinedBlocks.length >= 2 ? screenTabGroups().find(g => g.screenIds.includes(currentScreenId)) : null;
+  if(!group || isScreenTabGroupOpen(group, currentScreenId)) {
+    strip.innerHTML = keySpecsScreenHtml;
+    return;
+  }
+  const ids = getScreenIdsInOrder();
+  const t = combinedSpecsTotals(ids);
+  const weight = displayWeightUnit === 'lbs' ? Math.ceil(t.totalWeight * 2.20462) + ' lbs' : Math.ceil(t.totalWeight) + ' kg';
+  strip.innerHTML =
+    keySpecHtml('Total Panels', t.totalPanels, `all ${ids.length} screens`) +
+    keySpecHtml('Total Pixels', t.totalPixels.toLocaleString()) +
+    keySpecHtml('Total Amps', `${t.displayAmps.toFixed(1)} A`) +
+    keySpecHtml('Data Lines', t.totalDataLines) +
+    keySpecHtml('Total Weight', weight);
+}
+
+// The screen tabs, under their blocks when there are several. tabHtml(screenId) gives one tab.
+function screenTabsHtml(activeId, tabHtml) {
+  const screenIds = getScreenIdsInOrder();
+  if(combinedBlocks.length < 2) return screenIds.map(tabHtml).join('');
+  // All the groups on top, then the open ones' tabs underneath
+  const groups = screenTabGroups();
+  let html = '';
+  groups.forEach(group => {
+    const open = isScreenTabGroupOpen(group, activeId);
+    html += `<button type="button" class="screen-tab-group" aria-expanded="${open}" onclick="toggleScreenTabGroup('${group.id}')" title="${open ? 'Hide' : 'Show'} these screens">${escapeHtml(group.name)}${open ? '' : ` (${group.screenIds.length})`}</button>`;
+  });
+  if(groups.length > 0) html = `<div class="screen-tab-groups">${html}</div>`;
+  groups.filter(group => isScreenTabGroupOpen(group, activeId)).forEach(group => { html += group.screenIds.map(tabHtml).join(''); });
+  return html + screenIds.filter(id => !combinedBlockOf(id)).map(tabHtml).join('');
+}
+
+// The full screen order after the tabs on show were dragged into a new one. Folded-away
+// screens keep their places.
+function screenOrderAfterDrag(shownIds) {
+  const shown = new Set(shownIds);
+  let next = 0;
+  return getScreenIdsInOrder().map(id => shown.has(id) ? shownIds[next++] : id);
+}
+
 function renderScreenTabs() {
   const container = document.getElementById('screenTabsContainer');
   if(!container) return;
@@ -164,11 +252,10 @@ function renderScreenTabs() {
   // Draw mode lists only drawn screens, every other mode only normal ones.
   const screenIds = getScreenIdsInOrder().filter(screenFitsMode);
 
-  let html = '';
-  screenIds.forEach(screenId => {
+  const html = screenTabsHtml(currentScreenId, screenId => {
     const screen = screens[screenId];
     const isActive = screenId === currentScreenId;
-    html += `
+    return `
       <div class="screen-tab ${isActive ? 'active' : ''}"
            data-screen-id="${escapeHtml(screenId)}"
            onclick="switchToScreen('${escapeJsString(screenId)}')">
@@ -792,6 +879,8 @@ function deleteScreen(screenId) {
   }
 
   delete screens[screenId];
+  removeScreenFromCombinedBlocks(screenId);
+  removeScreenFromJoinedRuns(screenId);
 
   // Remove screen from all canvases' visibility tracking
   Object.keys(canvases).forEach(canvasId => {

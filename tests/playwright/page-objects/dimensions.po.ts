@@ -59,17 +59,21 @@ export class DimensionsSection {
     await this.page.waitForTimeout(100);
   }
 
+  // Typed number fields apply once committed (Enter / leaving the field), so leave each one
+  // after filling it, the way a user tabs through them
   async setPanelCount(wide: number, high: number) {
     await this.panelsWideInput.fill(String(wide));
+    await this.panelsWideInput.blur();
     await this.panelsHighInput.fill(String(high));
-    await this.panelsWideInput.blur(); // Trigger calculation
+    await this.panelsHighInput.blur();
     await this.page.waitForTimeout(300); // Allow calculation to complete
   }
 
   async setWallSize(width: number, height: number) {
     await this.wallWidthInput.fill(String(width));
-    await this.wallHeightInput.fill(String(height));
     await this.wallWidthInput.blur();
+    await this.wallHeightInput.fill(String(height));
+    await this.wallHeightInput.blur();
     await this.page.waitForTimeout(300);
   }
 

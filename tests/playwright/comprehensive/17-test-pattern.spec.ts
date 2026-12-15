@@ -141,9 +141,9 @@ test.describe('Test Pattern - Grid Options @comprehensive @desktop', () => {
   });
 
   test('should adjust grid width slider', async ({ page, testPattern }) => {
-    await testPattern.setSlider('tpGridWidth', 30);
+    await testPattern.setSlider('tpGridWidth', 12);
     const valText = await page.locator('#tpGridWidthVal').textContent();
-    expect(valText).toBe('30%');
+    expect(valText).toBe('12 px');
   });
 });
 

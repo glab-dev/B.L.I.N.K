@@ -104,22 +104,38 @@ function setFreeDataMode(mode) {
 
 // ---- Ports ----
 
-// The current screen's processor as the data port plan sees it: the boxes and ports that
-// carry mains (with redundancy on, the backup boxes or ports are left out) and its plan group
+// The current screen's processor as the data port plan sees it: its plan group, each
+// processor's boxes and ports that carry mains (unit(proc): with redundancy on there, the
+// backup boxes or ports are left out), and whether a processor takes another canvas's signal
 function freeDataPortContext() {
   const procType = document.getElementById('processor').value || 'Brompton_SX40';
   // The screen's own connection mode, live, as the port plan groups it (MX40 Pro: Direct
   // uses the processor's ports, Indirect its CVT boxes)
   const indirect = (liveScreenData(currentScreenId) || {}).mx40ConnectionMode === 'indirect';
   const topology = resolveProcessorTopology(procType, indirect ? 'indirect' : 'direct');
-  const redundant = dataPortBucketIsRedundant(procType);
-  const pairedBoxes = redundant && topology.backupMode === 'paired_boxes';
-  const pairedPorts = redundant && topology.backupMode === 'paired_ports';
-  const boxes = topology.usesDistBox
-    ? Array.from({length: mainBoxesPerProcessor(topology, redundant)}, (_, i) => pairedBoxes ? i * 2 + 1 : i + 1)
-    : [null];
-  const ports = Array.from({length: mainPortsPerUnit(topology, redundant)}, (_, i) => pairedPorts ? i * 2 + 1 : i + 1);
-  return {topology, boxes, ports, groupKey: procType + '|' + (indirect ? 'indirect' : 'direct')};
+  const groupKey = procType + '|' + (indirect ? 'indirect' : 'direct');
+  const plan = cachedDataPortPlan();
+  const group = plan.groups.get(groupKey);
+  // With several canvases, each processor takes one canvas's signal (layouts/data-ports.js)
+  const canvasRule = getCanvasIdsInOrder().length > 1;
+  const myCanvas = screenCanvasId(currentScreenId);
+  const otherCanvas = proc => canvasRule && !!myCanvas && !!group && group.procCanvas.has(proc) && group.procCanvas.get(proc) !== myCanvas;
+  const units = new Map();
+  const unit = proc => {
+    if(units.has(proc)) return units.get(proc);
+    const redundant = isDataProcessorRedundant(plan, currentScreenId, proc);
+    const pairedBoxes = redundant && topology.backupMode === 'paired_boxes';
+    const pairedPorts = redundant && topology.backupMode === 'paired_ports';
+    const u = {
+      boxes: topology.usesDistBox
+        ? Array.from({length: mainBoxesPerProcessor(topology, redundant)}, (_, i) => pairedBoxes ? i * 2 + 1 : i + 1)
+        : [null],
+      ports: Array.from({length: mainPortsPerUnit(topology, redundant)}, (_, i) => pairedPorts ? i * 2 + 1 : i + 1)
+    };
+    units.set(proc, u);
+    return u;
+  };
+  return {topology, groupKey, unit, otherCanvas};
 }
 
 function freeDataPortKey(d) {
@@ -150,7 +166,7 @@ function freeDataPortUse(ctx, paths) {
   cachedDataPortPlan().perScreen.forEach((lineMap, sid) => {
     if(sid === currentScreenId) return;
     lineMap.forEach(dest => {
-      if(dest.unassigned || !dest.port || dest.groupKey !== ctx.groupKey) return;
+      if(dest.unassigned || dest.continued || !dest.port || dest.groupKey !== ctx.groupKey) return;
       taken.set(freeDataPortKey(dest), screens[sid].name);
     });
   });
@@ -162,11 +178,13 @@ function freeDataPortUse(ctx, paths) {
   return {taken, drawn};
 }
 
-// The first port nobody uses, or null
+// The first port nobody uses on a processor this screen's canvas can take, or null
 function freeDataNextPort(ctx, use) {
   for(let proc = 1; proc <= 99; proc++) {
-    for(const box of ctx.boxes) {
-      for(const port of ctx.ports) {
+    if(ctx.otherCanvas(proc)) continue;
+    const u = ctx.unit(proc);
+    for(const box of u.boxes) {
+      for(const port of u.ports) {
         const d = {proc, box, port};
         if(!use.taken.has(freeDataPortKey(d)) && !use.drawn.has(freeDataPortKey(d))) return d;
       }
@@ -215,16 +233,20 @@ function updateFreeDataPathRow(on) {
   const ctx = freeDataPortContext();
   const use = freeDataPortUse(ctx, paths);
   const sel = freeDataPathPort;
-  const valid = sel && sel.proc >= 1 && ctx.boxes.includes(sel.box) && ctx.ports.includes(sel.port) && !use.taken.has(freeDataPortKey(sel));
+  const valid = sel && sel.proc >= 1 && !ctx.otherCanvas(sel.proc) && ctx.unit(sel.proc).boxes.includes(sel.box)
+    && ctx.unit(sel.proc).ports.includes(sel.port) && !use.taken.has(freeDataPortKey(sel));
   if(!valid) freeDataPathPort = freeDataNextPort(ctx, use) || (use.drawn.size ? freeDataPathDest([...use.drawn.values()][0], ctx) : null);
   const picked = freeDataPathPort;
 
-  // Processors: the ones in use, and one more once every port on them is used
+  // Processors: the ones in use, and one more once every port this screen could use on them is
+  // used (a processor taking another canvas's signal has none for it)
   const keys = [...use.taken.keys(), ...use.drawn.keys()];
   let procCount = Math.max(1, picked ? picked.proc : 1, ...keys.map(k => parseInt(k, 10) || 1));
   const portUsed = d => use.taken.has(freeDataPortKey(d)) || use.drawn.has(freeDataPortKey(d));
-  const procFull = proc => ctx.boxes.every(box => ctx.ports.every(port => portUsed({proc, box, port})));
-  if(Array.from({length: procCount}, (_, i) => i + 1).every(procFull)) procCount++;
+  const procFull = proc => ctx.otherCanvas(proc)
+    || ctx.unit(proc).boxes.every(box => ctx.unit(proc).ports.every(port => portUsed({proc, box, port})));
+  while(procCount < 99 && Array.from({length: procCount}, (_, i) => i + 1).every(procFull)) procCount++;
+  const pickedUnit = ctx.unit(picked ? picked.proc : 1);
 
   const chips = (containerId, items) => {
     const el = document.getElementById(containerId);
@@ -247,7 +269,7 @@ function updateFreeDataPathRow(on) {
   };
   // Picking a processor or box picks its first free port, else its first drawn one
   const pickUnit = (proc, box) => {
-    const unitPorts = ctx.ports.map(port => ({proc, box, port}));
+    const unitPorts = ctx.unit(proc).ports.map(port => ({proc, box, port}));
     freeDataPathPort = unitPorts.find(d => !portUsed(d))
       || unitPorts.find(d => use.drawn.has(freeDataPortKey(d)))
       || {proc, box, port: null};
@@ -257,13 +279,15 @@ function updateFreeDataPathRow(on) {
   const procRow = document.getElementById('freeDataProcRow');
   if(procRow) procRow.style.display = procCount > 1 ? '' : 'none';
   chips('freeDataProcChips', Array.from({length: procCount}, (_, i) => i + 1).map(proc => ({
-    text: `${proc}`, title: `Processor ${proc}`, picked: picked && picked.proc === proc,
-    onClick: () => pickUnit(proc, ctx.boxes[0])
+    text: `${proc}`, picked: picked && picked.proc === proc,
+    title: ctx.otherCanvas(proc) ? `Processor ${proc} takes another canvas` : `Processor ${proc}`,
+    disabled: ctx.otherCanvas(proc),
+    onClick: () => pickUnit(proc, ctx.unit(proc).boxes[0])
   })));
 
   const boxRow = document.getElementById('freeDataBoxRow');
   if(boxRow) boxRow.style.display = ctx.topology.usesDistBox ? '' : 'none';
-  chips('freeDataBoxChips', ctx.topology.usesDistBox ? ctx.boxes.map(box => ({
+  chips('freeDataBoxChips', ctx.topology.usesDistBox ? pickedUnit.boxes.map(box => ({
     text: formatUnitLabel(box, ctx.topology.boxLabelStyle),
     title: `${shortDistBoxCode(ctx.topology.distBoxName)} ${formatUnitLabel(box, ctx.topology.boxLabelStyle)}`,
     picked: picked && picked.box === box,
@@ -278,7 +302,7 @@ function updateFreeDataPathRow(on) {
   const portChips = document.getElementById('freeDataLineChips');
   if(portChips) portChips.setAttribute('aria-label', portLabel);
 
-  chips('freeDataLineChips', picked ? ctx.ports.map(port => {
+  chips('freeDataLineChips', picked ? pickedUnit.ports.map(port => {
     const d = {proc: picked.proc, box: picked.box, port};
     const k = freeDataPortKey(d);
     const path = use.drawn.get(k);

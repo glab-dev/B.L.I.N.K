@@ -9,10 +9,11 @@ var tpDisplayH = 1080;
 var tpDisplaysWide = 1;
 var tpDisplaysHigh = 1;
 var tpGridSizePct = 0;
-var tpGridWidthPct = 50;
+var tpGridWidthPx = 3;
 var tpGridColor = '#d23de6';
 var tpTextColor = '#ffffff';
 var tpCrossColor = '#00ff7b';
+var tpOutlineColor = '#00ff7b';
 var tpBgColor = '#000000';
 var tpBoundaryColor = '#249be5';
 var tpCirclesOn = true;
@@ -99,8 +100,15 @@ var tpBounceOn = false;
 var _tpBounceDefaultImg = null; // lazily-loaded icons/icon-512.png (fallback when no logo uploaded)
 var tpBounceSpeed = 50;
 var _tpBounceTime = 0;        // runtime seconds elapsed
-// Green cross outline (crosshair + outer border) toggle
+// Green crosshair and the outline around the screen, each with its own width in px
 var tpCrossOn = true;
+var tpOutlineOn = true;
+var tpCrossWidthPx = 4;
+var tpOutlineWidthPx = 4;
+// Match LED tile: checker squares and grid lines sit on the real panels
+var tpTileMatchOn = false;
+var tpTilePanel = 'CB5_MKII';   // the panel used when no raster is loaded
+var _tpTileScreen = null;       // raster screen being drawn in per-screen mode
 // Quick Patterns: currently-active exclusive base preset (or null)
 var _tpActiveBasePreset = null;
 
@@ -131,6 +139,12 @@ var _tpLayerRegistry = {
   checker: { name: 'Checker', draw: function(ctx, w, h) {
     if(!tpCheckerOn) return;
     if(tpCheckerOpacity < 100) ctx.globalAlpha = tpCheckerOpacity / 100;
+    var tileSets = _tpTileSets(w, h);
+    if(tileSets) {
+      drawTPTileChecker(ctx, tileSets);
+      ctx.globalAlpha = 1;
+      return;
+    }
     var minSize = Math.max(8, Math.round(Math.min(w, h) / 40));
     var maxSize = Math.round(Math.min(w, h) / 2);
     var squareSize = Math.round(minSize + (tpCheckerSizePct / 100) * (maxSize - minSize));
@@ -155,11 +169,18 @@ var _tpLayerRegistry = {
   checkerBorder: { name: 'Checker Border', draw: function(ctx, w, h) {
     if(!tpCheckerBorderOn) return;
     if(tpBorderOpacity < 100) ctx.globalAlpha = tpBorderOpacity / 100;
-    drawTPCheckerBorder(ctx, w, h);
+    var tileSets = _tpTileSets(w, h);
+    if(tileSets) drawTPTileCheckerBorder(ctx, w, h, tileSets);
+    else drawTPCheckerBorder(ctx, w, h);
     ctx.globalAlpha = 1;
   }},
   grid: { name: 'Grid', draw: function(ctx, w, h, gs) {
-    if(tpGridSizePct > 0 && tpGridWidthPct > 0) drawTPGrid(ctx, w, h, gs);
+    var tileSets = _tpTileSets(w, h);
+    if(tileSets) {
+      if(tpGridWidthPx > 0) drawTPTileGrid(ctx, tileSets);
+      return;
+    }
+    if(tpGridSizePct > 0 && tpGridWidthPx > 0) drawTPGrid(ctx, w, h, gs);
   }},
   displayBoundaries: { name: 'Display Boundaries', draw: function(ctx, w, h) {
     if(tpRaster) {
@@ -198,10 +219,12 @@ var _tpLayerRegistry = {
     ctx.globalAlpha = 1;
   }},
   outerBorder: { name: 'Outer Border', draw: function(ctx, w, h) {
-    if(!tpCrossOn) return;
-    ctx.strokeStyle = tpCrossColor;
-    ctx.lineWidth = Math.max(2, Math.round(w / 500));
-    ctx.strokeRect(0, 0, w, h);
+    if(!tpOutlineOn) return;
+    // Inset by half the line so the whole width lands inside the screen
+    var lw = tpOutlineWidthPx;
+    ctx.strokeStyle = tpOutlineColor;
+    ctx.lineWidth = lw;
+    ctx.strokeRect(lw / 2, lw / 2, w - lw, h - lw);
   }},
   sweep: { name: 'Sweep', draw: function(ctx, w, h) {
     if(!tpSweepOn) return;
@@ -242,8 +265,8 @@ function _tpGetState() {
   return {
     tpImageName: tpImageName, tpDisplayW: tpDisplayW, tpDisplayH: tpDisplayH,
     tpDisplaysWide: tpDisplaysWide, tpDisplaysHigh: tpDisplaysHigh,
-    tpGridSizePct: tpGridSizePct, tpGridWidthPct: tpGridWidthPct,
-    tpGridColor: tpGridColor, tpTextColor: tpTextColor, tpCrossColor: tpCrossColor,
+    tpGridSizePct: tpGridSizePct, tpGridWidthPx: tpGridWidthPx,
+    tpGridColor: tpGridColor, tpTextColor: tpTextColor, tpCrossColor: tpCrossColor, tpOutlineColor: tpOutlineColor,
     tpBgColor: tpBgColor, tpBoundaryColor: tpBoundaryColor,
     tpCirclesOn: tpCirclesOn, tpColorBarsOn: tpColorBarsOn, tpColorBarsMode: tpColorBarsMode,
     tpTextSizePct: tpTextSizePct,
@@ -264,7 +287,10 @@ function _tpGetState() {
     tpProcessorLinesOn: tpProcessorLinesOn,
     tpProcessorLineColor: tpProcessorLineColor,
     tpSolidOn: tpSolidOn, tpSolidColor: tpSolidColor,
-    tpSmpteOn: tpSmpteOn, tpCrossOn: tpCrossOn, _tpActiveBasePreset: _tpActiveBasePreset,
+    tpSmpteOn: tpSmpteOn, tpCrossOn: tpCrossOn,
+    tpOutlineOn: tpOutlineOn, tpCrossWidthPx: tpCrossWidthPx, tpOutlineWidthPx: tpOutlineWidthPx,
+    _tpActiveBasePreset: _tpActiveBasePreset,
+    tpTileMatchOn: tpTileMatchOn, tpTilePanel: tpTilePanel,
     tpGradientOn: tpGradientOn, tpGradientColor1: tpGradientColor1, tpGradientColor2: tpGradientColor2, tpGradientDir: tpGradientDir,
     tpStrobeOn: tpStrobeOn, tpStrobeColor1: tpStrobeColor1, tpStrobeColor2: tpStrobeColor2, tpStrobeSpeed: tpStrobeSpeed, tpStrobeIntensity: tpStrobeIntensity,
     tpScrollOn: tpScrollOn, tpScrollSpeed: tpScrollSpeed,
@@ -278,8 +304,13 @@ function _tpGetState() {
 function _tpApplyState(s) {
   tpImageName = s.tpImageName; tpDisplayW = s.tpDisplayW; tpDisplayH = s.tpDisplayH;
   tpDisplaysWide = s.tpDisplaysWide; tpDisplaysHigh = s.tpDisplaysHigh;
-  tpGridSizePct = s.tpGridSizePct; tpGridWidthPct = s.tpGridWidthPct;
+  tpGridSizePct = s.tpGridSizePct;
+  // Line width is in pixels; patterns saved before that stored a 0-100 % that drew
+  // 1-8 px on a 1920-wide image
+  tpGridWidthPx = (typeof s.tpGridWidthPx === 'number') ? s.tpGridWidthPx
+    : (s.tpGridWidthPct > 0 ? Math.round(1 + Math.pow(s.tpGridWidthPct / 100, 1.5) * 7) : 0);
   tpGridColor = s.tpGridColor; tpTextColor = s.tpTextColor; tpCrossColor = s.tpCrossColor;
+  tpOutlineColor = s.tpOutlineColor || tpCrossColor;
   tpBgColor = s.tpBgColor; tpBoundaryColor = s.tpBoundaryColor;
   tpCirclesOn = s.tpCirclesOn; tpColorBarsOn = s.tpColorBarsOn; tpColorBarsMode = s.tpColorBarsMode;
   tpTextSizePct = s.tpTextSizePct;
@@ -301,7 +332,13 @@ function _tpApplyState(s) {
   tpProcessorLinesOn = s.tpProcessorLinesOn;
   tpProcessorLineColor = s.tpProcessorLineColor;
   tpSolidOn = s.tpSolidOn; tpSolidColor = s.tpSolidColor;
-  tpSmpteOn = !!s.tpSmpteOn; tpCrossOn = (s.tpCrossOn !== false); _tpActiveBasePreset = s._tpActiveBasePreset || null;
+  tpSmpteOn = !!s.tpSmpteOn; tpCrossOn = (s.tpCrossOn !== false);
+  // Older patterns had one switch for the cross and the outline
+  tpOutlineOn = (typeof s.tpOutlineOn === 'boolean') ? s.tpOutlineOn : tpCrossOn;
+  tpCrossWidthPx = (typeof s.tpCrossWidthPx === 'number') ? s.tpCrossWidthPx : 4;
+  tpOutlineWidthPx = (typeof s.tpOutlineWidthPx === 'number') ? s.tpOutlineWidthPx : 4;
+  _tpActiveBasePreset = s._tpActiveBasePreset || null;
+  tpTileMatchOn = !!s.tpTileMatchOn; tpTilePanel = (typeof s.tpTilePanel === 'string') ? s.tpTilePanel : 'CB5_MKII';
   tpGradientOn = s.tpGradientOn; tpGradientColor1 = s.tpGradientColor1; tpGradientColor2 = s.tpGradientColor2; tpGradientDir = s.tpGradientDir;
   tpStrobeOn = s.tpStrobeOn; tpStrobeColor1 = s.tpStrobeColor1; tpStrobeColor2 = s.tpStrobeColor2; tpStrobeSpeed = s.tpStrobeSpeed; tpStrobeIntensity = s.tpStrobeIntensity;
   tpScrollOn = s.tpScrollOn; tpScrollSpeed = s.tpScrollSpeed;
@@ -323,13 +360,14 @@ function _tpSyncDOM() {
   document.getElementById('tpDisplaysHigh').value = tpDisplaysHigh;
   document.getElementById('tpGridSize').value = tpGridSizePct;
   document.getElementById('tpGridSizeVal').textContent = tpGridSizePct + '%';
-  document.getElementById('tpGridWidth').value = tpGridWidthPct;
-  document.getElementById('tpGridWidthVal').textContent = tpGridWidthPct + '%';
+  document.getElementById('tpGridWidth').value = tpGridWidthPx;
+  document.getElementById('tpGridWidthVal').textContent = tpGridWidthPx + ' px';
   document.getElementById('tpTextSize').value = tpTextSizePct;
   document.getElementById('tpTextSizeVal').textContent = tpTextSizePct + '%';
   document.getElementById('tpGridColor').value = tpGridColor;
   document.getElementById('tpTextColor').value = tpTextColor;
   document.getElementById('tpCrossColor').value = tpCrossColor;
+  document.getElementById('tpOutlineColor').value = tpOutlineColor;
   document.getElementById('tpBoundaryColor').value = tpBoundaryColor;
   document.getElementById('tpBgColor').value = tpBgColor;
   document.getElementById('tpCheckerColor1').value = tpCheckerColor1;
@@ -382,6 +420,11 @@ function _tpSyncDOM() {
   document.getElementById('tpSolidToggle').checked = tpSolidOn;
   document.getElementById('tpSolidColor').value = tpSolidColor;
   document.getElementById('tpCrossToggle').checked = tpCrossOn;
+  document.getElementById('tpOutlineToggle').checked = tpOutlineOn;
+  document.getElementById('tpCrossWidth').value = tpCrossWidthPx;
+  document.getElementById('tpCrossWidthVal').textContent = tpCrossWidthPx + ' px';
+  document.getElementById('tpOutlineWidth').value = tpOutlineWidthPx;
+  document.getElementById('tpOutlineWidthVal').textContent = tpOutlineWidthPx + ' px';
   document.getElementById('tpGradientToggle').checked = tpGradientOn;
   document.getElementById('tpGradientColor1').value = tpGradientColor1;
   document.getElementById('tpGradientColor2').value = tpGradientColor2;
@@ -401,6 +444,7 @@ function _tpSyncDOM() {
   document.getElementById('tpBounceSpeedVal').textContent = tpBounceSpeed + '%';
   _tpSyncPresetButtons();
   _tpSyncRasterUI();
+  _tpSyncTileMatchUI();
 
   updateTotalSize();
   _tpRestartAnimationIfNeeded();
@@ -561,6 +605,8 @@ function _tpCanvasDims(d) {
   if(size === '8K_UHD') return { w: 7680, h: 4320 };
   if(size === '8K_DCI') return { w: 8192, h: 4320 };
   if(size === 'HD') return { w: 1920, h: 1080 };
+  // Auto fits the screens: start empty and let the slices below set the size
+  if(size === 'auto') return { w: 0, h: 0 };
   if(size === 'custom') {
     return {
       w: parseInt(d.customCanvasWidth) || 1920,
@@ -578,7 +624,7 @@ function _tpCanvasDims(d) {
 //   extraPanels custom panel specs embedded in the source (read, never installed)
 function _tpBuildRaster(screensObj, order, canvasDims, extraPanels, name, source) {
   if(!screensObj || typeof screensObj !== 'object' || Array.isArray(screensObj)) return null;
-  var allPanels = Object.assign({}, getAllPanels(), extraPanels || {});
+  var allPanels = withHalfPanels(Object.assign({}, getAllPanels(), extraPanels || {}));
 
   // Preferred order first, then anything the order list missed
   var ids = (order || []).filter(function(id) { return screensObj[id]; });
@@ -596,8 +642,19 @@ function _tpBuildRaster(screensObj, order, canvasDims, extraPanels, name, source
     if(!panel) return;
 
     // The exact lit shape — deleted panels leave real holes
-    var rects = buildScreenSliceRects(data, panel);
+    var halfPanel = allPanels[panel.half_panel];
+    var rects = buildScreenSliceRects(data, panel, halfPanel);
     if(rects.length === 0) return;
+
+    // Its panel grid for Match LED tile, in the same rows the rects were cut from
+    var rowGeo = cb5RowGeometry(parseInt(data.panelsHigh) || 0, getCB5HalfRows(data, 'CB5_MKII'),
+      panel.res_y, halfPanel ? halfPanel.res_y : Math.round(panel.res_y / 2));
+    var rowYs = [];
+    for(var r = 0; r <= rowGeo.rows; r++) rowYs.push(rowGeo.y(r));
+    var tiles = {
+      x: data.canvasX || 0, y: data.canvasY || 0,
+      cols: parseInt(data.panelsWide) || 0, colW: panel.res_x, rowYs: rowYs
+    };
 
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     rects.forEach(function(r) {
@@ -610,7 +667,8 @@ function _tpBuildRaster(screensObj, order, canvasDims, extraPanels, name, source
     out.push({
       name: String(screen.name || 'Screen').slice(0, 50),
       x: minX, y: minY, w: maxX - minX, h: maxY - minY,
-      rects: rects
+      rects: rects,
+      tiles: tiles
     });
   });
 
@@ -685,6 +743,8 @@ function _tpApplyRaster(raster) {
 // Reads the live project's geometry. Shared by the Current Project import and
 // the linked-raster refresh so the two can never drift apart.
 function _tpBuildRasterFromCurrentProject() {
+  // The open canvas's saved size only catches up on a canvas switch; push the live size in
+  if(typeof saveCurrentCanvasData === 'function') saveCurrentCanvasData();
   var canvasDims = null;
   if(typeof canvases !== 'undefined' && typeof currentCanvasId !== 'undefined'
      && canvases[currentCanvasId]) {
@@ -708,7 +768,7 @@ function _tpBuildRasterFromCurrentProject() {
 // Names are included so a renamed screen relabels itself in per-screen mode.
 function _tpRasterSignature(r) {
   return JSON.stringify([r.width, r.height, r.screens.map(function(s) {
-    return [s.name, s.x, s.y, s.w, s.h, s.rects];
+    return [s.name, s.x, s.y, s.w, s.h, s.rects, s.tiles];
   })]);
 }
 
@@ -957,6 +1017,31 @@ function _tpSyncRasterUI() {
     presets.classList.toggle('tp-disabled', loaded);
     presets.querySelectorAll('button').forEach(function(b) { b.disabled = loaded; });
   }
+}
+
+// Match LED tile toggle, the tile picker (only without a raster, which brings its own
+// panels) and the size sliders the tiles take over.
+function _tpSyncTileMatchUI() {
+  var toggle = document.getElementById('tpTileMatchToggle');
+  if(toggle) toggle.checked = tpTileMatchOn;
+
+  var row = document.getElementById('tpTilePanelRow');
+  if(row) row.style.display = (tpTileMatchOn && !tpRaster) ? '' : 'none';
+
+  var select = document.getElementById('tpTilePanel');
+  if(select) {
+    select.innerHTML = buildRasterPanelOptions(tpTilePanel);
+    var addOpt = select.querySelector('option[value="__ADD_CUSTOM__"]');
+    if(addOpt) addOpt.remove();
+  }
+
+  ['tpGridSize', 'tpCheckerSize'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if(!el) return;
+    el.disabled = tpTileMatchOn;
+    var sliderRow = el.closest('.tp-slider-row');
+    if(sliderRow) sliderRow.classList.toggle('tp-disabled', tpTileMatchOn);
+  });
 }
 
 // --- Live Out ---
@@ -1217,6 +1302,7 @@ function enterTestPatternMode() {
   initTestPatternControls();
   _tpRefreshLinkedRaster();
   _tpSyncRasterUI();
+  _tpSyncTileMatchUI();
   updateTotalSize();
   _tpRestartAnimationIfNeeded();
   scheduleTestPatternRedraw();
@@ -1236,9 +1322,9 @@ function resetTestPattern() {
   tpImageName = 'Name your testpattern';
   tpDisplayW = 1920; tpDisplayH = 1080;
   tpDisplaysWide = 1; tpDisplaysHigh = 1;
-  tpGridSizePct = 0; tpGridWidthPct = 50;
+  tpGridSizePct = 0; tpGridWidthPx = 3;
   tpGridColor = '#d23de6'; tpTextColor = '#ffffff';
-  tpCrossColor = '#00ff7b'; tpBgColor = '#000000';
+  tpCrossColor = '#00ff7b'; tpOutlineColor = '#00ff7b'; tpBgColor = '#000000';
   tpBoundaryColor = '#249be5';
   tpCirclesOn = true; tpColorBarsOn = true; tpColorBarsMode = 'default'; tpCircleSpinMode = 'static'; tpCircleRevMode = 'none'; tpCircleSpinSpeed = 50;
   tpTextSizePct = 50;
@@ -1263,6 +1349,8 @@ function resetTestPattern() {
   tpScrollOn = false; tpScrollSpeed = 50;
   tpBounceOn = false; tpBounceSpeed = 50;
   tpSmpteOn = false; tpCrossOn = true; _tpActiveBasePreset = null;
+  tpOutlineOn = true; tpCrossWidthPx = 4; tpOutlineWidthPx = 4;
+  tpTileMatchOn = false; tpTilePanel = 'CB5_MKII';
 
   // Stop animations if running
   _tpStopAnimation();
@@ -1278,13 +1366,14 @@ function resetTestPattern() {
   document.getElementById('tpDisplaysHigh').value = 1;
   document.getElementById('tpGridSize').value = 0;
   document.getElementById('tpGridSizeVal').textContent = '0%';
-  document.getElementById('tpGridWidth').value = 50;
-  document.getElementById('tpGridWidthVal').textContent = '50%';
+  document.getElementById('tpGridWidth').value = 3;
+  document.getElementById('tpGridWidthVal').textContent = '3 px';
   document.getElementById('tpTextSize').value = 50;
   document.getElementById('tpTextSizeVal').textContent = '50%';
   document.getElementById('tpGridColor').value = '#d23de6';
   document.getElementById('tpTextColor').value = '#ffffff';
   document.getElementById('tpCrossColor').value = '#00ff7b';
+  document.getElementById('tpOutlineColor').value = '#00ff7b';
   document.getElementById('tpBoundaryColor').value = '#249be5';
   document.getElementById('tpBgColor').value = '#000000';
   document.getElementById('tpCheckerColor1').value = '#000000';
@@ -1355,9 +1444,15 @@ function resetTestPattern() {
   document.getElementById('tpBounceSpeed').value = 50;
   document.getElementById('tpBounceSpeedVal').textContent = '50%';
   document.getElementById('tpCrossToggle').checked = true;
+  document.getElementById('tpOutlineToggle').checked = true;
+  document.getElementById('tpCrossWidth').value = 4;
+  document.getElementById('tpCrossWidthVal').textContent = '4 px';
+  document.getElementById('tpOutlineWidth').value = 4;
+  document.getElementById('tpOutlineWidthVal').textContent = '4 px';
   _tpSyncPresetButtons();
   syncTpDisplaySizeButtons();
   _tpSyncRasterUI();
+  _tpSyncTileMatchUI();
 
   updateTotalSize();
   scheduleTestPatternRedraw();
@@ -1637,8 +1732,8 @@ function initTestPatternControls() {
   });
 
   gridWidth.addEventListener('input', function() {
-    tpGridWidthPct = parseInt(this.value);
-    document.getElementById('tpGridWidthVal').textContent = this.value + '%';
+    tpGridWidthPx = parseInt(this.value);
+    document.getElementById('tpGridWidthVal').textContent = this.value + ' px';
     scheduleTestPatternRedraw();
   });
 
@@ -1649,6 +1744,11 @@ function initTestPatternControls() {
 
   textColor.addEventListener('input', function() {
     tpTextColor = this.value;
+    scheduleTestPatternRedraw();
+  });
+
+  document.getElementById('tpOutlineColor').addEventListener('input', function() {
+    tpOutlineColor = this.value;
     scheduleTestPatternRedraw();
   });
 
@@ -1678,6 +1778,19 @@ function initTestPatternControls() {
   var checkerColor2 = document.getElementById('tpCheckerColor2');
   checkerColor2.addEventListener('input', function() {
     tpCheckerColor2 = this.value;
+    scheduleTestPatternRedraw();
+  });
+
+  var tileMatchToggle = document.getElementById('tpTileMatchToggle');
+  tileMatchToggle.addEventListener('change', function() {
+    tpTileMatchOn = this.checked;
+    _tpSyncTileMatchUI();
+    scheduleTestPatternRedraw();
+  });
+
+  var tilePanel = document.getElementById('tpTilePanel');
+  tilePanel.addEventListener('change', function() {
+    tpTilePanel = this.value;
     scheduleTestPatternRedraw();
   });
 
@@ -1977,9 +2090,23 @@ function initTestPatternControls() {
     document.getElementById('tpBounceSpeedVal').textContent = this.value + '%';
   });
 
-  // Green cross outline (crosshair + outer border)
+  // Crosshair and screen outline: separate switches and widths
   document.getElementById('tpCrossToggle').addEventListener('change', function() {
     tpCrossOn = this.checked;
+    scheduleTestPatternRedraw();
+  });
+  document.getElementById('tpOutlineToggle').addEventListener('change', function() {
+    tpOutlineOn = this.checked;
+    scheduleTestPatternRedraw();
+  });
+  document.getElementById('tpCrossWidth').addEventListener('input', function() {
+    tpCrossWidthPx = parseInt(this.value);
+    document.getElementById('tpCrossWidthVal').textContent = this.value + ' px';
+    scheduleTestPatternRedraw();
+  });
+  document.getElementById('tpOutlineWidth').addEventListener('input', function() {
+    tpOutlineWidthPx = parseInt(this.value);
+    document.getElementById('tpOutlineWidthVal').textContent = this.value + ' px';
     scheduleTestPatternRedraw();
   });
 
@@ -2165,14 +2292,14 @@ function initTestPatternControls() {
   var _tpSliderIds = ['tpGridSize', 'tpGridWidth', 'tpTextSize', 'tpColorBarsOpacity',
     'tpLogoSize', 'tpLogoOpacity', 'tpSweepDuration', 'tpSweepWidth',
     'tpCheckerSize', 'tpBorderSize', 'tpCircleSpinSpeed',
-    'tpCheckerOpacity', 'tpBorderOpacity'];
+    'tpCheckerOpacity', 'tpBorderOpacity', 'tpCrossWidth', 'tpOutlineWidth'];
   _tpSliderIds.forEach(function(id) {
     var el = document.getElementById(id);
     if(el) el.addEventListener('pointerdown', function() { tpSaveState(); });
   });
 
   // Color pickers: save when opened
-  var _tpColorIds = ['tpGridColor', 'tpTextColor', 'tpCrossColor', 'tpBoundaryColor',
+  var _tpColorIds = ['tpGridColor', 'tpTextColor', 'tpCrossColor', 'tpOutlineColor', 'tpBoundaryColor',
     'tpBgColor', 'tpSweepColor', 'tpSweepColorV', 'tpCheckerColor1', 'tpCheckerColor2',
     'tpBorderColor1', 'tpBorderColor2', 'tpProcessorLineColor'];
   _tpColorIds.forEach(function(id) {
@@ -2183,14 +2310,15 @@ function initTestPatternControls() {
   // Checkboxes & selects: save on change (fires once per interaction)
   var _tpToggleIds = ['tpCircles', 'tpColorBars', 'tpChecker', 'tpCheckerBorder',
     'tpShowName', 'tpShowPixelSize', 'tpShowAspectRatio', 'tpShowSquareCount',
-    'tpLogoToggle', 'tpLogoStatic', 'tpSweep', 'tpBgImageToggle', 'tpProcessorLinesToggle'];
+    'tpLogoToggle', 'tpLogoStatic', 'tpSweep', 'tpBgImageToggle', 'tpProcessorLinesToggle',
+    'tpTileMatchToggle', 'tpCrossToggle', 'tpOutlineToggle'];
   _tpToggleIds.forEach(function(id) {
     var el = document.getElementById(id);
     if(el) el.addEventListener('change', function() { tpSaveState(); }, true);
   });
 
   var _tpSelectIds = ['tpColorBarsMode', 'tpCircleSpinMode', 'tpCircleRevMode',
-    'tpLogoMode', 'tpDisplaysWide', 'tpDisplaysHigh', 'tpSweepFps'];
+    'tpLogoMode', 'tpDisplaysWide', 'tpDisplaysHigh', 'tpSweepFps', 'tpTilePanel'];
   _tpSelectIds.forEach(function(id) {
     var el = document.getElementById(id);
     if(el) el.addEventListener('focus', function() { tpSaveState(); });
@@ -2477,7 +2605,7 @@ function _tpDrawLayerStack(ctx, w, h) {
   }
 
   // 3. Fixed top layers (always last)
-  if(tpGridSizePct > 0) {
+  if(tpGridSizePct > 0 && !tpTileMatchOn) {
     drawTPCoordinateLabels(ctx, w, h, gridSpacing);
   }
   drawTPCenterText(ctx, w, h, gridSpacing);
@@ -2518,8 +2646,10 @@ function _tpComposeRasterFrame(ctx, totalW, totalH) {
       _tpClipToRects(ctx, scr.rects);   // clip in canvas space, before translating
       ctx.translate(scr.x, scr.y);
       _tpScreenNameOverride = scr.name;
+      _tpTileScreen = scr;
       _tpDrawScrollingStack(ctx, scr.w, scr.h, 'screen' + i);
       _tpScreenNameOverride = null;
+      _tpTileScreen = null;
       ctx.restore();
     }
     return;
@@ -2594,17 +2724,10 @@ function calcGridSpacing(w, h) {
   return { x: spacingX, y: spacingY };
 }
 
-function calcLineWidth(w) {
-  var t = tpGridWidthPct / 100;
-  var base = 1 + Math.pow(t, 1.5) * 7; // 1 to 8 px at 1920, power curve for visible upper range
-  var scale = Math.max(1, w / 1920);
-  return Math.round(base * scale);
-}
-
 // --- Drawing Sub-functions ---
 
 function drawTPGrid(ctx, w, h, spacing) {
-  var lw = calcLineWidth(w);
+  var lw = tpGridWidthPx;
   ctx.strokeStyle = tpGridColor;
   ctx.lineWidth = lw;
   ctx.globalAlpha = 1.0;
@@ -2629,6 +2752,111 @@ function drawTPGrid(ctx, w, h, spacing) {
     ctx.lineTo(w, py);
     ctx.stroke();
   }
+}
+
+// --- Match LED Tile ---
+
+// The panel grids the checker and grid follow while Match LED tile is on, in the
+// coordinates the layer is drawing in: each imported screen's own panels (half rows
+// included), or the picked panel repeated from 0,0 when no raster is loaded.
+// null means draw the normal %-sized checker and grid.
+function _tpTileSets(w, h) {
+  if(!tpTileMatchOn) return null;
+  if(tpRaster) {
+    if(tpRasterMode === 'perScreen') {
+      var s = _tpTileScreen;
+      return (s && s.tiles) ? [{ x: s.tiles.x - s.x, y: s.tiles.y - s.y, tiles: s.tiles }] : null;
+    }
+    var sets = [];
+    for(var i = 0; i < tpRaster.screens.length; i++) {
+      var scr = tpRaster.screens[i];
+      if(!scr.tiles) return null;   // a raster saved before tiles were recorded
+      sets.push({ x: scr.tiles.x, y: scr.tiles.y, tiles: scr.tiles });
+    }
+    return sets;
+  }
+  var p = getAllPanels()[tpTilePanel];
+  if(!p || !p.res_x || !p.res_y) return null;
+  var rowYs = [];
+  for(var y = 0; y < h + p.res_y; y += p.res_y) rowYs.push(y);
+  return [{ x: 0, y: 0, tiles: { cols: Math.ceil(w / p.res_x), colW: p.res_x, rowYs: rowYs } }];
+}
+
+// One checker square per panel
+function drawTPTileChecker(ctx, sets) {
+  sets.forEach(function(set) {
+    var t = set.tiles;
+    for(var r = 0; r < t.rowYs.length - 1; r++) {
+      for(var c = 0; c < t.cols; c++) {
+        ctx.fillStyle = (c + r) % 2 === 0 ? tpCheckerColor1 : tpCheckerColor2;
+        ctx.fillRect(set.x + c * t.colW, set.y + t.rowYs[r], t.colW, t.rowYs[r + 1] - t.rowYs[r]);
+      }
+    }
+  });
+}
+
+// Checker border around each wall, one segment per panel along every edge, so the
+// colours flip on the panel seams. Thickness comes from the Border size slider, sized
+// to the wall the way the normal border is sized to the canvas.
+function drawTPTileCheckerBorder(ctx, w, h, sets) {
+  sets.forEach(function(set) {
+    var t = set.tiles;
+    var left = set.x, top = set.y;
+    var right = Math.min(set.x + t.cols * t.colW, w);
+    var bottom = Math.min(set.y + t.rowYs[t.rowYs.length - 1], h);
+    var boxW = right - left, boxH = bottom - top;
+    if(boxW <= 0 || boxH <= 0) return;
+    var minH = Math.max(6, Math.round(Math.min(boxW, boxH) / 60));
+    var maxH = Math.round(Math.min(boxW, boxH) / 10);
+    var cellH = Math.round(minH + (tpBorderSizePct / 100) * (maxH - minH));
+
+    // Top and bottom edges — one segment per column
+    for(var c = 0; c < t.cols; c++) {
+      var sx = left + c * t.colW;
+      if(sx >= right) break;
+      var sw = Math.min(t.colW, right - sx);
+      ctx.fillStyle = c % 2 === 0 ? tpBorderColor1 : tpBorderColor2;
+      ctx.fillRect(sx, top, sw, cellH);
+      ctx.fillStyle = (c + 1) % 2 === 0 ? tpBorderColor1 : tpBorderColor2;
+      ctx.fillRect(sx, bottom - cellH, sw, cellH);
+    }
+    // Left and right edges — one segment per row, between the top and bottom bands
+    for(var r = 0; r < t.rowYs.length - 1; r++) {
+      var sy = Math.max(top + t.rowYs[r], top + cellH);
+      var ey = Math.min(top + t.rowYs[r + 1], bottom - cellH);
+      if(ey <= sy) continue;
+      ctx.fillStyle = (r + 1) % 2 === 0 ? tpBorderColor1 : tpBorderColor2;
+      ctx.fillRect(left, sy, cellH, ey - sy);
+      ctx.fillStyle = r % 2 === 0 ? tpBorderColor1 : tpBorderColor2;
+      ctx.fillRect(right - cellH, sy, cellH, ey - sy);
+    }
+  });
+}
+
+// Grid lines on the panel edges inside each wall
+function drawTPTileGrid(ctx, sets) {
+  var lw = tpGridWidthPx;
+  var offset = (lw % 2 === 1) ? 0.5 : 0;
+  ctx.strokeStyle = tpGridColor;
+  ctx.lineWidth = lw;
+  ctx.globalAlpha = 1.0;
+  ctx.beginPath();
+  sets.forEach(function(set) {
+    var t = set.tiles;
+    var top = set.y, bottom = set.y + t.rowYs[t.rowYs.length - 1];
+    var left = set.x, right = set.x + t.cols * t.colW;
+    for(var c = 1; c < t.cols; c++) {
+      var px = Math.round(left + c * t.colW) + offset;
+      ctx.moveTo(px, top);
+      ctx.lineTo(px, bottom);
+    }
+    for(var r = 1; r < t.rowYs.length - 1; r++) {
+      var py = Math.round(top + t.rowYs[r]) + offset;
+      ctx.moveTo(left, py);
+      ctx.lineTo(right, py);
+    }
+  });
+  ctx.stroke();
 }
 
 function drawTPDisplayBoundaries(ctx, w, h) {
@@ -2811,7 +3039,7 @@ function drawTPCrosshair(ctx, w, h) {
   var cy = h / 2;
 
   ctx.strokeStyle = tpCrossColor;
-  ctx.lineWidth = Math.max(2, Math.round(w / 500));
+  ctx.lineWidth = tpCrossWidthPx;
   ctx.globalAlpha = 1.0;
 
   // Vertical center line
@@ -2848,7 +3076,7 @@ function drawTPCenterText(ctx, w, h, spacing) {
   if(tpShowName) lines.push({ text: _tpScreenNameOverride || tpImageName, font: 'bold ' + nameFontSize + 'px "Roboto Condensed", sans-serif', size: nameFontSize, isName: true });
   if(tpShowPixelSize) lines.push({ text: totalW + 'px x ' + totalH + 'px', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
   if(tpShowAspectRatio) lines.push({ text: aspectValue + ':1', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
-  if(tpShowSquareCount) lines.push({ text: gridColCount + ' x ' + gridRowCount + ' full squares', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
+  if(tpShowSquareCount && !tpTileMatchOn) lines.push({ text: gridColCount + ' x ' + gridRowCount + ' full squares', font: infoFontSize + 'px "Roboto Condensed", sans-serif', size: infoFontSize });
 
   if(lines.length === 0) return;
 

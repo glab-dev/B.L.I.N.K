@@ -22,7 +22,9 @@ function getLivePanelRuns(deletedPanels, row, panelsWide) {
 // screen with a dead block in the middle yields the actual LED shape (a solid
 // strip plus two legs) instead of one oversized bounding box.
 // Returns [{x, y, w, h}] in canvas pixels, ordered top-to-bottom then left-to-right.
-function buildScreenSliceRects(screenData, panel) {
+// halfPanel is optional; callers holding panels that aren't installed (a project file's
+// custom panels) pass the half panel themselves.
+function buildScreenSliceRects(screenData, panel, halfPanel) {
   const panelsWide = parseInt(screenData.panelsWide) || 0;
   const panelsHigh = parseInt(screenData.panelsHigh) || 0;
   if(panelsWide <= 0 || panelsHigh <= 0) return [];
@@ -39,7 +41,8 @@ function buildScreenSliceRects(screenData, panel) {
   // CB5 half rows sit above and/or below the full rows, in the same grid of panel keys
   // (rows above come first), and have their own deleted panels. Honours addCB5HalfRow for
   // any panel type — callers pass the flag they actually drew.
-  const rowGeo = cb5RowGeometry(panelsHigh, getCB5HalfRows(screenData, 'CB5_MKII'), resY, Math.round(resY / 2));
+  if(!halfPanel) halfPanel = getAllPanels()[halfPanelTypeOf(screenData.panelType)];
+  const rowGeo = cb5RowGeometry(panelsHigh, getCB5HalfRows(screenData, 'CB5_MKII'), resY, halfPanel ? halfPanel.res_y : Math.round(resY / 2));
   // Half columns (V4ST-V) beside the full columns, narrower, in the same grid of panel keys
   const colGeo = screenPixelColGeo(screenData, panel);
 
@@ -182,6 +185,9 @@ function buildResolumeXml(projectName) {
     const name = escapeXml(output.name);
     screensXml += `
       <Screen name="${name}" uniqueId="${generateUniqueId()}">
+        <Params name="Params">
+          <Param name="Name" T="STRING" default="" value="${name}"/>
+        </Params>
         <layers>${slicesXml}
         </layers>
         <OutputDevice>

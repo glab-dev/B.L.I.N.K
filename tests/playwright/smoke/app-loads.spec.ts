@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/base';
+import { AppHelpers } from '../helpers/app-helpers';
 
 /**
  * Smoke Test: App Loads
@@ -90,6 +91,7 @@ test.describe('App Loads @critical @smoke', () => {
     await enterAppWithDimensions(page);
 
     // Standard container should now be visible
+    await AppHelpers.openLayoutTab(page, 'standard');
     await expect(page.locator('#standardContainer')).toBeVisible();
 
     const canvas = page.locator('#standardCanvas');

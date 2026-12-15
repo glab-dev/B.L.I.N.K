@@ -16,7 +16,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="B.L.I.N.K.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0a0a0a">
@@ -567,6 +567,21 @@
         <span class="tp-section-title">Grid Options</span>
       </div>
 
+      <div class="tp-sweep-header">
+        <div class="tp-toggle-row">
+          <span class="tp-label">Match LED tile</span>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="tpTileMatchToggle">
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="tp-sweep-header" id="tpTilePanelRow" style="display: none;">
+        <span class="tp-label">LED tile</span>
+        <select id="tpTilePanel" class="tp-select tp-tile-panel-select"></select>
+      </div>
+
       <div class="tp-colors-row">
         <div class="tp-control-group">
           <label class="tp-label">Grid</label>
@@ -575,6 +590,10 @@
         <div class="tp-control-group">
           <label class="tp-label">Cross</label>
           <input type="color" id="tpCrossColor" class="tp-color-input" value="#00ff7b">
+        </div>
+        <div class="tp-control-group">
+          <label class="tp-label">Outline</label>
+          <input type="color" id="tpOutlineColor" class="tp-color-input" value="#00ff7b">
         </div>
         <div class="tp-control-group">
           <label class="tp-label">Displays</label>
@@ -588,12 +607,29 @@
 
       <div class="tp-sweep-header">
         <div class="tp-toggle-row">
-          <span class="tp-label">Cross outline</span>
+          <span class="tp-label">Cross</span>
           <label class="cp-mini-toggle">
             <input type="checkbox" id="tpCrossToggle" checked>
             <span class="cp-mini-toggle-slider"></span>
           </label>
         </div>
+        <div class="tp-toggle-row">
+          <span class="tp-label">Outline</span>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="tpOutlineToggle" checked>
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="tp-slider-row">
+        <label class="tp-label">Cross width: <span id="tpCrossWidthVal">4 px</span></label>
+        <input type="range" id="tpCrossWidth" class="tp-range" min="1" max="40" value="4">
+      </div>
+
+      <div class="tp-slider-row">
+        <label class="tp-label">Outline width: <span id="tpOutlineWidthVal">4 px</span></label>
+        <input type="range" id="tpOutlineWidth" class="tp-range" min="1" max="40" value="4">
       </div>
 
       <div class="tp-slider-row">
@@ -602,8 +638,8 @@
       </div>
 
       <div class="tp-slider-row">
-        <label class="tp-label">Grid line width: <span id="tpGridWidthVal">50%</span></label>
-        <input type="range" id="tpGridWidth" class="tp-range" min="0" max="100" value="50">
+        <label class="tp-label">Grid line width: <span id="tpGridWidthVal">3 px</span></label>
+        <input type="range" id="tpGridWidth" class="tp-range" min="0" max="20" value="3">
       </div>
 
       <div class="tp-section-header">
@@ -1095,15 +1131,15 @@
             <ul class="help-list">
               <li><strong>View</strong> &mdash; Front View or Rear View (mirrors the routing for cabling from behind)</li>
               <li><strong>Arrows / Flip</strong> &mdash; show routing arrows, or flip their direction</li>
-              <li><strong>Data Labels</strong> &mdash; number each data line on the panels</li>
+              <li><strong>Port Labels</strong> &mdash; show the port each line plugs into on its first panel, and the backup&rsquo;s port with a B on its last</li>
               <li><strong>Data Line Map</strong> &mdash; table below the layout with Line, Panel, Unit, and Port columns</li>
-              <li><strong>Line numbers</strong> &mdash; lines are numbered 1, 2, 3&hellip; in the order the data path reaches them, per screen. The port each line plugs into shows in the Port column and on the unit labels. The data layout, cable diagram, and gear list all call a line the same thing</li>
+              <li><strong>Line numbers</strong> &mdash; lines are numbered 1, 2, 3&hellip; in the order the data path reaches them, per screen. The Data Line Map, cable diagram, and gear list all call a line the same thing, and the map&rsquo;s Port column shows which port it plugs into</li>
               <li><strong>Line colours</strong> &mdash; each line is coloured by the port it plugs into, so lines on the same port number share a colour</li>
             </ul>
             <p class="help-text"><strong>Assign Data Port</strong> &mdash; select panels and use the panel menu to set the processor, distribution box, and port for a line. The number you type is the port, not the line number. Processor and box accept a letter or a number, and Auto leaves the app to pick. The app warns before taking a port another line already holds, and other lines stay where they are when one port changes. Manual assignments drive the gear list counts.</p>
             <p class="help-text"><strong>Change a whole line</strong> &mdash; right-click the panel where a line starts and choose &ldquo;Change data line&hellip; (whole line)&rdquo; to select every panel on it and reassign it in one go.</p>
             <p class="help-text"><strong>No port</strong> &mdash; a line that lost its port to another line shows grey dashed panels and a red &ldquo;No port&rdquo; in the tables and PDF until you give it one.</p>
-            <p class="help-text">With Data Redundancy on, the map also shows each line&rsquo;s backup destination, and those loop-back ports appear in the PDF.</p>
+            <p class="help-text">With Data Redundancy on, the map also shows each line&rsquo;s backup destination, and those loop-back ports appear in the PDF. With several Combined blocks, each block follows its own setting, and blocks with different settings don&rsquo;t share a processor.</p>
           </div>
 
           <div class="help-complex-section" style="display: none;">
@@ -1126,7 +1162,7 @@
             <ul class="help-list">
               <li><strong>Standard</strong> &mdash; panel grid with checkerboard coloring; delete/restore panels and assign circuits, SOCAs, or data lines</li>
               <li><strong>Power</strong> &mdash; color-coded circuit distribution with SOCA outlines, labels, phase balance, and the circuit table</li>
-              <li><strong>Data</strong> &mdash; routing paths with line numbers, direction arrows, front/rear view, and the data line map</li>
+              <li><strong>Data</strong> &mdash; routing paths with port numbers, direction arrows, front/rear view, and the data line map</li>
               <li><strong>Structure</strong> &mdash; bumper positions, pickup weights, ground support hardware, and the red centre-of-wall mark</li>
             </ul>
             <p class="help-text"><strong>Select Mode</strong> &mdash; panel selection is off until you turn Select Mode on above the layout. This keeps scrolling and panning from selecting panels by accident, and it applies to the Standard, Power, Data, and Combined layouts. Bumpers have their own Select Mode in Structure.</p>
@@ -1140,11 +1176,13 @@
               <li>Select which screens to include</li>
               <li><strong>Zoom</strong> &mdash; 50%&ndash;200% to see detail or overview</li>
               <li><strong>Manual Adjust</strong> &mdash; drag screens to custom positions in the Standard layout</li>
+              <li><strong>Snap</strong> &mdash; line a screen up with the edges, middles and panel columns of the ones near it while you drag it</li>
               <li><strong>Select Mode</strong> &mdash; turn it on before selecting panels, same as the Complex layouts</li>
               <li>Click panels to select across screens; Ctrl+click for multi-select; drag a box to select a region</li>
               <li>Right-click selected panels to assign circuits, SOCAs, or data ports, or to reset that layout</li>
-              <li><strong>Per-screen processor pickers</strong> &mdash; set processor and distribution box per screen, or apply one to all</li>
+              <li><strong>Processor</strong> &mdash; the dropdown above the data layout sets every selected screen; <em>Per Screen</em> swaps it for a list to set the processor and distribution box of each one</li>
               <li><strong>Share Distro</strong> and <strong>Phase Balance</strong> &mdash; balance legs across every selected screen at once</li>
+              <li><strong>Cabling distances</strong> &mdash; the <em>All Screens</em> row sets every selected screen; <em>Per Screen</em> swaps it for a row for each one</li>
               <li>Combined specs across all selected screens, including SOCA and data line counts per screen</li>
               <li>Combined Power, Data, Structure, and Cable layout views</li>
               <li>Combined Cable list, with editable System and Spares quantities</li>
@@ -1207,7 +1245,7 @@
               <li><strong>Canvas</strong> &mdash; PNG or JPEG of the whole canvas, or each screen at its native resolution</li>
               <li><strong>Gear List</strong> &mdash; text file, or Send to Jared for an emailed breakdown by screen</li>
               <li><strong>Resolume XML</strong> &mdash; Arena 7 compatible LED mapping</li>
-              <li><strong>Save/Load</strong> &mdash; .blinkled, .blinkrast, .blinktp files with full project state</li>
+              <li><strong>Save/Load</strong> &mdash; .blinkled and .blinktp files with full project state</li>
             </ul>
           </div>
           <div class="help-complex-only" style="display: none;">
@@ -1218,7 +1256,7 @@
               <li><strong>Gear List</strong> &mdash; text file, or Send to Jared for an emailed breakdown by screen</li>
               <li><strong>Export All</strong> &mdash; every format at once, as a foldered zip</li>
               <li><strong>Per-view export</strong> &mdash; the share button on any layout, specs, or gear box exports just that view as a one-page PDF</li>
-              <li><strong>Save/Load</strong> &mdash; .blinkled, .blinkrast, .blinktp files with full project state</li>
+              <li><strong>Save/Load</strong> &mdash; .blinkled and .blinktp files with full project state</li>
             </ul>
           </div>
           <p class="help-text"><strong>PDF preview</strong> &mdash; the left panel chooses which sections are included, then Page Size (A4 or Letter), Orientation (Portrait or Landscape), SOCA Outlines, SOCA Label, and a logo upload. <strong>Eco Friendly</strong> and <strong>Greyscale</strong> are print-saving colour modes. The preview is the PDF &mdash; what you see is exactly what exports.</p>
@@ -1356,7 +1394,7 @@
             <li><strong>Duplicate Button</strong> &mdash; duplicate screen</li>
             <li><strong>+ Add Screen</strong> &mdash; add new screens with built-in or custom panels</li>
             <li><strong>Canvas</strong> &mdash; works the same as the calculator canvas, including canvas tabs and the Header/Footer band</li>
-            <li><strong>Toolbar</strong> &mdash; filename, save/load .blinkrast files, canvas size presets, X/Y position, fine increment, snap, export format (PNG, JPEG, Resolume)</li>
+            <li><strong>Toolbar</strong> &mdash; filename, canvas size presets, X/Y position, fine increment, snap, export format (PNG, JPEG, Resolume)</li>
           </ul>
         </div>
 
@@ -1518,6 +1556,14 @@
           <input type="number" id="customPanelPixelPitch" step="0.01" placeholder="e.g., 2.84">
         </div>
 
+        <div class="modal-input-group">
+          <label>Size Units</label>
+          <div class="slider-toggle">
+            <button type="button" class="slider-toggle-btn active" id="cpUnitMmBtn" onclick="setCustomPanelLengthUnit('mm')">MM</button>
+            <button type="button" class="slider-toggle-btn" id="cpUnitInBtn" onclick="setCustomPanelLengthUnit('in')">IN</button>
+          </div>
+        </div>
+
         <div class="modal-input-row">
           <div class="modal-input-group">
             <label id="labelPanelWidth">Panel Width (mm)</label>
@@ -1580,6 +1626,47 @@
             <div class="modal-input-group">
               <label id="labelWeightNoFrame">Weight Without Frame (kg)</label>
               <input type="number" id="customPanelWeightNoFrame" step="0.1" placeholder="e.g., 7.3">
+            </div>
+          </div>
+        </div>
+
+        <div class="cp-toggle-row">
+          <label class="cp-toggle-label">Has Half Panel</label>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="cpHasHalfPanel" onchange="setCustomPanelHalf(this.checked)">
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+
+        <div id="cpHalfPanelFields" style="display: none;">
+          <div class="modal-input-row">
+            <div class="modal-input-group">
+              <label>Half Resolution Width (px)</label>
+              <input type="number" id="customPanelHalfResX" placeholder="e.g., 176">
+            </div>
+            <div class="modal-input-group">
+              <label>Half Resolution Height (px)</label>
+              <input type="number" id="customPanelHalfResY" placeholder="e.g., 88">
+            </div>
+          </div>
+          <div class="modal-input-row">
+            <div class="modal-input-group">
+              <label id="labelHalfPanelHeight">Half Panel Height (mm)</label>
+              <input type="number" id="customPanelHalfHeight" step="0.1" placeholder="e.g., 250">
+            </div>
+            <div class="modal-input-group">
+              <label id="labelHalfPanelWeight">Half Panel Weight (kg)</label>
+              <input type="number" id="customPanelHalfWeight" step="0.1" placeholder="e.g., 4.3">
+            </div>
+          </div>
+          <div class="modal-input-row">
+            <div class="modal-input-group">
+              <label>Half Max Power (W)</label>
+              <input type="number" id="customPanelHalfPowerMax" step="1" placeholder="e.g., 125">
+            </div>
+            <div class="modal-input-group">
+              <label>Half Avg Power (W)</label>
+              <input type="number" id="customPanelHalfPowerAvg" step="1" placeholder="e.g., 63">
             </div>
           </div>
         </div>
@@ -2053,6 +2140,14 @@
     <div class="print-preview-content">
       <!-- LEFT: Options Panel -->
       <div class="print-preview-options">
+        <div id="ppReportBySection" style="display: none;">
+          <p class="modal-hint">Pages</p>
+          <div class="slider-toggle pp-toggle pp-report-by" role="group" aria-label="Pages">
+            <button type="button" class="slider-toggle-btn" id="ppByBlock" onclick="setPdfReportBy('block'); onPreviewOptionChange();">By Block</button>
+            <button type="button" class="slider-toggle-btn" id="ppByScreen" onclick="setPdfReportBy('screen'); onPreviewOptionChange();">By Screen</button>
+          </div>
+          <hr class="modal-divider">
+        </div>
         <p class="modal-hint" id="ppSectionsHint">Sections</p>
         <div class="checkbox-list" id="ppSectionsList">
           <label class="checkbox-label">
@@ -2082,6 +2177,10 @@
           <label class="checkbox-label">
             <input type="checkbox" id="ppCabling" checked onchange="onPreviewOptionChange()">
             <span>Cabling Layout</span>
+          </label>
+          <label class="checkbox-label" id="ppTablesRow" style="display: none;">
+            <input type="checkbox" id="ppTables" checked onchange="onPreviewOptionChange()">
+            <span>Tables</span>
           </label>
         </div>
         <div id="ppCombinedSection" style="display: none;">
@@ -2375,7 +2474,7 @@
       <div class="slider-toggle mb-12">
         <button type="button" class="slider-toggle-btn slider-toggle-btn-tab active" id="manageTabPanelsBtn" onclick="switchManageTab('panels')">Panels</button>
         <button type="button" class="slider-toggle-btn slider-toggle-btn-tab" id="manageTabProcessorsBtn" onclick="switchManageTab('processors')">Processors</button>
-        <button type="button" class="slider-toggle-btn slider-toggle-btn-tab" id="manageTabCommunityBtn" onclick="switchManageTab('community')">Community</button>
+        <button type="button" class="slider-toggle-btn slider-toggle-btn-tab admin-pending-host" id="manageTabCommunityBtn" onclick="switchManageTab('community')">Community<span id="adminPendingTabCount" class="admin-pending-count" hidden></span></button>
       </div>
       <div id="manageCustomPanelsContent" class="manage-tab-content"></div>
       <div id="manageCustomProcessorsContent" class="manage-tab-content" style="display: none;"></div>
@@ -2483,6 +2582,7 @@
 <!-- Mobile Header -->
 <header class="mobile-header">
   <h1>CALCULATOR</h1>
+  <div class="header-project-slot" id="headerProjectSlot"></div>
   <div class="header-history">
     <button class="mobile-header-btn" id="undoBtn" onclick="undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
       <span class="material-symbols-outlined">undo</span>
@@ -2492,20 +2592,27 @@
     </button>
   </div>
   <div class="mobile-header-actions">
-    <button class="mobile-header-btn header-desktop-only" onclick="showWelcomePage()" title="Home" aria-label="Home">
+    <button class="mobile-header-btn" onclick="showWelcomePage()" title="Home" aria-label="Home">
       <span class="material-symbols-outlined">home</span>
     </button>
-    <button class="mobile-header-btn" onclick="showRecentProjects()" title="Recents">
+    <button class="mobile-header-btn header-file-btn header-recent-btn" onclick="showRecentProjects()" title="Recents">
       <span class="material-symbols-outlined">history</span>
     </button>
-    <button class="mobile-header-btn header-desktop-only" onclick="quickSaveToApp()" title="Quick Save" aria-label="Quick Save">
+    <button class="mobile-header-btn header-file-btn header-quicksave-btn" onclick="quickSaveToApp()" title="Quick Save" aria-label="Quick Save">
       <span class="material-symbols-outlined">cloud_upload</span>
+    </button>
+    <button class="mobile-header-btn header-file-btn header-desktop-btn header-saveas-btn" onclick="saveConfiguration()" title="Save As (.blinkled file)" aria-label="Save As">
+      <span class="material-symbols-outlined">download</span>
+    </button>
+    <button class="mobile-header-btn header-file-btn header-desktop-btn header-load-btn" onclick="openConfiguration()" title="Load project file" aria-label="Load project file">
+      <span class="material-symbols-outlined">folder_open</span>
     </button>
     <button class="mobile-header-btn" onclick="openExportModal()" title="Export">
       <span class="material-symbols-outlined">ios_share</span>
     </button>
-    <button class="mobile-header-btn" onclick="toggleMobileMenu()" title="Menu">
+    <button class="mobile-header-btn admin-pending-host" onclick="toggleMobileMenu()" title="Menu">
       <span class="material-symbols-outlined">menu</span>
+      <span id="adminPendingDot" class="admin-pending-dot" aria-hidden="true" hidden></span>
     </button>
   </div>
 </header>
@@ -2543,7 +2650,7 @@
       </div>
       <div class="mobile-menu-section">
         <div class="mobile-menu-label">Configuration</div>
-        <input type="text" id="configName" placeholder="Config name..." class="mb-12">
+        <input type="text" id="configName" placeholder="Config name..." class="mb-12" aria-label="Project name">
         <div class="mobile-menu-btn-row">
           <button class="mobile-menu-btn" onclick="newProject()">New</button>
           <button class="mobile-menu-btn" onclick="modalOpenedFromMenu = true; showRecentProjects()">Recent</button>
@@ -2570,7 +2677,7 @@
           <button class="mobile-menu-btn" onclick="modalOpenedFromMenu = true; openCustomProcessorModal(); closeMobileMenu();">Add Processor</button>
         </div>
         <div class="mobile-menu-btn-row">
-          <button class="mobile-menu-btn accent" onclick="modalOpenedFromMenu = true; openManageCustomModal(); closeMobileMenu();">Manage Items</button>
+          <button class="mobile-menu-btn accent admin-pending-host" onclick="modalOpenedFromMenu = true; openManageCustomModal(); closeMobileMenu();">Manage Items<span id="adminPendingMenuCount" class="admin-pending-count" hidden></span></button>
           <button class="mobile-menu-btn" onclick="modalOpenedFromMenu = true; openProcessorRequestModal(); closeMobileMenu();">Requests</button>
         </div>
       </div>
@@ -3111,6 +3218,24 @@
 
     </div>
 
+    <!-- Right-hand side of Complex: in the wide desktop layout the form above becomes a
+         sidebar and this holds the tabs, the selected layout and its tables -->
+    <div class="complex-main" id="complexMain" data-layout-tab="specs">
+
+    <!-- Key specs strip (wide desktop only), filled by calculate() -->
+    <div class="key-specs-strip" id="keySpecsStrip"></div>
+
+    <!-- Layouts Toggle Bar (for mobile layouts view) -->
+    <div id="layoutsTogglesContainer" class="layouts-toggle-container" style="display: none;">
+      <div class="toggle-group">
+        <button type="button" class="toggle-btn active" id="layoutToggleSpecs" onclick="showMobileLayout('specs')">Specs</button>
+        <button type="button" class="toggle-btn" id="layoutToggleStandard" onclick="showMobileLayout('standard')">Standard</button>
+        <button type="button" class="toggle-btn" id="layoutTogglePower" onclick="showMobileLayout('power')">Power</button>
+        <button type="button" class="toggle-btn" id="layoutToggleData" onclick="showMobileLayout('data')">Data</button>
+        <button type="button" class="toggle-btn" id="layoutToggleStructure" onclick="showMobileLayout('structure')">Structure</button>
+      </div>
+    </div>
+
     <div id="results" class="result">Configure your LED wall above - results update automatically.</div>
     <div id="specWarning" class="warn"></div>
     <div id="canvasFitWarning" class="warn"></div>
@@ -3189,8 +3314,10 @@
           </div>
         </div>
         <canvas id="powerCanvas"></canvas>
-        <div id="phaseBalanceLegend" class="phase-balance-legend" style="display:none;"></div>
-        <div id="socaCircuitTable" class="soca-circuit-table" style="display:none;"></div>
+        <div class="layout-tables-row">
+          <div id="phaseBalanceLegend" class="phase-balance-legend" style="display:none;"></div>
+          <div id="socaCircuitTable" class="soca-circuit-table" style="display:none;"></div>
+        </div>
       </div>
     </div>
 
@@ -3220,7 +3347,7 @@
             </div>
           </div>
           <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Data Labels</span>
+            <span class="toggle-label toggle-label-block">Port Labels</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="dataLineLabelsBtn" onclick="toggleDataLineLabels()">Off</button>
           </div>
         </div>
@@ -3336,27 +3463,18 @@
       </div>
       </div>
     </div>
-    
-    <!-- Layouts Toggle Bar (for mobile layouts view) -->
-    <div id="layoutsTogglesContainer" class="layouts-toggle-container" style="display: none;">
-      <div class="toggle-group">
-        <button type="button" class="toggle-btn active" id="layoutToggleStandard" onclick="showMobileLayout('standard')">Standard</button>
-        <button type="button" class="toggle-btn" id="layoutTogglePower" onclick="showMobileLayout('power')">Power</button>
-        <button type="button" class="toggle-btn" id="layoutToggleData" onclick="showMobileLayout('data')">Data</button>
-        <button type="button" class="toggle-btn" id="layoutToggleStructure" onclick="showMobileLayout('structure')">Structure</button>
-      </div>
     </div>
 
   </div>
 
 <!-- Gear List Container (outside main-container so it can be shown as its own tab) -->
+<!-- Screen tabs, sitting on the container's top border -->
+<div id="gearScreenToggles" style="display: none;">
+  <!-- Dynamically generated screen-tab style tabs -->
+</div>
 <div class="layout-container gear-list-layout" id="gearListContainer" style="display:none;">
-  <!-- Screen Tabs (pulled above container border) -->
-  <div id="gearScreenToggles">
-    <!-- Dynamically generated screen-tab style tabs -->
-  </div>
-
-  <!-- Cabling Section -->
+  <!-- Cabling Section (a sidebar on wide desktops) -->
+  <div class="cable-options-col">
   <div class="section-box mb-16" id="cablingSection">
     <div class="section-title">Cabling</div>
     <button type="button" class="view-export-btn" onclick="exportViewPdf('cabling')" title="Export this view as PDF" aria-label="Export this view as PDF"><span class="material-symbols-outlined">ios_share</span></button>
@@ -3497,6 +3615,7 @@
     <!-- One Source row per processor, when the project's only screen needs more than one -->
     <div id="cableTabSourceFeeds" class="source-feed-list" style="display: none;"></div>
   </div>
+  </div>
 
   <div id="cableDiagramContainer" class="cable-diagram-wrap">
     <canvas id="cableDiagramCanvas"></canvas>
@@ -3506,9 +3625,21 @@
 </div>
 
 <!-- Combined View Container (outside main-container so it can be shown independently) -->
-<div class="layout-container combined-layout" id="combinedContainer" style="display:none;">
+<!-- Combined block tabs (outside the container, like the canvas tabs) -->
+<div id="combinedTabsContainer" class="canvas-tabs-layout" style="display: none;">
+  <!-- Block tabs and + button will be dynamically generated here -->
+</div>
+
+<div class="layout-container combined-layout" id="combinedContainer" style="display:none;" data-combined-tab="standard">
   <!-- Combined View Title -->
   <div class="layout-title"><span>Combined View</span></div>
+  <!-- The screen picker: the sidebar in the wide desktop layout -->
+  <div class="combined-options-col">
+  <!-- The Screens box (wide desktop only): the hint and screen buttons move into it -->
+  <div class="section-box combined-screens-card" id="combinedScreensSettings">
+    <div class="section-title">Screens</div>
+    <div class="section-content"></div>
+  </div>
   <!-- Hint Box -->
   <div class="combined-hint-box">
     Toggle screens below to view combined specs
@@ -3517,6 +3648,34 @@
   <!-- Screen Toggle Buttons -->
   <div id="combinedScreenToggles">
     <!-- Screen toggle buttons will be dynamically generated here -->
+  </div>
+  <!-- The Data, Cabling and Between Screens settings (wide desktop only), moved in by placeLayoutOptions and
+       shown while their tab is open -->
+  <div class="section-box combined-tab-settings" id="combinedDataSettings">
+    <div class="section-title">Data</div>
+    <div class="section-content"></div>
+  </div>
+  <div class="section-box combined-tab-settings" id="combinedCablingSettings">
+    <div class="section-title">Cabling</div>
+    <div class="section-content"></div>
+  </div>
+  <div class="section-box combined-tab-settings" id="combinedGearSettings">
+    <div class="section-title">Between Screens</div>
+    <div class="section-content"></div>
+  </div>
+  </div>
+
+  <!-- Key specs strip and layout tabs (wide desktop only) -->
+  <div class="key-specs-strip" id="combinedKeySpecsStrip"></div>
+  <div id="combinedLayoutTabs" class="layouts-toggle-container combined-layout-tabs">
+    <div class="toggle-group">
+      <button type="button" class="toggle-btn active" data-tab="standard" onclick="showCombinedTab('standard')">Standard</button>
+      <button type="button" class="toggle-btn" data-tab="power" onclick="showCombinedTab('power')">Power</button>
+      <button type="button" class="toggle-btn" data-tab="data" onclick="showCombinedTab('data')">Data</button>
+      <button type="button" class="toggle-btn" data-tab="structure" onclick="showCombinedTab('structure')">Structure</button>
+      <button type="button" class="toggle-btn" data-tab="cabling" onclick="showCombinedTab('cabling')">Cabling</button>
+      <button type="button" class="toggle-btn" data-tab="gear" onclick="showCombinedTab('gear')">Gear List</button>
+    </div>
   </div>
 
   <!-- Combined Layouts Container -->
@@ -3544,12 +3703,16 @@
           <div class="slider-toggle d-inline-flex">
             <button type="button" class="slider-toggle-btn" id="resetPositionsBtn" onclick="resetCombinedPositions()">Reset</button>
             <button type="button" class="slider-toggle-btn" id="manualAdjustBtn" onclick="toggleManualAdjust()">Manual Adjust</button>
+            <button type="button" class="slider-toggle-btn active" id="combinedSnapBtn" aria-pressed="true" title="Line a screen up with the ones near it while you drag it" onclick="toggleCombinedSnap()">Snap</button>
           </div>
-          <!-- Zoom Controls (slider-toggle style to match Reset/Manual Adjust) -->
-          <div class="slider-toggle d-inline-flex">
-            <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedZoom(-10)" title="Zoom Out">−</button>
-            <input type="number" id="combinedZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedZoom(parseInt(this.value))" title="Enter zoom percentage">
-            <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedZoom(10)" title="Zoom In">+</button>
+          <!-- Fit and Zoom Controls (slider-toggle style to match Reset/Manual Adjust) -->
+          <div class="combined-zoom-group combined-zoom-controls">
+            <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedStandardCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+            <div class="slider-toggle d-inline-flex">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedZoom(-10)" title="Zoom Out">−</button>
+              <input type="number" id="combinedZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedZoom(parseInt(this.value))" title="Enter zoom percentage">
+              <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedZoom(10)" title="Zoom In">+</button>
+            </div>
           </div>
         </div>
         <div id="combinedStandardCanvasWrapper" class="overflow-x-auto">
@@ -3593,6 +3756,17 @@
             <span class="toggle-label toggle-label-block">Share Distro</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedShareDistroBtn" onclick="toggleCombinedShareDistro()">Off</button>
           </div>
+          <div class="flex-noshrink combined-zoom-group">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="combined-zoom-controls">
+              <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedPowerCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+              <div class="slider-toggle">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', -10)" title="Zoom Out">−</button>
+                <input type="number" id="combinedPowerZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedPowerCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Power layout zoom percentage">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedPowerCanvas', 10)" title="Zoom In">+</button>
+              </div>
+            </div>
+          </div>
         </div>
         <div id="combinedPowerCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedPowerCanvas"></canvas>
@@ -3609,17 +3783,35 @@
         <span>Data Layout (Combined)<button class="layout-collapse-btn" onclick="toggleLayoutCollapse('combinedDataContainer')" id="combinedDataCollapseBtn" title="Minimize">▼</button></span>
       </div>
       <div class="layout-content" id="combinedDataContent">
-        <div id="combinedDataProcessorList" class="cdp-list"></div>
         <div class="layout-toggle-row">
+          <div class="flex-noshrink" id="combinedDataProcessorGroup" style="display:none;">
+            <label class="toggle-label toggle-label-block" for="combinedDataProcessorAll">Processor</label>
+            <div class="combined-processor-controls">
+              <select id="combinedDataProcessorAll" title="Applies to all selected screens"></select>
+              <div class="slider-toggle" id="combinedDataModeAll" style="display:none;">
+                <button type="button" class="slider-toggle-btn" id="combinedDataModeDirectBtn" title="Direct connection on all selected screens" onclick="setCombinedModeForAll('direct')">Dir</button>
+                <button type="button" class="slider-toggle-btn" id="combinedDataModeIndirectBtn" title="Distribution box on all selected screens" onclick="setCombinedModeForAll('indirect')">Ind</button>
+              </div>
+              <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataPerScreenBtn" aria-expanded="false" aria-controls="combinedDataProcessorList" title="Set the processor of each screen" onclick="toggleCombinedProcessorList()">Per Screen</button>
+            </div>
+          </div>
           <div class="flex-noshrink" id="combinedDataSelectModeRow" style="display:none;">
             <span class="toggle-label toggle-label-block">Select Mode</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataSelectModeBtn" aria-pressed="false" onclick="toggleCombinedSelectMode('combinedDataCanvas')">Off</button>
           </div>
           <div class="flex-noshrink">
+            <span class="toggle-label toggle-label-block">Draw Line</span>
+            <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataDrawBtn" aria-pressed="false" title="Draw a data line through the panels, across any screens" onclick="toggleCombinedDataDraw()">Off</button>
+          </div>
+          <div class="flex-noshrink" id="combinedDataNewLineGroup" style="display:none;">
+            <span class="toggle-label toggle-label-block">Next</span>
+            <button type="button" class="toggle-btn toggle-btn-standalone" title="Finish this data line and start another" onclick="newCombinedDataLine()">New Line</button>
+          </div>
+          <div class="flex-noshrink">
             <span class="toggle-label toggle-label-block">View</span>
             <div class="slider-toggle">
-              <button type="button" class="slider-toggle-btn active" id="combinedDataFrontViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('front')">Front View</button>
-              <button type="button" class="slider-toggle-btn" id="combinedDataRearViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('rear')">Rear View</button>
+              <button type="button" class="slider-toggle-btn active" id="combinedDataFrontViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('front')">Front</button>
+              <button type="button" class="slider-toggle-btn" id="combinedDataRearViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('rear')">Rear</button>
             </div>
           </div>
           <div class="flex-noshrink">
@@ -3630,18 +3822,31 @@
             </div>
           </div>
           <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Data Labels</span>
+            <span class="toggle-label toggle-label-block">Port Labels</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataLineLabelsBtn" title="Applies to all selected screens" onclick="toggleCombinedDataLineLabels()">Off</button>
           </div>
           <div class="flex-noshrink">
             <span class="toggle-label toggle-label-block">Unit Labels</span>
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataUnitLabelsBtn" title="Distribution box / processor label across each screen" onclick="toggleDataUnitLabels()">On</button>
           </div>
-          <div class="flex-noshrink">
+          <div class="flex-noshrink" id="combinedDataRedundancyGroup">
             <span class="toggle-label toggle-label-block">Data Redun.</span>
             <button type="button" class="toggle-btn toggle-btn-standalone active" id="combinedDataRedundancyBtn" title="Applies to all selected screens" onclick="toggleCombinedDataRedundancy()">On</button>
           </div>
+          <div class="flex-noshrink combined-zoom-group">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="combined-zoom-controls">
+              <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedDataCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+              <div class="slider-toggle">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', -10)" title="Zoom Out">−</button>
+                <input type="number" id="combinedDataZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedDataCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Data layout zoom percentage">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedDataCanvas', 10)" title="Zoom In">+</button>
+              </div>
+            </div>
+          </div>
         </div>
+        <div id="combinedDataProcessorList" class="cdp-list"></div>
+        <div id="combinedDrawInfo" class="combined-draw-info" aria-live="polite" style="display:none;"></div>
         <div id="combinedDataCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedDataCanvas"></canvas>
         </div>
@@ -3656,6 +3861,19 @@
         <span>Structure Layout (Combined)<button class="layout-collapse-btn" onclick="toggleLayoutCollapse('combinedStructureContainer')" id="combinedStructureCollapseBtn" title="Minimize">▼</button></span>
       </div>
       <div class="layout-content" id="combinedStructureContent">
+        <div class="layout-toggle-row">
+          <div class="flex-noshrink combined-zoom-group">
+            <span class="toggle-label toggle-label-block">Zoom</span>
+            <div class="combined-zoom-controls">
+              <button type="button" class="combined-fit-btn" onclick="fitCombinedLayoutZoom('combinedStructureCanvas')" title="Fit all screens in view" aria-label="Fit all screens in view"><span class="material-symbols-outlined">crop_free</span></button>
+              <div class="slider-toggle">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', -10)" title="Zoom Out">−</button>
+                <input type="number" id="combinedStructureZoomInput" value="100" min="50" max="200" step="10" onchange="setCombinedLayoutZoom('combinedStructureCanvas', parseInt(this.value))" title="Enter zoom percentage" aria-label="Structure layout zoom percentage">
+                <button type="button" class="slider-toggle-btn combined-zoom-btn-plus" onclick="adjustCombinedLayoutZoom('combinedStructureCanvas', 10)" title="Zoom In">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div id="combinedStructureCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedStructureCanvas"></canvas>
         </div>
@@ -3673,14 +3891,16 @@
     <div class="layout-content" id="combinedCablingContent">
       <!-- Source feeds are project-wide, one per processor, and edited here. Everything
            else in this diagram comes from each screen's own Cable tab settings. -->
-      <div class="cable-unit-row">
-        <span class="toggle-label">Cable Units</span>
-        <div class="slider-toggle">
-          <button type="button" class="slider-toggle-btn active" id="combinedCableUnitFtBtn" onclick="setCableUnit('ft')">Feet</button>
-          <button type="button" class="slider-toggle-btn" id="combinedCableUnitMBtn" onclick="setCableUnit('m')">Meters</button>
+      <div class="combined-cabling-top">
+        <div class="flex-noshrink">
+          <span class="toggle-label toggle-label-block">Cable Units</span>
+          <div class="slider-toggle">
+            <button type="button" class="slider-toggle-btn active" id="combinedCableUnitFtBtn" onclick="setCableUnit('ft')">Feet</button>
+            <button type="button" class="slider-toggle-btn" id="combinedCableUnitMBtn" onclick="setCableUnit('m')">Meters</button>
+          </div>
         </div>
+        <div id="combinedSourceFeeds" class="source-feed-list"></div>
       </div>
-      <div id="combinedSourceFeeds" class="source-feed-list"></div>
       <div id="combinedScreenCabling" class="screen-cable-list"></div>
       <div class="combined-hint-box">Cable drop side, power in and box positions are set in each screen&rsquo;s Cable tab</div>
 
@@ -3774,7 +3994,8 @@
         <label class="mb-8">
           <span>Canvas Size</span>
           <select id="canvasSize" style="display: none;">
-            <option value="4K_UHD" selected="">4K UHD (3840x2160)</option>
+            <option value="auto" selected="">Auto (fit screens)</option>
+            <option value="4K_UHD">4K UHD (3840x2160)</option>
             <option value="4K_DCI">4K DCI (4096x2160)</option>
             <option value="8K_UHD">8K UHD (7680x4320)</option>
             <option value="8K_DCI">8K DCI (8192x4320)</option>
@@ -3782,7 +4003,8 @@
             <option value="custom">Custom</option>
           </select>
           <div class="toggle-group size-preset-group canvas-size-presets" data-target="canvasSize">
-            <button type="button" class="toggle-btn active" data-size="4K_UHD" onclick="setCanvasSizePreset('canvasSize','4K_UHD')">UHD</button>
+            <button type="button" class="toggle-btn active" data-size="auto" onclick="setCanvasSizePreset('canvasSize','auto')">Auto</button>
+            <button type="button" class="toggle-btn" data-size="4K_UHD" onclick="setCanvasSizePreset('canvasSize','4K_UHD')">UHD</button>
             <button type="button" class="toggle-btn" data-size="4K_DCI" onclick="setCanvasSizePreset('canvasSize','4K_DCI')">DCI</button>
             <button type="button" class="toggle-btn" data-size="8K_UHD" onclick="setCanvasSizePreset('canvasSize','8K_UHD')">8K</button>
             <button type="button" class="toggle-btn" data-size="8K_DCI" onclick="setCanvasSizePreset('canvasSize','8K_DCI')">8K DCI</button>
@@ -3884,7 +4106,8 @@
         <div class="canvas-toolbar-group toolbar-canvas-size">
           <span class="canvas-toolbar-label">Canvas Size</span>
           <select id="rasterToolbarCanvasSize" class="min-w-140" style="display: none;">
-            <option value="4K_UHD" selected="">4K UHD (3840x2160)</option>
+            <option value="auto" selected="">Auto (fit screens)</option>
+            <option value="4K_UHD">4K UHD (3840x2160)</option>
             <option value="4K_DCI">4K DCI (4096x2160)</option>
             <option value="8K_UHD">8K UHD (7680x4320)</option>
             <option value="8K_DCI">8K DCI (8192x4320)</option>
@@ -3892,7 +4115,8 @@
             <option value="custom">Custom</option>
           </select>
           <div class="toggle-group size-preset-group raster-size-presets" data-target="rasterToolbarCanvasSize">
-            <button type="button" class="toggle-btn active" data-size="4K_UHD" onclick="setCanvasSizePreset('rasterToolbarCanvasSize','4K_UHD')">UHD</button>
+            <button type="button" class="toggle-btn active" data-size="auto" onclick="setCanvasSizePreset('rasterToolbarCanvasSize','auto')">Auto</button>
+            <button type="button" class="toggle-btn" data-size="4K_UHD" onclick="setCanvasSizePreset('rasterToolbarCanvasSize','4K_UHD')">UHD</button>
             <button type="button" class="toggle-btn" data-size="4K_DCI" onclick="setCanvasSizePreset('rasterToolbarCanvasSize','4K_DCI')">DCI</button>
             <button type="button" class="toggle-btn" data-size="8K_UHD" onclick="setCanvasSizePreset('rasterToolbarCanvasSize','8K_UHD')">8K</button>
             <button type="button" class="toggle-btn" data-size="8K_DCI" onclick="setCanvasSizePreset('rasterToolbarCanvasSize','8K_DCI')">8K DCI</button>
@@ -3951,7 +4175,7 @@
         </div>
         <div class="canvas-toolbar-group">
           <span class="canvas-toolbar-label">&nbsp;</span>
-          <button type="button" class="toggle-btn" id="canvasDataLabelsBtn" onclick="toggleCanvasDataLabels()">Data Labels</button>
+          <button type="button" class="toggle-btn" id="canvasDataLabelsBtn" onclick="toggleCanvasDataLabels()">Port Labels</button>
         </div>
         <div class="toolbar-break toolbar-break-always"></div>
         <div class="canvas-toolbar-group toolbar-format" style="display:none;">
@@ -4051,6 +4275,23 @@
           <span>Pixels High (res_y)</span>
           <input type="number" id="rasterCpResY" placeholder="e.g., 176" min="1">
         </label>
+        <div class="cp-toggle-row">
+          <label class="cp-toggle-label">Has Half Panel</label>
+          <label class="cp-mini-toggle">
+            <input type="checkbox" id="rasterCpHasHalf" onchange="setRasterCustomPanelHalf(this.checked)">
+            <span class="cp-mini-toggle-slider"></span>
+          </label>
+        </div>
+        <div id="rasterCpHalfField" style="display: none;">
+          <label class="mb-12">
+            <span>Half Panel Pixels Wide</span>
+            <input type="number" id="rasterCpHalfResX" placeholder="e.g., 176" min="1">
+          </label>
+          <label class="mb-12">
+            <span>Half Panel Pixels High</span>
+            <input type="number" id="rasterCpHalfResY" placeholder="e.g., 88" min="1">
+          </label>
+        </div>
         <button class="raster-save-panel-btn" onclick="saveRasterCustomPanel()">Save Panel</button>
       </div>
     </div>
@@ -4066,6 +4307,7 @@
 <script defer src="core/modals.js"></script>
 <script defer src="core/utils.js"></script>
 <script defer src="core/phase-balance.js"></script>
+<script defer src="core/joined-runs.js"></script>
 <script defer src="core/update.js"></script>
 <script defer src="core/release-notes.js"></script>
 <script defer src="core/supabase.js"></script>
@@ -4123,6 +4365,8 @@
 <script defer src="nav/canvas.js"></script>
 <script defer src="nav/raster.js"></script>
 <script defer src="nav/combined.js"></script>
+<script defer src="nav/combined-blocks.js"></script>
+<script defer src="interact/combined-data-draw.js"></script>
 <script defer src="nav/navigation.js"></script>
 <script defer src="nav/welcome.js"></script>
 
@@ -4133,6 +4377,7 @@
 <script defer src="export/resolume.js"></script>
 <script defer src="export/pdfLayoutEngine.js"></script>
 <script defer src="export/pdf.js"></script>
+<script defer src="export/pdf-blocks.js"></script>
 <script defer src="export/pdf-preview.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -4152,8 +4397,8 @@
 
 <script>
 // ==================== APP VERSION & UPDATE CHECK ====================
-const APP_VERSION = '2.11.256';
-const APP_CHANGELOG = 'Give columns whose top panels sit on different rows their own 1W bumpers';
+const APP_VERSION = '2.11.313';
+const APP_CHANGELOG = 'Add wide-desktop sidebar layouts, tidy Combined view and draw layout labels as tags';
 console.log('JavaScript loaded - v' + APP_VERSION);
 
 // Global unit settings
@@ -4308,6 +4553,8 @@ const bumperWeights = {
 let screens = {};
 let currentScreenId = 'screen_1';
 let screenIdCounter = 1;
+let combinedBlocks = []; // Combined view tabs, in tab order: { id, name, selected: Set of screen ids } (nav/combined-blocks.js)
+let currentCombinedBlockId = null;
 let screenOrder = []; // User's drag-reordered screen order; empty = fall back to numeric screen_N order
 let isLoadingScreenData = false; // Flag to prevent resetCalculator during screen loading
 let isBorrowingScreenData = false; // Flag: loadScreenData is standing up another screen's state, not switching to it

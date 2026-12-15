@@ -338,6 +338,10 @@ function toggleShowArrows() {
   if(!showArrowsEnabled && dataFlipEnabled) {
     dataFlipEnabled = false;
     if(flipBtn) flipBtn.classList.remove('active');
+    if(screens[currentScreenId]) {
+      screens[currentScreenId].data.dataFlip = false;
+      shareOnDataLines(currentScreenId, 'dataFlip');
+    }
   }
   calculate();
 }
@@ -349,6 +353,7 @@ function toggleDataFlip() {
   document.getElementById('dataFlipBtn').classList.toggle('active', dataFlipEnabled);
   if(screens[currentScreenId]) {
     screens[currentScreenId].data.dataFlip = dataFlipEnabled;
+    shareOnDataLines(currentScreenId, 'dataFlip');
   }
   calculate();
 }
@@ -386,8 +391,9 @@ function toggleRedundancy() {
   document.getElementById('redundancyBtn').classList.toggle('active', redundancyEnabled);
   if(screens[currentScreenId]) {
     screens[currentScreenId].data.redundancy = redundancyEnabled;
+    shareOnDataLines(currentScreenId, 'redundancy');
   }
-  calculate();
+  recalculateCombinedScreens(Object.keys(screens)); // ports, processors and boxes are shared by the whole show
 }
 
 // Processor Redundancy toggle
@@ -1081,6 +1087,7 @@ function syncCB5RowKeys() {
   customSocaAssignments = rebaseCB5RowKeys(customSocaAssignments, from, to);
   customDataLineAssignments = rebaseCB5RowKeys(customDataLineAssignments, from, to);
   customDataDestinations = rebaseCB5RowKeys(customDataDestinations, from, to);
+  rebaseJoinedRuns(currentScreenId, from, to);
   if(typeof screens !== 'undefined' && screens[currentScreenId]) {
     const data = screens[currentScreenId].data;
     if(data.freeDataPaths && !isFreeScreen(data)) data.freeDataPaths = rebaseDataPathKeys(data.freeDataPaths, coll => rebaseCB5RowKeys(coll, from, to));

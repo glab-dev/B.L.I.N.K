@@ -22,11 +22,13 @@ test.describe('Dimensions - Panel Mode', () => {
     await dimensions.setPanelCount(10, 10);
 
     // Verify results appear with dimension info
+    await AppHelpers.openLayoutTab(page, 'specs');
     const results = page.locator('#results');
     await expect(results).toBeVisible();
     await expect(results).toContainText('10 × 10 panels');
 
     // Verify canvas renders
+    await AppHelpers.openLayoutTab(page, 'standard');
     const standardCanvas = page.locator('#standardCanvas');
     await expect(standardCanvas).toBeVisible();
 

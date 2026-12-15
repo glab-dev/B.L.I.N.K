@@ -177,6 +177,7 @@ function buildCurrentConfig() {
           canvasSize: cd.canvasSize || '4K_UHD',
           customCanvasWidth: cd.customCanvasWidth || 3840,
           customCanvasHeight: cd.customCanvasHeight || 2160,
+          splitMade: cd.splitMade === true,
           screenVisibility: cd.screenVisibility || {},
           zoom: (typeof cd.zoom === 'number') ? cd.zoom : 1.0,
           panX: (typeof cd.panX === 'number') ? cd.panX : 0,
@@ -274,7 +275,7 @@ async function saveConfiguration() {
     description: 'LED Config Files',
     accept: { 'application/json': ['.blinkled', '.led', '.ledconfig'] }
   });
-  if(saved) showAlert(`Configuration "${configName}" saved successfully!`);
+  if(saved === true) showAlert(`Configuration "${configName}" saved successfully!`);
 }
 
 // Quick Save: save the project into the app (localStorage + cloud when signed in)
@@ -299,8 +300,7 @@ async function quickSaveToApp() {
   if(signedIn) {
     showAlert(`"${name}" saved to your account — available on all your devices. Open it from Recent.`, 'Saved');
   } else {
-    const wantsSignIn = await showConfirm(`"${name}" was saved on this device only. Sign in to sync it across all your devices?`, 'Saved Locally');
-    if(wantsSignIn && typeof openAuthModal === 'function') openAuthModal('signin');
+    showAlert(`"${name}" saved on this device. Open it from Recent.`, 'Saved');
   }
 }
 
@@ -422,9 +422,10 @@ function newProject() {
       // A new project starts its own history
       resetHistory();
 
-      // Clear the Combined arrangement (resetCombinedPositions also clears the
-      // ledcalc_combined_positions localStorage key)
-      if(typeof combinedSelectedScreens !== 'undefined') combinedSelectedScreens.clear();
+      // Clear the Combined arrangement
+      combinedZoomByBlock = {};
+      resetCombinedBlocks();
+      applyJoinedRunsSaveState(null);
       if(typeof resetCombinedPositions === 'function') resetCombinedPositions();
       if(typeof initCombinedView === 'function') initCombinedView();
       if(typeof initGearView === 'function') initGearView();
@@ -627,6 +628,7 @@ function applyConfiguration(config, fileNameOverride, opts) {
               canvasSize: sd.canvasSize || '4K_UHD',
               customCanvasWidth: parseInt(sd.customCanvasWidth) || 3840,
               customCanvasHeight: parseInt(sd.customCanvasHeight) || 2160,
+              splitMade: sd.splitMade === true,
               screenVisibility: (typeof sd.screenVisibility === 'object' && sd.screenVisibility) ? sd.screenVisibility : {},
               zoom: (typeof sd.zoom === 'number') ? sd.zoom : 1.0,
               panX: (typeof sd.panX === 'number') ? sd.panX : 0,
@@ -674,7 +676,9 @@ function applyConfiguration(config, fileNameOverride, opts) {
       if(valid) {
         screens[sid].data.split = {
           cols: split.cols.slice(), rows: split.rows.slice(),
-          parts: split.parts.map(p => ({ canvasId: p.canvasId, x: p.x, y: p.y }))
+          parts: split.parts.map(p => ({ canvasId: p.canvasId, x: p.x, y: p.y })),
+          limitW: (typeof split.limitW === 'number' && split.limitW > 0) ? split.limitW : undefined,
+          limitH: (typeof split.limitH === 'number' && split.limitH > 0) ? split.limitH : undefined
         };
       } else {
         delete screens[sid].data.split;
@@ -784,6 +788,12 @@ function applyConfiguration(config, fileNameOverride, opts) {
     document.getElementById('unitImperial')?.classList.toggle('active', isImperial);
     document.getElementById('unitMetric')?.classList.toggle('active', !isImperial);
 
+    // Restore the Combined view's blocks and arrangement; a file with none opens with an
+    // empty Block 1. Before the tabs, which are grouped by block, and before any screen is
+    // calculated, since the data ports are numbered block by block.
+    if(!quiet) combinedZoomByBlock = {};
+    applyCombinedViewSaveState(config.combinedView);
+
     // Rebuild screen tabs using the proper render function
     renderScreenTabs();
 
@@ -798,19 +808,24 @@ function applyConfiguration(config, fileNameOverride, opts) {
     if(!quiet) resetHistory();
     selectedPanels.clear();
 
-    // Recalculate current screen
-    calculate();
-
-    // Calculate ALL other screens so their calculatedData is populated
-    // (fixes gear list showing empty data for non-active screens)
     const originalScreenId = currentScreenId;
-    const allScreenIds = Object.keys(screens);
-    for (const screenId of allScreenIds) {
-      if (screenId === originalScreenId) continue;
-      saveCurrentScreenData();
-      currentScreenId = screenId;
-      loadScreenData(screenId);
+    isBulkRecalculating = true;
+    try {
+      // Recalculate current screen
       calculate();
+
+      // Calculate ALL other screens so their calculatedData is populated
+      // (fixes gear list showing empty data for non-active screens)
+      const allScreenIds = Object.keys(screens);
+      for (const screenId of allScreenIds) {
+        if (screenId === originalScreenId) continue;
+        saveCurrentScreenData();
+        currentScreenId = screenId;
+        loadScreenData(screenId);
+        calculate();
+      }
+    } finally {
+      isBulkRecalculating = false;
     }
     // Restore original screen
     saveCurrentScreenData();
@@ -835,16 +850,7 @@ function applyConfiguration(config, fileNameOverride, opts) {
     // Ensure visible screens toggles are updated after all screens are loaded
     setTimeout(function() {
       // Refresh Combined view if it's currently visible
-      if(typeof initCombinedView === 'function') {
-        // Restore the saved arrangement; files written before this existed simply
-        // reset the selection as they always did.
-        if(config.combinedView && typeof applyCombinedViewSaveState === 'function') {
-          applyCombinedViewSaveState(config.combinedView);
-        } else {
-          combinedSelectedScreens.clear(); // Reset selection for new project
-        }
-        initCombinedView();
-      }
+      if(typeof initCombinedView === 'function') initCombinedView();
       // Reset gear tab selection for new project
       if(typeof gearSelectedScreens !== 'undefined') {
         gearSelectedScreens.clear();

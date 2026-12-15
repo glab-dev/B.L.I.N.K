@@ -137,9 +137,9 @@ function renderRasterScreenTable() {
       html += '<td data-label="Rows"><input type="number" class="raster-input raster-num" value="' + rows + '" title="Drawn screen — edit it in Draw" readonly></td>';
     } else {
       html += '<td data-label="Cols"><input type="number" class="raster-input raster-num" ' + (cols ? 'value="' + cols + '"' : '') + ' placeholder="0" min="0" ' +
-              'oninput="updateRasterScreenDim(\'' + safeId + '\', \'panelsWide\', this.value)"></td>';
+              'onchange="updateRasterScreenDim(\'' + safeId + '\', \'panelsWide\', this.value)"></td>';
       html += '<td data-label="Rows"><input type="number" class="raster-input raster-num" ' + (rows ? 'value="' + rows + '"' : '') + ' placeholder="0" min="0" ' +
-              'oninput="updateRasterScreenDim(\'' + safeId + '\', \'panelsHigh\', this.value)"></td>';
+              'onchange="updateRasterScreenDim(\'' + safeId + '\', \'panelsHigh\', this.value)"></td>';
     }
 
     // Offset X / Y — a split screen has one per part, in its part rows below
@@ -376,6 +376,7 @@ function resetRasterScreenLayouts(screenId) {
   data.customSocaAssignments = new Map();
   data.customDataLineAssignments = new Map();
   data.customDataDestinations = new Map();
+  removeScreenFromJoinedRuns(screenId);
 
   // Typed limits belong to the old panel - fall back to the new panel's suggestions
   data.maxPanelsPerCircuit = '';
@@ -451,7 +452,9 @@ function updateRasterScreenDim(screenId, field, value) {
   // A taller or shorter wall moves the CB5 half rows below it, and their row-keyed data
   // with them. The current screen's keys live in the globals: re-keyed once its input is set.
   if(screenId !== currentScreenId) {
-    rebaseCB5StateKeys(dimData, fromLayout, cb5RowLayout(getCB5HalfRows(dimData, dimPanelType), Math.max(1, parseInt(dimData.panelsHigh) || 1)));
+    const toLayout = cb5RowLayout(getCB5HalfRows(dimData, dimPanelType), Math.max(1, parseInt(dimData.panelsHigh) || 1));
+    rebaseCB5StateKeys(dimData, fromLayout, toLayout);
+    rebaseJoinedRuns(screenId, fromLayout, toLayout);
   }
 
   // Cols/Rows are panel counts - re-derive the wall size so it can't outvote them later
@@ -464,10 +467,21 @@ function updateRasterScreenDim(screenId, field, value) {
     syncCB5RowKeys();
   }
 
-  // Update canvas immediately, debounce table re-render to avoid losing focus
+  // Cols / Rows apply once committed (Enter / Done / leaving the box), so the canvas never
+  // redraws at a half-typed size
   showCanvasView();
+  renderRasterTableWhenIdle();
+}
+
+// Re-render the screen table once focus has left it. Number boxes commit as the user taps
+// the next box, and a re-render then would take focus (and the keyboard) away from it.
+function renderRasterTableWhenIdle() {
   clearTimeout(_rasterDimTimer);
-  _rasterDimTimer = setTimeout(function() { renderRasterScreenTable(); }, 500);
+  _rasterDimTimer = setTimeout(function renderWhenIdle() {
+    var table = document.getElementById('rasterScreenTable');
+    if(table && table.contains(document.activeElement)) { _rasterDimTimer = setTimeout(renderWhenIdle, 500); return; }
+    renderRasterScreenTable();
+  }, 500);
 }
 
 function updateRasterScreenPos(screenId, field, value) {
@@ -503,8 +517,7 @@ function updateRasterSplitSize(screenId, axis, index, value) {
   // The parts' data lines and processors move with the split
   if(typeof invalidateDataPortPlan === 'function') invalidateDataPortPlan();
   calculate();
-  clearTimeout(_rasterDimTimer);
-  _rasterDimTimer = setTimeout(function() { renderRasterScreenTable(); }, 500);
+  renderRasterTableWhenIdle();
 }
 
 // Move one part of a split screen on its own canvas
@@ -539,7 +552,9 @@ function toggleRasterHalfRow(screenId) {
     var fullRows = Math.max(1, parseInt(screen.data.panelsHigh) || 1);
     var from = cb5RowLayout(getCB5HalfRows(screen.data, panelType), fullRows);
     screen.data.addCB5HalfRow = !screen.data.addCB5HalfRow;
-    rebaseCB5StateKeys(screen.data, from, cb5RowLayout(getCB5HalfRows(screen.data, panelType), fullRows));
+    const to = cb5RowLayout(getCB5HalfRows(screen.data, panelType), fullRows);
+    rebaseCB5StateKeys(screen.data, from, to);
+    rebaseJoinedRuns(screenId, from, to);
   }
 
   showCanvasView();
@@ -563,33 +578,33 @@ function toggleRasterScreenVisible(screenId) {
       d.screenVisibility[screenId] = turnOn;
     });
     screens[screenId].visible = turnOn && split.parts.some(function(part) { return part.canvasId === currentCanvasId; });
+    // Each canvas feeds its own processor, so the screen's data lines move with it
+    invalidateDataPortPlan();
+    calculate();
     renderRasterScreenTable();
     showCanvasView();
     return;
   }
 
-  screens[screenId].visible = !screens[screenId].visible;
-
   // Update current canvas's visibility tracking
   if(typeof currentCanvasId !== 'undefined' && currentCanvasId && typeof canvases !== 'undefined' && canvases[currentCanvasId]) {
-    if(!canvases[currentCanvasId].data.screenVisibility) {
-      canvases[currentCanvasId].data.screenVisibility = {};
+    if(!screens[screenId].visible) {
+      // Turning ON puts it on this canvas only (exclusive assignment), and on this canvas's processor
+      moveScreenToCanvas(screenId, currentCanvasId);
+    } else {
+      screens[screenId].visible = false;
+      if(!canvases[currentCanvasId].data.screenVisibility) {
+        canvases[currentCanvasId].data.screenVisibility = {};
+      }
+      canvases[currentCanvasId].data.screenVisibility[screenId] = false;
     }
-    canvases[currentCanvasId].data.screenVisibility[screenId] = screens[screenId].visible;
-
-    // If turning ON, turn it OFF in all other canvases (exclusive assignment)
-    if(screens[screenId].visible) {
-      Object.keys(canvases).forEach(function(canvasId) {
-        if(canvasId !== currentCanvasId) {
-          if(!canvases[canvasId].data.screenVisibility) {
-            canvases[canvasId].data.screenVisibility = {};
-          }
-          canvases[canvasId].data.screenVisibility[screenId] = false;
-        }
-      });
-    }
+  } else {
+    screens[screenId].visible = !screens[screenId].visible;
   }
 
+  // Each canvas feeds its own processor, so the screen's data lines move with it
+  invalidateDataPortPlan();
+  calculate();
   renderRasterScreenTable();
   showCanvasView();
 }
@@ -738,9 +753,25 @@ function openRasterCustomPanelModal(returnScreenId) {
   document.getElementById('rasterCpModel').value = '';
   document.getElementById('rasterCpResX').value = '';
   document.getElementById('rasterCpResY').value = '';
+  document.getElementById('rasterCpHasHalf').checked = false;
+  document.getElementById('rasterCpHalfResX').value = '';
+  document.getElementById('rasterCpHalfResY').value = '';
+  setRasterCustomPanelHalf(false);
 
   modal.classList.add('active');
   document.body.style.overflow = 'hidden';
+}
+
+// Half panel pixels start at half the full panel's; anything already typed is kept.
+function setRasterCustomPanelHalf(hasHalf) {
+  document.getElementById('rasterCpHalfField').style.display = hasHalf ? '' : 'none';
+  if(!hasHalf) return;
+  var halfXEl = document.getElementById('rasterCpHalfResX');
+  var resX = parseInt(document.getElementById('rasterCpResX').value);
+  if(halfXEl.value === '' && resX) halfXEl.value = resX;
+  var halfEl = document.getElementById('rasterCpHalfResY');
+  var resY = parseInt(document.getElementById('rasterCpResY').value);
+  if(halfEl.value === '' && resY) halfEl.value = Math.round(resY / 2);
 }
 
 function closeRasterCustomPanelModal() {
@@ -763,6 +794,17 @@ async function saveRasterCustomPanel() {
   }
   if(!resX || !resY || resX <= 0 || resY <= 0) {
     await showAlert('Please enter valid pixel dimensions.');
+    return;
+  }
+  var hasHalf = document.getElementById('rasterCpHasHalf').checked;
+  var halfResX = parseInt(document.getElementById('rasterCpHalfResX').value);
+  var halfResY = parseInt(document.getElementById('rasterCpHalfResY').value);
+  if(hasHalf && (!halfResX || halfResX <= 0 || !halfResY || halfResY <= 0)) {
+    await showAlert('Please enter the half panel pixels wide and high.');
+    return;
+  }
+  if(hasHalf && halfResX !== resX &&
+     !(await showConfirm('The half panel is ' + halfResX + ' px wide but the full panel is ' + resX + ' px. A half panel is normally the same width as the full panel. Save anyway?', 'Check Half Panel Width'))) {
     return;
   }
 
@@ -801,7 +843,9 @@ async function saveRasterCustomPanel() {
     uses_bumpers: true,
     is_floor_panel: false,
     raster_created: true,
-    custom: true
+    custom: true,
+    // Raster panels carry pixels only; sizes, power and weight are added later in Complex
+    half_spec: hasHalf ? { height_m: null, res_x: halfResX, res_y: halfResY, weight_kg: null, power_max_w: null, power_avg_w: null } : null
   };
 
   // Save to localStorage
@@ -870,6 +914,8 @@ function syncToolbarFromCanvasOptions() {
       var tbH = document.getElementById('rasterToolbarCustomH');
       if(tbW && coW) tbW.value = coW.value;
       if(tbH && coH) tbH.value = coH.value;
+      if(tbW && coW) tbW.classList.toggle('canvas-size-prefilled', coW.classList.contains('canvas-size-prefilled'));
+      if(tbH && coH) tbH.classList.toggle('canvas-size-prefilled', coH.classList.contains('canvas-size-prefilled'));
     }
     syncSizePresetButtons('rasterToolbarCanvasSize');
   }
@@ -952,20 +998,20 @@ function initRasterToolbarListeners() {
   var tbCustomW = document.getElementById('rasterToolbarCustomW');
   var tbCustomH = document.getElementById('rasterToolbarCustomH');
   if(tbCustomW) {
-    tbCustomW.addEventListener('input', function() {
+    tbCustomW.addEventListener('change', function() {
       var co = document.getElementById('customCanvasWidth');
       if(co) {
         co.value = this.value;
-        co.dispatchEvent(new Event('input'));
+        co.dispatchEvent(new Event('change'));
       }
     });
   }
   if(tbCustomH) {
-    tbCustomH.addEventListener('input', function() {
+    tbCustomH.addEventListener('change', function() {
       var co = document.getElementById('customCanvasHeight');
       if(co) {
         co.value = this.value;
-        co.dispatchEvent(new Event('input'));
+        co.dispatchEvent(new Event('change'));
       }
     });
   }
@@ -1021,319 +1067,3 @@ function syncRasterToolbarPosition() {
 }
 
 let rasterToolbarInitialized = false;
-
-// ==================== RASTER SAVE/LOAD ====================
-// Save and load .blinkrast files (independent of .blinkled config files).
-// Format: JSON with type:"raster", containing only raster-relevant data.
-
-async function saveRasterFile() {
-  var filenameInput = document.getElementById('rasterToolbarFilename');
-  var baseName = (filenameInput ? filenameInput.value.trim() : '') || 'LED_Raster';
-  // Clean invalid filename characters
-  baseName = baseName.replace(/[<>:"/\\|?*]/g, '_');
-
-  // Save current canvas data so canvases{} is up to date
-  if(typeof saveCurrentCanvasData === 'function') saveCurrentCanvasData();
-
-  // Collect canvas settings from current state
-  var canvasSizeEl = document.getElementById('canvasSize');
-  var canvasSettings = {
-    canvasSize: canvasSizeEl ? canvasSizeEl.value : '4K_UHD',
-    customCanvasWidth: parseInt(document.getElementById('customCanvasWidth')?.value) || null,
-    customCanvasHeight: parseInt(document.getElementById('customCanvasHeight')?.value) || null,
-    snapMode: typeof snapModeEnabled !== 'undefined' ? snapModeEnabled : true,
-    arrowKeyIncrement: parseInt(document.getElementById('arrowKeyIncrement')?.value) || 10
-  };
-
-  // Build screens data (raster-relevant fields only)
-  var screensData = {};
-  var referencedCustomPanels = {};
-  Object.keys(screens).forEach(function(screenId) {
-    var screen = screens[screenId];
-    var data = screen.data || {};
-
-    // Track custom panel references for embedding
-    var panelType = data.panelType || 'BP2_V2';
-    if(typeof customPanels !== 'undefined' && customPanels[panelType]) {
-      referencedCustomPanels[panelType] = customPanels[panelType];
-    }
-
-    // Convert deletedPanels Set to Array
-    var deletedArr = [];
-    if(data.deletedPanels instanceof Set) {
-      deletedArr = Array.from(data.deletedPanels);
-    } else if(Array.isArray(data.deletedPanels)) {
-      deletedArr = data.deletedPanels;
-    }
-
-    screensData[screenId] = {
-      name: screen.name || 'Screen',
-      color: screen.color || '#808080',
-      color2: screen.color2 || '#606060',
-      visible: screen.visible !== false,
-      showName: screen.showName !== false,
-      showCoordinates: screen.showCoordinates !== false,
-      showPixelDimensions: screen.showPixelDimensions !== false,
-      showCrosshair: screen.showCrosshair !== false,
-      data: {
-        panelType: panelType,
-        panelsWide: data.panelsWide || 0,
-        panelsHigh: data.panelsHigh || 0,
-        canvasX: data.canvasX || 0,
-        canvasY: data.canvasY || 0,
-        addCB5HalfRow: data.addCB5HalfRow || false,
-        cb5HalfRowPosition: data.cb5HalfRowPosition || 'below',
-        cb5HalfRowsAbove: data.cb5HalfRowsAbove || 1,
-        cb5HalfRowsBelow: data.cb5HalfRowsBelow || 1,
-        deletedPanels: deletedArr,
-        // A drawn screen's panels (layouts/free.js)
-        layoutMode: data.layoutMode,
-        freeCell_mm: data.freeCell_mm,
-        freePanels: data.freePanels
-      }
-    };
-  });
-
-  // Build canvases data
-  var canvasesData = {};
-  if(typeof canvases !== 'undefined') {
-    Object.keys(canvases).forEach(function(canvasId) {
-      var c = canvases[canvasId];
-      canvasesData[canvasId] = {
-        id: c.id,
-        name: c.name,
-        data: {
-          canvasSize: c.data.canvasSize || '4K_UHD',
-          customCanvasWidth: c.data.customCanvasWidth || 3840,
-          customCanvasHeight: c.data.customCanvasHeight || 2160,
-          screenVisibility: c.data.screenVisibility || {},
-          titleBlock: (typeof tbCloneState === 'function') ? tbCloneState(c.data.titleBlock) : undefined
-        }
-      };
-    });
-  }
-
-  var config = {
-    type: 'raster',
-    version: '1.0',
-    timestamp: new Date().toISOString(),
-    name: baseName,
-    canvasSettings: canvasSettings,
-    screens: screensData,
-    screenIdCounter: typeof screenIdCounter !== 'undefined' ? screenIdCounter : Object.keys(screens).length,
-    canvases: canvasesData,
-    currentCanvasId: typeof currentCanvasId !== 'undefined' ? currentCanvasId : null,
-    canvasIdCounter: typeof canvasIdCounter !== 'undefined' ? canvasIdCounter : 1,
-    customPanels: referencedCustomPanels
-  };
-
-  var json = JSON.stringify(config, null, 2);
-  var fileName = baseName + '.blinkrast';
-  var blob = new Blob([json], { type: 'application/json' });
-
-  var saved = await saveBlobToDevice(blob, fileName, {
-    mimeType: 'application/json',
-    description: 'Raster Layout Files',
-    accept: { 'application/json': ['.blinkrast', '.raster'] }
-  });
-  if(saved) await showAlert('Raster layout "' + baseName + '" saved successfully!');
-}
-
-function loadRasterFile(event) {
-  var file = event.target.files[0];
-  if(!file) return;
-
-  if(file.size > 10 * 1024 * 1024) {
-    showAlert('Raster file is too large (max 10MB).');
-    event.target.value = '';
-    return;
-  }
-
-  var reader = new FileReader();
-  reader.onload = function(e) {
-    try {
-      var config = JSON.parse(e.target.result);
-      applyRasterFile(config);
-    } catch(err) {
-      showAlert('Error loading raster file: ' + err.message);
-      console.error('Raster load error:', err);
-    }
-    event.target.value = '';
-  };
-  reader.readAsText(file);
-}
-
-function applyRasterFile(config) {
-  // Validate file type
-  if(!config || config.type !== 'raster' || !config.version) {
-    throw new Error('Not a valid .blinkrast file');
-  }
-  if(typeof config.screens !== 'object' || config.screens === null || Array.isArray(config.screens)) {
-    throw new Error('Invalid screens data in raster file');
-  }
-
-  // --- Restore custom panels first (so panel types exist when screens reference them) ---
-  if(config.customPanels && typeof config.customPanels === 'object' && !Array.isArray(config.customPanels)) {
-    Object.keys(config.customPanels).forEach(function(key) {
-      if(!isSafeKey(key)) return;
-      // Only add if not already present
-      if(typeof customPanels !== 'undefined' && !customPanels[key]) {
-        customPanels[key] = config.customPanels[key];
-      }
-    });
-    // Persist to localStorage
-    if(typeof saveCustomPanels === 'function') {
-      saveCustomPanels();
-    } else if(typeof customPanels !== 'undefined') {
-      localStorage.setItem('ledcalc_custom_panels', JSON.stringify(customPanels));
-    }
-    // Update panel dropdowns
-    if(typeof updatePanelDropdowns === 'function') updatePanelDropdowns();
-  }
-
-  // --- Restore screens ---
-  var safeScreenIds = Object.keys(config.screens).filter(function(id) {
-    return /^screen_\d+$/.test(id);
-  });
-
-  if(safeScreenIds.length === 0) {
-    throw new Error('No valid screens found in raster file');
-  }
-
-  screens = {};
-  safeScreenIds.forEach(function(screenId) {
-    var saved = config.screens[screenId];
-    if(!saved || typeof saved !== 'object') return;
-
-    var screenName = (typeof saved.name === 'string') ? saved.name.substring(0, 50) : 'Screen';
-    var screenColor = isValidHexColor(saved.color) ? saved.color : '#808080';
-    var screenColor2 = isValidHexColor(saved.color2) ? saved.color2 : '#606060';
-
-    // Restore deletedPanels as Set
-    var deletedPanelsSet = new Set();
-    if(saved.data && Array.isArray(saved.data.deletedPanels)) {
-      deletedPanelsSet = new Set(saved.data.deletedPanels);
-    }
-
-    var data = (saved.data && typeof saved.data === 'object') ? saved.data : {};
-
-    screens[screenId] = {
-      id: screenId,
-      name: screenName,
-      color: screenColor,
-      color2: screenColor2,
-      visible: saved.visible !== false,
-      showName: saved.showName !== false,
-      showCoordinates: saved.showCoordinates !== false,
-      showPixelDimensions: saved.showPixelDimensions !== false,
-      showCrosshair: saved.showCrosshair !== false,
-      data: {
-        panelType: data.panelType || 'BP2_V2',
-        panelsWide: parseInt(data.panelsWide) || 0,
-        panelsHigh: parseInt(data.panelsHigh) || 0,
-        canvasX: parseInt(data.canvasX) || 0,
-        canvasY: parseInt(data.canvasY) || 0,
-        addCB5HalfRow: data.addCB5HalfRow || false,
-        cb5HalfRowPosition: (data.cb5HalfRowPosition === 'above' || data.cb5HalfRowPosition === 'both') ? data.cb5HalfRowPosition : 'below',
-        cb5HalfRowsAbove: Math.max(1, parseInt(data.cb5HalfRowsAbove) || 1),
-        cb5HalfRowsBelow: Math.max(1, parseInt(data.cb5HalfRowsBelow) || 1),
-        deletedPanels: deletedPanelsSet
-      },
-      calculatedData: {}
-    };
-    // A drawn screen keeps its panels, validated as a project file's are
-    if(data.layoutMode === 'free' && isValidFreeLayout(data.freeCell_mm, data.freePanels, getAllPanels())) {
-      screens[screenId].data.layoutMode = 'free';
-      screens[screenId].data.freeCell_mm = data.freeCell_mm;
-      screens[screenId].data.freePanels = data.freePanels.map(function(fp) { return { type: fp.type, gx: fp.gx, gy: fp.gy }; });
-    }
-  });
-
-  // Restore counters
-  screenIdCounter = (typeof config.screenIdCounter === 'number' && config.screenIdCounter > 0)
-    ? config.screenIdCounter : Object.keys(screens).length;
-  currentScreenId = safeScreenIds[0];
-  // .blinkrast carries no tab order, and screen ids are reused across projects, so a
-  // leftover screenOrder would silently reorder the screens just loaded.
-  screenOrder = [];
-
-  // --- Restore canvas settings ---
-  if(config.canvasSettings && typeof config.canvasSettings === 'object') {
-    var cs = config.canvasSettings;
-    var canvasSizeEl = document.getElementById('canvasSize');
-    if(canvasSizeEl && cs.canvasSize) canvasSizeEl.value = cs.canvasSize;
-    var cwEl = document.getElementById('customCanvasWidth');
-    var chEl = document.getElementById('customCanvasHeight');
-    if(cwEl && cs.customCanvasWidth) cwEl.value = cs.customCanvasWidth;
-    if(chEl && cs.customCanvasHeight) chEl.value = cs.customCanvasHeight;
-    if(typeof snapModeEnabled !== 'undefined') {
-      snapModeEnabled = cs.snapMode !== false;
-    }
-    var fineEl = document.getElementById('arrowKeyIncrement');
-    if(fineEl && cs.arrowKeyIncrement) fineEl.value = cs.arrowKeyIncrement;
-  }
-
-  // --- Restore canvases (tabs) ---
-  if(config.canvases && typeof config.canvases === 'object' && !Array.isArray(config.canvases)) {
-    var safeCanvasIds = Object.keys(config.canvases).filter(function(id) {
-      return /^canvas_\d+$/.test(id);
-    });
-    if(safeCanvasIds.length > 0) {
-      canvases = {};
-      safeCanvasIds.forEach(function(cid) {
-        var saved = config.canvases[cid];
-        if(!saved || typeof saved !== 'object') return;
-        canvases[cid] = {
-          id: cid,
-          name: (typeof saved.name === 'string') ? saved.name.substring(0, 50) : 'Canvas',
-          data: {
-            canvasSize: (saved.data && saved.data.canvasSize) || '4K_UHD',
-            customCanvasWidth: (saved.data && parseInt(saved.data.customCanvasWidth)) || 3840,
-            customCanvasHeight: (saved.data && parseInt(saved.data.customCanvasHeight)) || 2160,
-            screenVisibility: (saved.data && typeof saved.data.screenVisibility === 'object') ? saved.data.screenVisibility : {},
-            titleBlock: (typeof tbSanitizeState === 'function') ? tbSanitizeState(saved.data && saved.data.titleBlock) : undefined
-          }
-        };
-      });
-      currentCanvasId = (typeof config.currentCanvasId === 'string' && canvases[config.currentCanvasId])
-        ? config.currentCanvasId : safeCanvasIds[0];
-      canvasIdCounter = (typeof config.canvasIdCounter === 'number' && config.canvasIdCounter > 0)
-        ? config.canvasIdCounter : safeCanvasIds.length;
-      canvasOrder = [];
-    }
-  }
-
-  // --- Restore filename ---
-  if(typeof config.name === 'string') {
-    var tbFilename = document.getElementById('rasterToolbarFilename');
-    var coFilename = document.getElementById('canvasExportFilename');
-    if(tbFilename) tbFilename.value = config.name;
-    if(coFilename) coFilename.value = config.name;
-  }
-
-  // --- Refresh UI ---
-  if(typeof renderScreenTabs === 'function') renderScreenTabs();
-  if(typeof renderCanvasTabs === 'function') renderCanvasTabs();
-  if(typeof loadCanvasData === 'function' && currentCanvasId) loadCanvasData(currentCanvasId);
-
-  // Re-apply screen data from config as a safety net — cascading side effects
-  // from loadCanvasData() (e.g. event handlers) can overwrite screen dimensions
-  // with stale DOM form values. Per-canvas visibility from loadCanvasData() is
-  // correct and should NOT be overridden here.
-  safeScreenIds.forEach(function(screenId) {
-    var saved = config.screens[screenId];
-    if(!saved || !screens[screenId]) return;
-    var sdata = (saved.data && typeof saved.data === 'object') ? saved.data : {};
-    screens[screenId].data.panelType = sdata.panelType || 'BP2_V2';
-    screens[screenId].data.panelsWide = parseInt(sdata.panelsWide) || 0;
-    screens[screenId].data.panelsHigh = parseInt(sdata.panelsHigh) || 0;
-    screens[screenId].data.canvasX = parseInt(sdata.canvasX) || 0;
-    screens[screenId].data.canvasY = parseInt(sdata.canvasY) || 0;
-  });
-
-  renderRasterScreenTable();
-  syncToolbarFromCanvasOptions();
-  if(typeof showCanvasView === 'function') showCanvasView();
-
-  showAlert('Raster layout "' + (config.name || 'Untitled') + '" loaded successfully! (' + Object.keys(screens).length + ' screens)');
-}

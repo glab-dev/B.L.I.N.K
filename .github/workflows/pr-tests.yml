@@ -8,7 +8,7 @@ on:
 jobs:
   chrome-desktop:
     name: Chrome Desktop (Comprehensive + Features)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
@@ -67,7 +67,7 @@ jobs:
 
   chrome-mobile:
     name: Chrome Mobile (Comprehensive)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
@@ -121,7 +121,7 @@ jobs:
 
   safari-mobile:
     name: Safari Mobile (Critical Tests - Advisory)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     continue-on-error: true
 

@@ -610,8 +610,9 @@ function _blinkDownloadBlob(blob, fileName) {
   link.click();
   setTimeout(function() {
     if(link.parentNode) document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   }, 100);
+  // Safari can be set to ask where to save each download, and reads the file once that's answered
+  setTimeout(function() { URL.revokeObjectURL(url); }, 10 * 60 * 1000);
 }
 
 // Phase 1. MUST run while user activation is still live (directly in the click
@@ -662,6 +663,9 @@ function rememberSaveLocation(handle) {
 
 // Phase 2. Safe after long async work — writing to an already-granted handle
 // needs no user activation.
+// Returns true once the file is written or shared, false when that was cancelled or failed, and
+// 'download' when the browser took it over: it may still ask where to put it, and never says
+// whether it was saved, so callers must not announce that it was.
 async function writeSaveTarget(target, blob, fileName, mimeType) {
   if(!target) return false;
   mimeType = mimeType || blob.type || 'application/octet-stream';
@@ -689,7 +693,7 @@ async function writeSaveTarget(target, blob, fileName, mimeType) {
     }
   }
   _blinkDownloadBlob(blob, fileName);
-  return true;
+  return 'download';
 }
 
 // One-shot for cheap exports where the blob is already in hand.

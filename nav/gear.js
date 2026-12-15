@@ -6,6 +6,7 @@ function activateGearView() {
   // Show gear list tab
   const gearListContainer = document.getElementById('gearListContainer');
   if(gearListContainer) gearListContainer.style.display = 'block';
+  document.getElementById('gearScreenToggles').style.display = 'flex';
   // Save current screen data first
   if(typeof saveCurrentScreenData === 'function') {
     saveCurrentScreenData();
@@ -60,6 +61,7 @@ const CABLE_KIT_LENGTHS = {
     sdiHD: [100, 50, 25, 10, 3], sdi4K: [100, 50, 25], hdmi: [25, 10, 6],
     ug: { ug10: 10, ug25: 25, ug50: 50 },
     true1: { true1_50: 50, true1_25: 25, true1_10: 10, true1_5: 5 },
+    linkCat6: [3, 6, 10, 25, 50], // offered for drawn data lines going from screen to screen
     spareCat6: [10, 25, 50, 75, 100, 200, 300], spareSoca: [25, 50, 75, 100],
     fiberMin: 500, fiberStep: 100
   },
@@ -67,6 +69,7 @@ const CABLE_KIT_LENGTHS = {
     sdiHD: [30, 15, 10, 3, 1], sdi4K: [30, 15, 10], hdmi: [7.5, 3, 2],
     ug: { ug10: 3, ug25: 10, ug50: 15 },
     true1: { true1_50: 15, true1_25: 10, true1_10: 3, true1_5: 1.5 },
+    linkCat6: [1, 2, 3, 10, 15],
     spareCat6: [3, 10, 15, 20, 30, 50, 100], spareSoca: [10, 15, 25, 30],
     fiberMin: 150, fiberStep: 50
   }
@@ -210,11 +213,11 @@ function refreshCableUnitDisplay() {
 }
 
 // Returns array mapping data line index to its entry panel {col, row}
-function getDataLineEntryPoints(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, dataPaths) {
+function getDataLineEntryPoints(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, dataPaths, drawn) {
   // Entry point = first panel in each line's canonical flow order, derived from
   // getDataLinePanelOrdering so the two never diverge. Auto lines are unchanged
   // (ordering preserves walk order); custom lines use the re-ordered serpentine.
-  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, dataPaths);
+  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, dataPaths, drawn);
   const entryPoints = {};
   Object.keys(ordering).forEach(dl => {
     const first = ordering[dl] && ordering[dl][0];
@@ -233,11 +236,13 @@ function dataLineIndexes(points) {
 // Get ALL panels per data line in serpentine order (for inter-panel cable calculations).
 // A split screen (split = data.split) orders each part on its own and numbers its lines on
 // from the part before, so no line crosses the split (see splitDataParts in layouts/data.js).
-// Hand-drawn lines (dataPaths, from gridDrawnDataPaths) run in the order they were drawn.
-function getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, dataPaths) {
+// Hand-drawn lines on a drawn grid (dataPaths, from gridDrawnDataPaths) run in the order they
+// were drawn. Lines drawn through several screens (drawn = drawnDataLines()) come last, in
+// drawn order.
+function getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPanelsSet, customDataLineAssignmentsMap, split, dataPaths, drawn) {
   if(dataPaths) {
     const inp = drawnDataPathInputs(pw, ph, deletedPanelsSet, dataPaths);
-    const out = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, inp.deletedPanels, inp.customDataLineAssignments, split);
+    const out = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, inp.deletedPanels, inp.customDataLineAssignments, split, null, drawn);
     dataPaths.forEach(path => {
       const order = new Map(path.panels.map((key, i) => [key, i]));
       const at = pt => order.has(`${pt.col},${pt.row}`) ? order.get(`${pt.col},${pt.row}`) : Infinity;
@@ -245,6 +250,16 @@ function getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, deletedPa
       if(ln !== undefined) out[ln] = out[ln].slice().sort((a, b) => at(a) - at(b));
     });
     return out;
+  }
+  if(drawn && drawn.length) {
+    const off = new Set(deletedPanelsSet);
+    drawn.forEach(piece => piece.panels.forEach(key => off.add(key)));
+    const merged = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, off, customDataLineAssignmentsMap, split);
+    const next = dataLineIndexes(merged).reduce((max, line) => Math.max(max, line + 1), 0);
+    drawn.forEach((piece, i) => {
+      merged[next + i] = piece.panels.map(key => { const [col, row] = key.split(',').map(Number); return {col, row}; });
+    });
+    return merged;
   }
   if(split) {
     const merged = {};
@@ -590,6 +605,8 @@ function calculateCabling(screenId) {
   // Effective ph for layout (includes CB5 half rows)
   const effectivePh = ph + halfRowCount;
 
+  // Lines drawn through several screens (core/joined-runs.js)
+  const drawn = drawnDataLines(screenId);
   // A drawn screen's lines come from its own walk, each panel placed at its centre
   const dataLinePanelOrdering = isFree
     ? freeDataLinePanelOrdering(data, allPanels)
@@ -599,7 +616,7 @@ function calculateCabling(screenId) {
         deletedPanelsSet,
         data.customDataLineAssignments,
         data.split,
-        gridDrawnDataPaths(data)
+        gridDrawnDataPaths(data), drawn
       );
 
   // Get entry points for each data line
@@ -611,7 +628,7 @@ function calculateCabling(screenId) {
     deletedPanelsSet,
     data.customDataLineAssignments,
     data.split,
-    gridDrawnDataPaths(data)
+    gridDrawnDataPaths(data), drawn
   );
 
   // Exit points (last panel per data line — for backup/redundancy cables)
@@ -619,6 +636,8 @@ function calculateCabling(screenId) {
   for (const [dlIndex, panelList] of Object.entries(dataLinePanelOrdering)) {
     if (panelList.length > 0) exitPoints[dlIndex] = panelList[panelList.length - 1];
   }
+
+  setDrawnLineEnds(entryPoints, exitPoints, dataLinePanelOrdering, drawn, data.dataFlip);
 
   // A main cable lands on its line's first panel and the backup on the last one. Data
   // Flip reverses the run, so the two ends swap — the same swap the cable diagram draws.
@@ -631,6 +650,10 @@ function calculateCabling(screenId) {
   // Any other box carries both its mains and their backups, so with redundancy it takes a
   // main trunk and a backup trunk.
   const pairedBoxes = resolveProcessorTopology(data.processor || 'Brompton_SX40', data.mx40ConnectionMode).backupMode === 'paired_boxes';
+
+  // How many of the boxes get a backup trunk: not the ones on processors without redundancy
+  const backedUpBoxes = redundancy
+    ? distributionBoxCount - dataPortGroupTotals(cachedDataPortPlan(), data.processor || 'Brompton_SX40').singleBoxes : 0;
 
   if(placement === 'wall' && hasDistBox) {
     // Main distribution box horizontal position
@@ -738,7 +761,7 @@ function calculateCabling(screenId) {
         type: mainType,
         label: isBackupBox ? 'backup' : 'main'
       });
-      if(pairedBoxes || !redundancy) continue;
+      if(pairedBoxes || b >= backedUpBoxes) continue;
       const backupType = backupTrunkFt > 200 ? 'fiber' : 'cat6a';
       distBoxCables.push({
         boxIndex: b + 1,
@@ -815,7 +838,7 @@ function calculateCabling(screenId) {
           pushTrunk(b, (redundancy && b >= distributionBoxCount / 2) ? 'backup' : 'main');
         } else {
           pushTrunk(b, 'main');
-          if(redundancy) pushTrunk(b, 'backup');
+          if(b < backedUpBoxes) pushTrunk(b, 'backup');
         }
       }
     }
@@ -826,7 +849,16 @@ function calculateCabling(screenId) {
   // a longer cable is needed to bridge the gap (data cross jumper)
   const knockoutBridgeCables = [];
 
-  for(const [dlIndex, panels] of Object.entries(dataLinePanelOrdering)) {
+  // A drawn line is only bridged while it stays on this screen
+  const drawnFrom = dataLineIndexes(dataLinePanelOrdering).length - drawn.length;
+  const chains = dataLineIndexes(dataLinePanelOrdering).flatMap((line, i) => {
+    const panels = dataLinePanelOrdering[line];
+    if(i < drawnFrom) return [[line, panels]];
+    let from = 0;
+    return drawn[i - drawnFrom].segments.map(segment => { from += segment.length; return [line, panels.slice(from - segment.length, from)]; });
+  });
+
+  for(const [dlIndex, panels] of chains) {
     if(panels.length < 2) continue;
 
     for(let i = 1; i < panels.length; i++) {
@@ -969,22 +1001,22 @@ function loadGearCablingInputs(screenId) {
 }
 
 function initGearView() {
-  const togglesContainer = document.getElementById('gearScreenToggles');
-  if(!togglesContainer) return;
-
   // Default to currentScreenId if not set or invalid
   if(!gearActiveScreenId || !screens[gearActiveScreenId]) {
     gearActiveScreenId = currentScreenId;
   }
 
-  const screenIds = getScreenIdsInOrder();
+  renderGearScreenTabs();
+  generateGearList();
+}
 
-  // Build screen-tab style tabs (matching complex page screen tabs)
-  let html = '';
-  screenIds.forEach(screenId => {
+// Screen tabs matching the Complex page's, grouped by block the same way
+function renderGearScreenTabs() {
+  const togglesContainer = document.getElementById('gearScreenToggles');
+  const html = screenTabsHtml(gearActiveScreenId, screenId => {
     const screen = screens[screenId];
     const isActive = screenId === gearActiveScreenId;
-    html += `<div class="screen-tab ${isActive ? 'active' : ''}" onclick="switchGearScreen('${screenId}')">` +
+    return `<div class="screen-tab ${isActive ? 'active' : ''}" onclick="switchGearScreen('${screenId}')">` +
       `<span class="screen-tab-name">${escapeHtml(screen.name)}</span>` +
       `</div>`;
   });
@@ -997,8 +1029,6 @@ function initGearView() {
     togglesContainer.appendChild(tabsWrapper);
   }
   tabsWrapper.innerHTML = html;
-
-  generateGearList();
 }
 
 function switchGearScreen(screenId) {

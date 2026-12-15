@@ -213,6 +213,8 @@ function updateAuthUI() {
       closeAuthModal();
     }
   }
+
+  if(typeof updateAdminPendingBadges === 'function') updateAdminPendingBadges();
 }
 
 // ==================== CLOUD SYNC FUNCTIONS ====================
@@ -475,10 +477,10 @@ async function deleteCustomProcessorFromCloud(processorKey) {
 // ==================== COMMUNITY SHARING ====================
 
 // Admin configuration
-const ADMIN_EMAILS = ['info@blink-led.com'];
+const ADMIN_USER_IDS = ['84aea217-6f20-46ea-bc53-8aca9a66a871'];
 
 function isAdmin() {
-  return ADMIN_EMAILS.includes(getUserEmail());
+  return ADMIN_USER_IDS.includes(currentUser?.id);
 }
 
 // Fetch approved community panels
@@ -685,38 +687,16 @@ async function downloadCommunityProcessor(communityProcessor) {
 
 // ==================== COMMUNITY UPDATE FUNCTIONS ====================
 
-// Extract only specs for community sharing (filter out personal config)
+// Extract panel data for community sharing (everything except local bookkeeping)
 function extractPanelSpecsForCommunity(panel) {
-  return {
-    brand: panel.brand,
-    name: panel.name,
-    width: panel.width,
-    height: panel.height,
-    depth: panel.depth,
-    weight: panel.weight,
-    frameWeight: panel.frameWeight,
-    removableFrame: panel.removableFrame,
-    power: panel.power,
-    dataPort: panel.dataPort,
-    maxDataPorts: panel.maxDataPorts
-    // Explicitly NOT including: cables, structure, gear preferences
-  };
+  const { is_shared, updated_at, ...specs } = panel;
+  return specs;
 }
 
-// Extract only specs for processor community sharing
+// Extract processor data for community sharing (everything except local bookkeeping)
 function extractProcessorSpecsForCommunity(processor) {
-  return {
-    name: processor.name,
-    brand: processor.brand,
-    ports: processor.ports,
-    maxWidth: processor.maxWidth,
-    maxHeight: processor.maxHeight,
-    hasDistBox: processor.hasDistBox,
-    distBoxName: processor.distBoxName,
-    distBoxPorts: processor.distBoxPorts,
-    hasBackup: processor.hasBackup
-    // Explicitly NOT including any personal workflow preferences
-  };
+  const { is_shared, updated_at, ...specs } = processor;
+  return specs;
 }
 
 // Update community panel (original submitter only)

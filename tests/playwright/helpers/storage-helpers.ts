@@ -84,13 +84,6 @@ export class StorageHelpers {
   }
 
   /**
-   * Get combined positions from localStorage
-   */
-  static async getCombinedPositions(page: Page): Promise<any> {
-    return await this.getLocalStorageJSON(page, 'ledcalc_combined_positions');
-  }
-
-  /**
    * Wait for localStorage to update
    */
   static async waitForLocalStorageUpdate(

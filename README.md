@@ -60,7 +60,7 @@ A professional LED wall calculator PWA (Progressive Web App) for planning LED vi
 - **SOCA circuit grouping** — Group circuits onto SOCA runs, balance phase legs, share a distro across screens
 - **Manual assignment** — Assign circuit numbers, SOCA numbers, and data ports by hand
 - **Test pattern generator** — Professional test patterns with layers, animations, processor lines, save/load, PNG and MP4 export
-- **Export formats** — PDF report, PNG/JPEG, MP4, gear list (text or email), Resolume XML, and .blinkled / .blinkrast / .blinktp files
+- **Export formats** — PDF report, PNG/JPEG, MP4, gear list (text or email), Resolume XML, and .blinkled / .blinktp files
 - **Unit conversion** — Toggle between Imperial (ft/lbs) and Metric (m/kg)
 - **Aspect ratio lock** — Auto-calculate dimensions for 16:9, 4:3, or custom ratios
 - **Request new items** — Email request system for new panels and processors
@@ -594,7 +594,6 @@ A spreadsheet-style table to manage all screens at once:
 
 ### Toolbar
 - **Filename** — Custom filename for exports
-- **Save / Load** — Save and load .blinkrast project files
 - **Canvas Size** — 4K UHD, 4K DCI, 8K UHD, 8K DCI, HD, or Custom dimensions
 - **X/Y Pos** — Pixel position of selected screen
 - **Fine (px)** — Arrow key increment for precise adjustments
@@ -608,6 +607,14 @@ A spreadsheet-style table to manage all screens at once:
 
 View and manage multiple screens together in a unified interface.
 
+### Block Tabs
+For shows built in sections, each tab at the top is its own combined page with its own screens.
+- **+** adds a block, **✎** renames it, **×** deletes it (its screens stay in the project), and dragging a tab reorders it
+- A screen is in one block at a time. Screens in another block are dimmed and show that block's name; click one to move it to the open block
+- Processor and data port numbers run on from one block to the next, and Share Distro covers every block
+- Specs, gear list, and exports in the Combined view cover the open block
+- With more than one block, the screen tabs in Complex are grouped by block. Click a block's name to show or hide its screens underneath. Screens in no block always show
+
 ### Screen Selection
 - Select which screens to include in the combined view
 - Click screen buttons to toggle selection
@@ -617,7 +624,8 @@ View and manage multiple screens together in a unified interface.
 - View all selected screens in one layout
 - **Zoom Controls** — Zoom in/out (50%-200%) to see detail or overview
 - **Manual Adjust** — Enable to drag screens to custom positions (Standard layout only)
-- **Reset** — Reset all positions and zoom to defaults
+- **Reset** — Put the open block's screens back in a row, and the zoom back to 100%
+- Arranged screens stay where you put them when you add, remove, or resize other screens
 
 ### Panel Selection (Multi-Screen)
 - **Select Mode** — Turn it on before selecting panels, same as the Complex layouts
@@ -634,7 +642,7 @@ View and manage multiple screens together in a unified interface.
 - SOCA and data line counts per screen
 
 ### Multi-Screen Power & Data
-- **Share Distro** and **Phase Balance** — Balance legs across every selected screen at once
+- **Share Distro** and **Phase Balance** — Balance legs across every screen in every block at once
 - **Per-screen processor pickers** — Set processor and distribution box per screen, or apply one to all
 - Each screen keeps its own connection mode
 
@@ -659,8 +667,9 @@ Overrides are saved with the project file and are read live by every export, so 
 ### Additional Combined Layouts
 - **Power Layout** — Combined power distribution view, with SOCA outlines and labels
 - **Data Layout** — Combined data routing view, labelled per screen by processor or distribution box
-- **Structure Layout** — Combined structure/bumper view
+- **Structure Layout** — Combined structure/bumper view. A screen directly under another is moved down to make room for its bumpers
 - **Cable Layout** — Combined cable diagram and cable list
+- **Zoom** — Power, Data, and Structure each have their own zoom (50%-200%). It doesn't change the PDF
 
 ### Per-Screen Tables
 The SOCA circuit table, data line map, and structure pickup weights appear beneath their combined layout, one block per screen. Blocks are packed several screens across so they fit on one page, and they carry into the PDF the same way.
@@ -728,7 +737,7 @@ Builds a zip with a folder per view. Layout views come out as **PDF pages, one p
 
 - `specs/`, `power/`, `data/`, `structure/`, `cable/` — one PDF page per screen per view
 - `data/` also carries an unlabelled copy of each screen's data layout
-- `combined/` — combined standard, power, data, structure, and cable pages across the selection
+- `combined/` — combined standard, power, data, structure, and cable pages, one set per block
 - `gear/` — the gear list as both PDF and text
 - `canvas/` and `screens/` — the canvas image and each screen at native resolution
 - `title block/`, `resolume/`, `test pattern/` — the title block image, Resolume XML, and any test pattern PNG/MP4
@@ -740,7 +749,7 @@ Every layout page is the same page the full report would have contained for that
 Every layout, the specs, and the gear list carry a small share button in the top-right of their box. Tapping it produces a single-page PDF of just that view, through the same pdfmake pipeline the full report uses.
 
 - **Screen views** — Standard, Power, Data, Structure, Cabling, and Gear List export for the screen you are currently on
-- **Combined views** — Combined Standard, Power, Data, Structure, Cabling, Specs, and Gear List cover every selected screen, and need at least two screens selected
+- **Combined views** — Combined Standard, Power, Data, Structure, Cabling, Specs, and Gear List cover every screen in the open block. With only one block, at least two screens are needed
 - **Matches the full report** — the page you get is the page the full report would have contained for that view
 - **Filename** — config name, screen name, view name, and date
 - Eco Friendly and Greyscale apply to the full report only
@@ -758,7 +767,7 @@ Export screen configurations as Resolume Arena 7 compatible XML files for LED ma
 ### Configuration Files
 - **Save** — Export all screens as a .blinkled file
 - **Load** — Import a previously saved .blinkled file to restore all screen configurations
-- **.blinkrast** — Raster mode projects
+- **.blinkrast** — Older Raster layout files; the test pattern tool can still load them
 - **.blinktp** — Test pattern projects
 
 ---

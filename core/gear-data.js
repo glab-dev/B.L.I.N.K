@@ -12,7 +12,8 @@
 // editable in the Combined view gear list. Overrides live with the project — they
 // are written into the .blinkled by config/save-load.js and applied below inside
 // buildGearListData(), so every consumer (gear .txt, email body, PDF) inherits them.
-// Keys: 'panel:<Brand Name>', 'cat6:<len>', or the spares field name itself.
+// Keys: 'panel:<Brand Name>', 'cat6:<len>', or the spares field name itself. The cables between
+// screens use the same overrides, per block: 'link:<block id>:<size>' (core/joined-runs.js).
 
 let projectSpareOverrides = {};
 
@@ -86,6 +87,7 @@ function calcDataCrossJumpers(data, p, W, H, dataLinesCount) {
   let topCrossings = 0;
   const redundancy = data.redundancy !== false;
   let feedCouplers = 0;
+  const drawn = drawnDataLinesForData(data);
   if(W > 0 && H > 0) {
     const pr = processors[data.processor] || processors['Brompton_SX40'];
     const portCapacity = pr ? pr.base_pixels_1g : 525000;
@@ -102,7 +104,9 @@ function calcDataCrossJumpers(data, p, W, H, dataLinesCount) {
     const panelsPerDataLine = userMaxPPD > 0 ? userMaxPPD : suggestedPPD;
 
     let startDir = data.dataStartDir || 'top';
-    const deletedPanelsData = data.deletedPanels;
+    // Lines drawn through several screens are counted along the path they were drawn, below
+    const deletedPanelsData = drawn.length
+      ? new Set([...(data.deletedPanels || []), ...drawn.flatMap(piece => piece.panels)]) : data.deletedPanels;
     const customDataLines = data.customDataLineAssignments;
     // Panels stay cabled up the columns whichever way the data path is mapped, so a
     // horizontal direction is cabled like the vertical run from the same top/bottom edge
@@ -158,8 +162,12 @@ function calcDataCrossJumpers(data, p, W, H, dataLinesCount) {
     } else {
       // Every column runs from the same end: all_top enters at the top and ends at the
       // bottom, all_bottom the other way round
-      feedCouplers = (startDir === 'all_top' || redundancy) ? (dataLinesCount || 0) : 0;
+      feedCouplers = (startDir === 'all_top' || redundancy) ? (dataLinesCount || 0) - drawn.filter(piece => piece.head).length : 0;
     }
+    const along = drawnLineCrossings(drawn, redundancy);
+    crossings += along.crossings;
+    topCrossings += along.topCrossings;
+    feedCouplers += along.feedCouplers;
   }
   return {
     crossings: crossings,
@@ -196,6 +204,7 @@ function buildGearListData(screenIds) {
 
   // === PROCESSOR GROUPS ===
   const processorGroups = {};
+  const redundancyOf = dataRedundancyByScreen(screenIds.filter(id => screens[id] && screens[id].data));
   screenIds.forEach(sid => {
     const sc = screens[sid];
     if(!sc || !sc.data) return;
@@ -205,24 +214,29 @@ function buildGearListData(screenIds) {
     if(!processorGroups[procType]) {
       processorGroups[procType] = {
         screens: [], totalMainPorts: 0, totalPixels: 0,
-        hasAnyRedundancy: false, hasAnyProcessorRedundancy: false, hasAnyIndirectMode: false,
-        directMainPorts: 0, indirectMainPorts: 0,
+        hasAnyProcessorRedundancy: false, hasAnyIndirectMode: false,
+        sizes: new Map(),
         firstScreenId: sid, firstScreenName: sc.name
       };
     }
     processorGroups[procType].screens.push({ screenId: sid, mainPorts: dl, totalPixels: cd.totalPixels || 0 });
     processorGroups[procType].totalMainPorts += dl;
     processorGroups[procType].totalPixels += (cd.totalPixels || 0);
-    if(sc.data.redundancy) processorGroups[procType].hasAnyRedundancy = true;
+    // Screens with and without redundancy are on separate processors, so they're sized apart
+    const sizes = processorGroups[procType].sizes;
+    if(!sizes.has(redundancyOf.get(sid))) sizes.set(redundancyOf.get(sid), { screens: 0, pixels: 0, direct: 0, indirect: 0 });
+    const size = sizes.get(redundancyOf.get(sid));
+    size.screens++;
+    size.pixels += (cd.totalPixels || 0);
     if(sc.data.processorRedundancy) processorGroups[procType].hasAnyProcessorRedundancy = true;
     // Track ports per connection mode: a screen running direct plugs into the
     // processor while an indirect one goes through boxes, so one indirect screen
     // must not route the whole group through distribution boxes.
     if(sc.data.mx40ConnectionMode === 'indirect') {
       processorGroups[procType].hasAnyIndirectMode = true;
-      processorGroups[procType].indirectMainPorts += dl;
+      size.indirect += dl;
     } else {
-      processorGroups[procType].directMainPorts += dl;
+      size.direct += dl;
     }
   });
 
@@ -244,32 +258,17 @@ function buildGearListData(screenIds) {
     const directTopo = resolveProcessorTopology(procType, 'direct');
     const indirectTopo = resolveProcessorTopology(procType, 'indirect');
 
-    const directCounts = group.directMainPorts > 0 ? computeProcessorAndBoxCounts({
-      topology: directTopo,
-      mainPorts: group.directMainPorts,
-      totalPixels: group.totalPixels,
-      hasRedundancy: group.hasAnyRedundancy,
-      screenCount: group.screens.length
-    }) : { processorCount: 0, distBoxCount: 0, distBoxName: '' };
-
-    const indirectCounts = group.indirectMainPorts > 0 ? computeProcessorAndBoxCounts({
-      topology: indirectTopo,
-      mainPorts: group.indirectMainPorts,
-      totalPixels: group.totalPixels,
-      hasRedundancy: group.hasAnyRedundancy,
-      screenCount: group.screens.length
-    }) : { processorCount: 0, distBoxCount: 0, distBoxName: '' };
+    const directCounts = countsByRedundancy(directTopo, group.sizes, 'direct');
+    const indirectCounts = countsByRedundancy(indirectTopo, group.sizes, 'indirect');
 
     const counts = {
       processorCount: Math.max(
         directCounts.processorCount + indirectCounts.processorCount,
         planned ? planned.procCount : 0
       ),
-      // The plan counts MAIN boxes; when boxes pair off for backup each one has a
-      // backup box too, the same doubling computeProcessorAndBoxCounts() applies
       distBoxCount: Math.max(
         directCounts.distBoxCount + indirectCounts.distBoxCount,
-        planned ? planned.boxCount * ((group.hasAnyRedundancy && directTopo.backupMode === 'paired_boxes') ? 2 : 1) : 0
+        planned ? planned.boxTotal : 0
       ),
       distBoxName: indirectCounts.distBoxName || directCounts.distBoxName
     };
@@ -641,7 +640,10 @@ function buildGearListData(screenIds) {
       const canvasSize = sc.data.canvasSize || '4K_UHD';
       const isHD = canvasSize === 'HD' || (canvasSize === 'custom' &&
         (parseInt(sc.data.customCanvasWidth) || 1920) <= 1920 &&
-        (parseInt(sc.data.customCanvasHeight) || 1080) <= 1080);
+        (parseInt(sc.data.customCanvasHeight) || 1080) <= 1080) ||
+        (canvasSize === 'auto' && Object.keys(canvases)
+          .filter(cid => canvasItemsOn(cid).some(item => item.id === sid))
+          .every(cid => { const size = canvasPixelSize(cid); return size.width <= 1920 && size.height <= 1080; }));
       if(!isHD) isHDCanvas = false;
     });
     const sdiType = isHDCanvas ? '3G SDI' : '12G SDI';
@@ -726,6 +728,10 @@ function buildGearListData(screenIds) {
     powerBars: resolveSpareOverride('util:powerBars', utilityAuto.powerBars)
   } : null;
 
+  // === BETWEEN SCREENS ===
+  // Cables for circuits and data lines that run from one screen to the next
+  const betweenScreens = buildLinkCables(screenIds);
+
   // === COMBINED SPARES (panels 10%, cables/rigging 40%) ===
   let combinedSpares = null;
   let combinedSparesAuto = null;
@@ -737,7 +743,7 @@ function buildGearListData(screenIds) {
     let totShackles = 0, totCheeseyes = 0;
     const totCrossJumpersByLen = {};
     let totCat5Couplers = 0;
-    let totSocaSplays = 0, totTrue1_25 = 0, totTrue1_10 = 0, totTrue1_5 = 0, totTrue1Twofer = 0;
+    let totSocaSplays = 0, totTrue1_50 = 0, totTrue1_25 = 0, totTrue1_10 = 0, totTrue1_5 = 0, totTrue1Twofer = 0;
     const totCat6 = {};
     const totSoca = {};
 
@@ -779,6 +785,15 @@ function buildGearListData(screenIds) {
       totTrue1Twofer += sd.powerCables.true1Twofer || 0;
     });
 
+    (betweenScreens ? betweenScreens.items : []).forEach(item => {
+      const size = item.gearKey.split('.').pop();
+      if(item.kind === 'data') totCat6[size] = (totCat6[size] || 0) + item.qty;
+      else if(size === '25') totTrue1_25 += item.qty;
+      else if(size === '10') totTrue1_10 += item.qty;
+      else if(size === '5') totTrue1_5 += item.qty;
+      else totTrue1_50 += item.qty;
+    });
+
     // Auto-calculated quantities, before any user override. Returned alongside the
     // resolved spares so the Combined view can show them as input placeholders.
     const autoPanelsByType = {};
@@ -812,7 +827,7 @@ function buildGearListData(screenIds) {
       cat6ByLength: autoCat6,
       socaByLength: autoSoca,
       socaSplays: spareCable(totSocaSplays),
-      true1_50: 0,
+      true1_50: spareCable(totTrue1_50),
       true1_25: spareCable(totTrue1_25),
       true1_10: spareCable(totTrue1_10),
       true1_5: spareCable(totTrue1_5),
@@ -860,6 +875,7 @@ function buildGearListData(screenIds) {
     screens: screenDataList,
     signalCables: signalCables,
     signalCablesAuto: signalCablesAuto,
+    betweenScreens: betweenScreens,
     utility: utility,
     utilityAuto: utilityAuto,
     spares: combinedSpares,

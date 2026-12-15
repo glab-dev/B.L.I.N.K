@@ -1,6 +1,6 @@
 // ==================== TAB DRAG-TO-REORDER ====================
-// Drives both tab strips: #screenTabsContainer (simple + complex modes) and
-// #canvasTabsContainer (canvas + raster views). Both render by replacing the
+// Drives the tab strips: #screenTabsContainer (simple + complex modes),
+// #canvasTabsContainer (canvas + raster views) and #combinedTabsContainer. All render by replacing the
 // container's innerHTML on every state change, so every listener here is
 // delegated from the container and never bound to a tab element.
 //
@@ -218,7 +218,7 @@ function initTabReorderHandlers() {
   initTabReorder('screenTabsContainer', {
     idAttr: 'screenId',
     commit: function(orderedIds) {
-      screenOrder = orderedIds;
+      screenOrder = screenOrderAfterDrag(orderedIds);
       applyScreenReorder();
     }
   });
@@ -226,9 +226,21 @@ function initTabReorderHandlers() {
   initTabReorder('canvasTabsContainer', {
     idAttr: 'canvasId',
     commit: function(orderedIds) {
+      // Processors are numbered in canvas order: the pinned ones are renumbered to stay
+      // with their canvas, and the rest follow when the plan is worked out again
+      invalidateDataPortPlan();
+      const before = buildDataPortPlan();
       canvasOrder = orderedIds;
+      renumberProcessorsByCanvas(before);
+      invalidateDataPortPlan();
+      calculate();
       renderCanvasTabs();
     }
+  });
+
+  initTabReorder('combinedTabsContainer', {
+    idAttr: 'blockId',
+    commit: reorderCombinedBlocks
   });
 }
 

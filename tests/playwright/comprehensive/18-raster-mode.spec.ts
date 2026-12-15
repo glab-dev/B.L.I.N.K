@@ -202,8 +202,8 @@ test.describe('Raster Mode - Canvas Toolbar @comprehensive @desktop', () => {
     await raster.enterRasterMode();
   });
 
-  test('should have default canvas size 4K UHD', async ({ raster }) => {
-    await expect(raster.toolbarCanvasSize).toHaveValue('4K_UHD');
+  test('should have default canvas size Auto', async ({ raster }) => {
+    await expect(raster.toolbarCanvasSize).toHaveValue('auto');
   });
 
   test('should set canvas size to 4K DCI', async ({ raster }) => {
@@ -311,95 +311,5 @@ test.describe('Raster Mode - Canvas Rendering @comprehensive @desktop', () => {
     await page.waitForTimeout(500);
     const isDrawn = await CanvasHelpers.isCanvasDrawn(raster.canvasElement);
     expect(isDrawn).toBe(true);
-  });
-});
-
-test.describe('Raster Mode - Save/Load @comprehensive @desktop', () => {
-  test.beforeEach(async ({ page, clearLocalStorage, raster }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-    await raster.enterRasterMode();
-  });
-
-  // SKIPPED: v2.11.93 (4152378) removed the Save/Load buttons from the raster toolbar,
-  // but saveRasterFile()/loadRasterFile() in nav/raster.js and the .blinkrast help text
-  // are both still there — so it is unclear whether the feature was retired or dropped
-  // by accident. Un-skip once that is settled.
-  test.skip('should trigger save raster file download @critical', async ({ page, raster, browserName, isMobile }) => {
-    test.skip(browserName !== 'chromium' || !!isMobile, 'Download tests only work on Chromium desktop');
-    // Disable showSaveFilePicker so it falls through to blob download
-    await page.evaluate(() => { (window as any).showSaveFilePicker = undefined; });
-    // The toolbar filename field is display:none — the Export modal owns naming now, so the
-    // save falls back to its default filename.
-    const downloadPromise = page.waitForEvent('download');
-    // Click the save button in the canvas toolbar
-    await page.locator('.toolbar-save button').click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/\.blinkrast$/);
-  });
-
-  // SKIPPED: v2.11.93 (4152378) removed the Save/Load buttons from the raster toolbar,
-  // but saveRasterFile()/loadRasterFile() in nav/raster.js and the .blinkrast help text
-  // are both still there — so it is unclear whether the feature was retired or dropped
-  // by accident. Un-skip once that is settled.
-  test.skip('should load a raster file @critical', async ({ page, raster }) => {
-    // Create a valid .blinkrast file with 2 screens
-    const rasterData = {
-      type: 'raster',
-      version: 1,
-      canvas: {
-        size: '4K_UHD',
-        customW: 3840,
-        customH: 2160,
-        snapMode: true,
-        arrowKeyIncrement: 1
-      },
-      screens: {
-        screen_1: {
-          name: 'Screen Alpha',
-          color: '#ff0000',
-          color2: '#cc0000',
-          visible: true,
-          data: {
-            panelType: 'CB5_MKII',
-            panelsWide: 4,
-            panelsHigh: 3,
-            canvasX: 0,
-            canvasY: 0,
-            showCoordinates: true,
-            showPixelDimensions: true,
-            showCrosshair: false
-          }
-        },
-        screen_2: {
-          name: 'Screen Beta',
-          color: '#00ff00',
-          color2: '#00cc00',
-          visible: false,
-          data: {
-            panelType: 'CB5_MKII',
-            panelsWide: 2,
-            panelsHigh: 2,
-            canvasX: 100,
-            canvasY: 0,
-            showCoordinates: true,
-            showPixelDimensions: false,
-            showCrosshair: false
-          }
-        }
-      },
-      canvases: {},
-      customPanels: []
-    };
-    const buffer = Buffer.from(JSON.stringify(rasterData));
-    await raster.loadRasterInput.setInputFiles({
-      name: 'test.blinkrast',
-      mimeType: 'application/json',
-      buffer
-    });
-    await page.waitForTimeout(1000);
-    // Verify 2 screen rows loaded
-    const count = await raster.getScreenCount();
-    expect(count).toBe(2);
   });
 });

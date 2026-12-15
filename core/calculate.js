@@ -221,7 +221,7 @@ function resolvePanelsPerDataLine(o) {
   return userMax > 0 ? userMax : capacityBasedPanelsPerData;
 }
 
-function calculateActualDataLines(pw, ph, panelsPerDataLine, startDir, deletedPanelsParam, customAssignmentsParam, split, dataPaths) {
+function calculateActualDataLines(pw, ph, panelsPerDataLine, startDir, deletedPanelsParam, customAssignmentsParam, split, dataPaths, drawn) {
   // Use per-screen params if provided, otherwise fall back to globals
   const dp = deletedPanelsParam || deletedPanels;
   const cdla = customAssignmentsParam || customDataLineAssignments;
@@ -232,9 +232,15 @@ function calculateActualDataLines(pw, ph, panelsPerDataLine, startDir, deletedPa
   // this in step with the layout: a custom assignment can skip ahead (line 9 on a
   // 3-line wall) without adding six lines to the rig.
   // Main lines only; callers reporting a needed count apply the redundancy doubling.
-  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, dp, cdla, split, dataPaths);
-  return Object.keys(ordering).length;
+  const ordering = getDataLinePanelOrdering(pw, ph, panelsPerDataLine, startDir, dp, cdla, split, dataPaths, drawn);
+  // A line drawn through several screens counts on the one it starts on
+  return Object.keys(ordering).length - (drawn || []).filter(piece => !piece.head).length;
 }
+
+// True while a run of screens is being recalculated one after another. calculate() then
+// leaves out the Canvas tab, gear list and Combined view, which cover the whole project:
+// the calculate() that ends the run draws them once.
+let isBulkRecalculating = false;
 
 // ---- Share Distro helpers (cross-screen SOCA grouping + continuous numbering) ----
 // Screen IDs whose data.sharedDistro is on, in tab order (numeric screen_N suffix, as
@@ -487,6 +493,7 @@ function resetCalculator() {
   // Clear custom data line assignments
   customDataLineAssignments.clear();
   customDataDestinations.clear();
+  removeScreenFromJoinedRuns(currentScreenId);
   
   // Reset bumpers
   bumpers = [];
@@ -620,6 +627,7 @@ function calculate(){
   console.log('=== calculate() called ===');
   // The port plan spans every screen; rebuild it once per calculate cycle.
   if(typeof invalidateDataPortPlan === 'function') invalidateDataPortPlan();
+  invalidateJoinedRuns();
   // Split screens too big for one processor before anything counts data lines, so this
   // calculation already sees each part as its own processor input
   if(typeof syncScreenSplits === 'function') syncScreenSplits();
@@ -692,6 +700,10 @@ function calculate(){
   const pr=allProcessors[document.getElementById('processor').value];
   if(!p || !pr || !p.width_m || !p.height_m || !p.res_x || !p.res_y || !p.power_max_w){
     document.getElementById('results').innerText = "Please confirm specs for this model (dimensions, resolution, power, etc.) before running calculations.";
+    // Pixel-only panels (made on the Raster page) still need canvas size changes drawn
+    if(typeof currentMobileView !== 'undefined' && (currentMobileView === 'canvas' || currentMobileView === 'raster')) {
+      showCanvasView();
+    }
     return;
   }
   
@@ -851,9 +863,13 @@ function calculate(){
   let socaLabelMap = null; // [localSocaIdx, globalLabelIdx] entries when Share Distro renumbers this screen
   let socaSpans = null; // per-SOCA column span + circuits — the cable/gear paths' source of truth
   let sharedDistroTotal = null; // combined load of the whole shared-distro group (own phaseBalance stays intact)
+  // With circuits joined across screens, this screen's numbers come from the show's plan
+  const joinedMaps = joinedPowerMaps(currentScreenId);
+  const circuitNumbers = joinedMaps ? joinedMaps.circuit : customCircuitAssignments;
+  const socaNumbers = joinedMaps ? joinedMaps.soca : customSocaAssignments;
   if(typeof assignCircuits === 'function') {
-    const { panelToCircuit, circuitCounts } = assignCircuits(pw, ph, panelsPerCircuit, deletedPanels, customCircuitAssignments);
-    const panelToSoca = (typeof assignSocas === 'function') ? assignSocas(panelToCircuit, customSocaAssignments) : null;
+    const { panelToCircuit, circuitCounts } = assignCircuits(pw, ph, panelsPerCircuit, deletedPanels, circuitNumbers);
+    const panelToSoca = (typeof assignSocas === 'function') ? assignSocas(panelToCircuit, socaNumbers) : null;
     if(panelToSoca && typeof computeSocaSpans === 'function') {
       socaSpans = computeSocaSpans(panelToCircuit, panelToSoca);
     }
@@ -871,7 +887,7 @@ function calculate(){
       // On a shared distro the whole group is balanced together, so this screen's circuits
       // come from that group plan — same source the power canvas uses, so the legend and
       // the canvas can't disagree.
-      const _sharedHere = !!(screens[currentScreenId] && screens[currentScreenId].data && screens[currentScreenId].data.sharedDistro);
+      const _sharedHere = !!joinedMaps || !!(screens[currentScreenId] && screens[currentScreenId].data && screens[currentScreenId].data.sharedDistro);
       const _groupPlan = (_sharedHere && typeof sharedDistroBalancedPlan === 'function') ? sharedDistroBalancedPlan() : null;
       const _groupEntry = (_groupPlan && _groupPlan.useBalanced) ? _groupPlan.byScreen.get(currentScreenId) : null;
 
@@ -883,6 +899,10 @@ function calculate(){
         phaseBalance.groupBalanced = true;
         breakdownPanelToCircuit = _groupEntry.panelToCircuit;
         breakdownCircuitCounts = _groupEntry.circuitCounts;
+      } else if(joinedMaps) {
+        // Joined circuits are only ever balanced as a group, above
+        phaseBalance = computePhaseBalance(circuitCounts, perPanelW, voltage, 'aswired', wiring);
+        if(pbMode === 'balanced') { phaseBalance.balanceMode = true; phaseBalance.balanceApplied = false; }
       } else if(pbMode === 'balanced' && typeof resolveBalancedCircuits === 'function') {
         // "Balanced" re-circuits panels onto the lighter legs, but only when that
         // actually lowers the imbalance — resolveBalancedCircuits falls back to as-wired
@@ -930,7 +950,7 @@ function calculate(){
             // current screen: live values (its saved data can lag the DOM)
             const _pc = _planned(sid, perPanelW, voltage, wiring)
               || screenCircuitContributions(pw, ph, panelsPerCircuit, shiftGridColKeys(shiftCB5RowKeys(deletedPanels, -halfRows.top), -halfCols.left),
-                   shiftGridColKeys(shiftCB5RowKeys(customCircuitAssignments, -halfRows.top), -halfCols.left), shiftGridColKeys(shiftCB5RowKeys(customSocaAssignments, -halfRows.top), -halfCols.left), perPanelW, voltage, wiring).perCircuit;
+                   shiftGridColKeys(shiftCB5RowKeys(circuitNumbers, -halfRows.top), -halfCols.left), shiftGridColKeys(shiftCB5RowKeys(socaNumbers, -halfRows.top), -halfCols.left), perPanelW, voltage, wiring).perCircuit;
             _pc.forEach(addCircuit);
             comboWatts += totalPowerW; comboScreens++;
           } else {
@@ -981,7 +1001,7 @@ function calculate(){
         if(panelToSoca && typeof sharedDistroLabelPlan === 'function') {
           const liveDistinct = [...new Set([...panelToSoca.values()])].sort((a, b) => a - b);
           const liveExplicit = (typeof explicitSocaIndices === 'function')
-            ? explicitSocaIndices(panelToCircuit, customSocaAssignments) : new Set();
+            ? explicitSocaIndices(panelToCircuit, socaNumbers) : new Set();
           const plan = sharedDistroLabelPlan({ screenId: currentScreenId, distinct: liveDistinct, explicit: liveExplicit });
           const m = plan.get(currentScreenId);
           if(m) socaLabelMap = [...m.entries()];
@@ -995,10 +1015,16 @@ function calculate(){
     if(panelToSoca && typeof computeSocaBreakdown === 'function') {
       const breakdownPanelToSoca = (breakdownPanelToCircuit === panelToCircuit)
         ? panelToSoca
-        : ((typeof assignSocas === 'function') ? assignSocas(breakdownPanelToCircuit, customSocaAssignments) : panelToSoca);
+        : ((typeof assignSocas === 'function') ? assignSocas(breakdownPanelToCircuit, socaNumbers) : panelToSoca);
       socaBreakdown = computeSocaBreakdown(breakdownCircuitCounts, breakdownPanelToCircuit, breakdownPanelToSoca, perPanelW, voltage);
     }
   }
+
+  const joinedPower = joinedScreenPower(currentScreenId);
+  if(joinedPower) ({ socaSpans, socaBreakdown } = joinedPower);
+  const circuitsNeeded = joinedPower ? joinedPower.circuitsNeeded : circuitsByColumns;
+  const socaCount = joinedPower ? joinedPower.socaCount
+    : ((socaSpans && socaSpans.length) ? socaSpans.length : Math.ceil(circuitsByColumns / 6));
 
   // Resolve each SOCA's display label once, so every downstream consumer (cable diagram,
   // gear list, PDF) labels it the same way the power canvas does.
@@ -1043,13 +1069,17 @@ function calculate(){
   // Calculate actual data lines used (including custom assignments)
   // Use adjusted ph if CB5 half rows are enabled
   const adjustedPh = ph + halfRowCount;
-  const actualDataLines = calculateActualDataLines(pw + halfColCount, adjustedPh, panelsPerDataLine, startDir, undefined, undefined, screens[currentScreenId] && screens[currentScreenId].data.split, gridDrawnDataPaths(screens[currentScreenId] && screens[currentScreenId].data));
+  const actualDataLines = calculateActualDataLines(pw + halfColCount, adjustedPh, panelsPerDataLine, startDir, undefined, undefined, screens[currentScreenId] && screens[currentScreenId].data.split, gridDrawnDataPaths(screens[currentScreenId] && screens[currentScreenId].data), drawnDataLines(currentScreenId));
   const dataLines = actualDataLines;
   const portsNeeded = dataLines; // Each data line needs one port
   
   const redundancyMultiplier = redundancy ? 2 : 1;
   const portsNeededFinal = portsNeeded * redundancyMultiplier;
   const dataLinesFinal = dataLines * redundancyMultiplier;
+  // Drawn lines from other screens that run on through this one are counted on those screens
+  const dataFedFrom = dataLinesFedFrom(currentScreenId);
+  const dataFedNote = dataFedFrom.length
+    ? `${dataLinesFinal ? 'also ' : ''}fed from ${dataFedFrom.map(id => escapeHtml(screens[id].name)).join(', ')}` : '';
 
   const ar = (wallWM&&wallHM) ? approxAspectRatio(wallWM, wallHM) : {label:"N/A", value:0};
 
@@ -1286,11 +1316,12 @@ function calculate(){
       }
     }
     html += `<div class="result-row"><strong>Max panels per circuit:</strong> ${calculatedPanelsPerCircuit}</div>`;
-    html += `<div class="result-row"><strong>Estimated circuits:</strong> ${circuitsByColumns}</div>`;
+    html += `<div class="result-row"><strong>Estimated circuits:</strong> ${circuitsNeeded}</div>`;
     // A SOCA carries 6 circuits. Manual Assign SOCA # wins when it has been used, so this
     // matches calculatedData.socaCount and therefore the gear list and cable diagram.
-    const _socaCountSpec = (socaSpans && socaSpans.length) ? socaSpans.length : Math.ceil(circuitsByColumns / 6);
-    html += `<div class="result-row"><strong>SOCAs needed:</strong> ${_socaCountSpec}</div>`;
+    const fedFrom = (joinedPower && joinedPower.socaFedFrom.length)
+      ? ` (${socaCount ? 'also ' : ''}fed from ${joinedPower.socaFedFrom.map(id => escapeHtml(screens[id].name)).join(', ')})` : '';
+    html += `<div class="result-row"><strong>SOCAs needed:</strong> ${socaCount}${fedFrom}</div>`;
     if(sharedDistroTotal) {
       const _sdt = sharedDistroTotal;
       html += `</div><div class="spec-group">`;
@@ -1322,10 +1353,18 @@ function calculate(){
     html += `<div class="result-row"><strong>Port Capacity:</strong> ${adjustedCapacity.toLocaleString()} px</div>`;
     html += `<div class="result-row"><strong>Max panels per data line:</strong> ${suggestedPanelsPerData}</div>`;
     html += `<div class="result-row"><strong>Estimated 1G ports needed:</strong> ${portsNeededFinal}</div>`;
-    html += `<div class="result-row"><strong>Estimated data lines:</strong> ${dataLinesFinal}</div>`;
+    html += `<div class="result-row"><strong>Estimated data lines:</strong> ${dataLinesFinal}${dataFedNote ? ` (${dataFedNote})` : ''}</div>`;
     html += `<div class="result-row"><strong>Frame Rate:</strong> ${frameRate} Hz</div>`;
     html += `<div class="result-row"><strong>Bit Depth:</strong> ${bitDepth}-bit</div>`;
     html += `<div class="result-row"><strong>Redundancy:</strong> ${redundancy ? 'Yes' : 'No'}</div>`;
+
+    // Key specs strip above the layout tabs (wide desktop): the same values as the Specs above
+    keySpecsScreenHtml =
+      keySpecHtml('Panels', totalPanels) +
+      keySpecHtml('Resolution', `${resX} × ${resY}`) +
+      keySpecHtml('Total Amps', `${ampsPerPhase.toFixed(2)} A @ ${voltage} V`) +
+      keySpecHtml('Data Lines', dataLinesFinal, dataFedNote) +
+      keySpecHtml('Total Weight', `${adjustedTotalWeightDisplay} ${wtUnit}`);
   }
 
   html += `</div></div></div>`;
@@ -1372,15 +1411,23 @@ function calculate(){
       wallHeightM: adjustedWallHM,
 
       // Power
-      circuitsNeeded: circuitsByColumns,
-      socaCount: (socaSpans && socaSpans.length) ? socaSpans.length : Math.ceil(circuitsByColumns / 6),
+      circuitsNeeded: circuitsNeeded,
+      socaCount: socaCount,
       columnsPerCircuit: columnsPerCircuit,
       phaseBalance: phaseBalance,
       sharedDistroTotal: sharedDistroTotal,
       socaBreakdown: socaBreakdown,
       socaLabelMap: socaLabelMap,
-      socaSpans: socaSpans
+      socaSpans: socaSpans,
+      socaFedFrom: joinedPower ? joinedPower.socaFedFrom : undefined,
+      drawnDataLines: drawnDataLines(currentScreenId).length || undefined,
+      dataFedFrom: dataFedFrom.length ? dataFedFrom : undefined
     };
+
+    if(!isBulkRecalculating) {
+      refreshJoinedPowerOnOtherScreens();
+      refreshJoinedDataOnOtherScreens();
+    }
 
     // Processor and box counts as the gear list has them. It reads the data plan, which
     // the port/pixel estimate above misses — a screen split across processors, say.
@@ -1401,13 +1448,19 @@ function calculate(){
   if(typeof renderPhaseBalanceLegend === 'function') renderPhaseBalanceLegend();
   if(typeof renderSocaCircuitTable === 'function') renderSocaCircuitTable();
   generateLayout('data');
-  showCanvasView();
-  generateGearList();
+  renderKeySpecsStrip();
+  // The last joined circuit is gone: the other screens go back to their own numbers first
+  const leftJoined = isBulkRecalculating ? [] : screensLeftWithJoinedPower();
+  if(leftJoined.length) { recalculateCombinedScreens(leftJoined); return; }
+  if(!isBulkRecalculating) {
+    showCanvasView();
+    generateGearList();
+  }
   updateColumnHeightWarning();
   if(typeof updateCanvasFitWarning === 'function') updateCanvasFitWarning();
 
   // If combined view is active, update it too
-  if(currentAppMode === 'combined' && combinedSelectedScreens.size > 0) {
+  if(!isBulkRecalculating && currentAppMode === 'combined' && combinedSelectedScreens.size > 0) {
     renderCombinedView();
   }
 
@@ -1514,32 +1567,8 @@ function getCanvasDescription() {
     wallResY = ph * p.res_y;
   }
   
-  const canvasSize = document.getElementById('canvasSize').value;
-  let canvasResX, canvasResY;
-  
-  if(canvasSize === 'custom') {
-    canvasResX = parseInt(document.getElementById('customCanvasWidth').value) || 1920;
-    canvasResY = parseInt(document.getElementById('customCanvasHeight').value) || 1080;
-  } else if(canvasSize === '4K_UHD') {
-    canvasResX = 3840;
-    canvasResY = 2160;
-  } else if(canvasSize === '4K_DCI') {
-    canvasResX = 4096;
-    canvasResY = 2160;
-  } else if(canvasSize === '8K_UHD') {
-    canvasResX = 7680;
-    canvasResY = 4320;
-  } else if(canvasSize === '8K_DCI') {
-    canvasResX = 8192;
-    canvasResY = 4320;
-  } else if(canvasSize === 'HD') {
-    canvasResX = 1920;
-    canvasResY = 1080;
-  } else {
-    // Fallback
-    canvasResX = 1920;
-    canvasResY = 1080;
-  }
+  const canvasRes = canvasPixelSize(currentCanvasId);
+  const canvasResX = canvasRes.width, canvasResY = canvasRes.height;
   
   const canvasX = parseInt(document.getElementById('canvasX').value) || 0;
   const canvasY = parseInt(document.getElementById('canvasY').value) || 0;

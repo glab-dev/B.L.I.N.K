@@ -26,15 +26,15 @@ Modular PWA: `index.html` (~3,940 lines) + 49 external JS modules across 10 dire
 
 **JS module directories:**
 ```
-core/       — modals, utils, phase-balance, update, release-notes, supabase, auth-ui,
+core/       — modals, utils, phase-balance, joined-runs, update, release-notes, supabase, auth-ui,
               state, undo, calculate, gear-data, init
 specs/      — panels, processors, custom-panels, custom-processors
 layouts/    — standard, power, data, structure
 structure/  — bumpers, plates, weight, drawing
-interact/   — standard-canvas, touch-gestures
+interact/   — standard-canvas, touch-gestures, combined-data-draw
 nav/        — gear, cable-diagram, combined-cable-diagram, canvas, raster, combined,
-              navigation, welcome
-export/     — canvas-export, title-block, resolume, pdfLayoutEngine, pdf, pdf-preview,
+              combined-blocks, navigation, welcome
+export/     — canvas-export, title-block, resolume, pdfLayoutEngine, pdf, pdf-blocks, pdf-preview,
               export-all, export-modal
 config/     — setup, save-load, gear-codes, distro-wiring, dom-setup
 screens/    — multi-screen
@@ -272,10 +272,11 @@ When fixing bugs or addressing issues:
 - Data flow: input change → `calculate()` → `generateLayout()` → canvas render
 - Undo/redo: call `saveState()` before mutations, max 50 history items
 - Screen data: `saveCurrentScreenData()` persists to `screens[currentScreenId].data`
+- Combined view: `combinedBlocks[]` (the block tabs; `combinedSelectedScreens` is the open block's Set), `combinedScreenPositions{}` in panel units — both saved in the project file's `combinedView`
+- Bulk recalculation: set `isBulkRecalculating` around a loop of `calculate()` calls, then run one normal `calculate()`
 - localStorage keys:
   - `ledcalc_custom_panels` — custom panel specs (JSON)
   - `ledcalc_custom_processors` — custom processor specs (JSON)
-  - `ledcalc_combined_positions` — canvas screen positions (JSON)
   - `dismissedUpdateVersion` — update banner dismissal tracking
 
 ---

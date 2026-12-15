@@ -3,6 +3,22 @@
 // cabling inputs, PDF/export buttons, and initialization calls.
 // Depends on globals and functions from all other modules.
 
+// ==================== NUMBER FIELDS APPLY ON COMMIT ====================
+// Typing in a number field doesn't apply each keystroke: a half-typed value ("3" on the way
+// to "30", or an empty box) would redraw the canvas and layouts at that size and make the
+// app jump. Typed input waits for the commit (Enter / Done / leaving the field), which then
+// replays one input event so every existing handler runs once with the finished value.
+// Input events the app dispatches itself (the up/down arrow buttons) pass straight through.
+function isTypedNumberEvent(e) {
+  return e.isTrusted && e.target instanceof HTMLInputElement && e.target.type === 'number';
+}
+document.addEventListener('input', function(e) {
+  if(isTypedNumberEvent(e)) e.stopPropagation();
+}, true);
+document.addEventListener('change', function(e) {
+  if(isTypedNumberEvent(e)) e.target.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
+
 // ==================== CANVAS SIZE PRESET BUTTONS ====================
 // The canvas-size dropdowns (#canvasSize, #rasterToolbarCanvasSize,
 // #tpProcessorCanvasSize) are hidden and driven by UHD/DCI/HD/Custom
@@ -12,6 +28,14 @@ function setCanvasSizePreset(targetId, value) {
   var sel = document.getElementById(targetId);
   if(!sel) return;
   if(sel.value !== value) {
+    // Custom starts at the size of the screens on the canvas, so nothing on it is cut off —
+    // greyed out until typed over, so it reads as a suggestion to replace. With no screens
+    // the fields start empty and follow the first screen added (see refreshSuggestedCustomSize)
+    if(value === 'custom' && (targetId === 'canvasSize' || targetId === 'rasterToolbarCanvasSize')) {
+      var fit = canvasScreensSize(currentCanvasId);
+      ['customCanvasWidth', 'rasterToolbarCustomW'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit ? fit.width : ''; el.classList.toggle('canvas-size-prefilled', !!fit); } });
+      ['customCanvasHeight', 'rasterToolbarCustomH'].forEach(function(id) { var el = document.getElementById(id); if(el) { el.value = fit ? fit.height : ''; el.classList.toggle('canvas-size-prefilled', !!fit); } });
+    }
     sel.value = value;
     sel.dispatchEvent(new Event('change'));
   }
@@ -22,8 +46,21 @@ function syncSizePresetButtons(targetId) {
   var group = document.querySelector('.size-preset-group[data-target="' + targetId + '"]');
   var sel = document.getElementById(targetId);
   if(!group || !sel) return;
+  // Outside Raster mode, presets bigger than the selected processor's input are hidden
+  // (the active one stays shown so the current size is never invisible)
+  var presetDims = { 'HD': [1920, 1080], '4K_UHD': [3840, 2160], '4K_DCI': [4096, 2160], '8K_UHD': [7680, 4320], '8K_DCI': [8192, 4320] };
+  var topology = null;
+  if((targetId === 'canvasSize' || targetId === 'rasterToolbarCanvasSize') && currentAppMode !== 'raster' && screens[currentScreenId]) {
+    var data = liveScreenData(currentScreenId);
+    topology = resolveProcessorTopology(data.processor || 'Brompton_SX40', data.mx40ConnectionMode || 'direct');
+  }
   group.querySelectorAll('[data-size]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.size === sel.value);
+    var dims = presetDims[b.dataset.size];
+    var tooLarge = !!(topology && dims && b.dataset.size !== sel.value &&
+      ((topology.maxInputWidth > 0 && dims[0] > topology.maxInputWidth) ||
+       (topology.maxInputHeight > 0 && dims[1] > topology.maxInputHeight)));
+    b.style.display = tooLarge ? 'none' : '';
   });
 }
 
@@ -187,11 +224,22 @@ document.addEventListener('DOMContentLoaded', function() {
     const customWidthInput = document.getElementById('customCanvasWidth');
     const customHeightInput = document.getElementById('customCanvasHeight');
     if(customWidthInput) {
-      customWidthInput.addEventListener('input', updateExportFilenamePlaceholder);
+      customWidthInput.addEventListener('change', updateExportFilenamePlaceholder);
     }
     if(customHeightInput) {
-      customHeightInput.addEventListener('input', updateExportFilenamePlaceholder);
+      customHeightInput.addEventListener('change', updateExportFilenamePlaceholder);
     }
+
+    // Typing over a suggested custom size un-greys that field (and its toolbar twin) from the
+    // first keystroke — beforeinput, since typed input events wait for the commit
+    [['customCanvasWidth', 'rasterToolbarCustomW'], ['customCanvasHeight', 'rasterToolbarCustomH']].forEach(function(pair) {
+      pair.forEach(function(id) {
+        var el = document.getElementById(id);
+        if(el) el.addEventListener('beforeinput', function() {
+          pair.forEach(function(pid) { var p = document.getElementById(pid); if(p) p.classList.remove('canvas-size-prefilled'); });
+        });
+      });
+    });
 
     // Initial placeholder update
     updateExportFilenamePlaceholder();
@@ -321,6 +369,7 @@ document.addEventListener('DOMContentLoaded', function() {
         customSocaAssignments.clear();
         customDataLineAssignments.clear();
         customDataDestinations.clear();
+        removeScreenFromJoinedRuns(currentScreenId);
 
         // Typed limits belong to the old panel - fall back to the new panel's suggestions.
         document.getElementById('maxPanelsPerCircuit').value = '';

@@ -82,6 +82,7 @@ test.describe('Power Configuration', () => {
     // In Complex mode, all layout canvases are visible on the same page
     // Power canvas should be visible (scroll into view if needed)
     const powerCanvas = page.locator('#powerCanvas');
+    await AppHelpers.openLayoutTab(page, 'power');
     await powerCanvas.scrollIntoViewIfNeeded();
     await expect(powerCanvas).toBeVisible();
 

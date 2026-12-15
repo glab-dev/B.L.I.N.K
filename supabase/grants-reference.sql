@@ -93,7 +93,7 @@ grant select, insert, update on public.community_processors to service_role;
 --           plus a separate admin approve/reject policy.
 --   NOTE: the admin check (approve/reject) is enforced by the LIVE dashboard
 --   policies — it keys off the user's identity (JWT email / an admin table), not
---   the client-side ADMIN_EMAILS list in core/supabase.js. Reproduce it from the
+--   the client-side ADMIN_USER_IDS list in core/supabase.js. Reproduce it from the
 --   dashboard's existing policy definition; it is not duplicated here to avoid
 --   documenting a mechanism that may differ from what is live.
 

@@ -156,3 +156,24 @@ function computeProcessorAndBoxCounts(o) {
     distBoxName: distBoxCount > 0 ? t.distBoxName : ''
   };
 }
+
+// The same, added up over screens with and without redundancy, which are on separate processors.
+// sizes: Map(redundant or not -> { screens, pixels, direct, indirect }), the last two being main
+// ports per connection mode; ports says which mode to size.
+function countsByRedundancy(topology, sizes, ports) {
+  const total = { processorCount: 0, distBoxCount: 0, distBoxName: '' };
+  sizes.forEach((size, redundant) => {
+    if(size[ports] === 0) return;
+    const counts = computeProcessorAndBoxCounts({
+      topology: topology,
+      mainPorts: size[ports],
+      totalPixels: size.pixels,
+      hasRedundancy: redundant,
+      screenCount: size.screens
+    });
+    total.processorCount += counts.processorCount;
+    total.distBoxCount += counts.distBoxCount;
+    total.distBoxName = total.distBoxName || counts.distBoxName;
+  });
+  return total;
+}

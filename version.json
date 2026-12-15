@@ -1,5 +1,5 @@
 {
-  "version": "2.11.256",
-  "updated": "2026-11-18",
-  "changelog": "Give columns whose top panels sit on different rows their own 1W bumpers"
+  "version": "2.11.313",
+  "updated": "2026-12-15",
+  "changelog": "Add wide-desktop sidebar layouts, tidy Combined view and draw layout labels as tags"
 }

@@ -64,9 +64,6 @@ function drawSocaOverlay(ctx, o) {
   // Optional largest label size, so a canvas of walls of different sizes draws its labels
   // alike: each still shrinks to fit a wall too small for it
   const _labelMax = o.labelMaxSize || 120;
-  // Optional: an upright label well under the largest size for its group turns to read upward
-  // when it fits bigger that way, e.g. a SOCA one column wide
-  const _labelTurn = !!o.labelTurn && !_labelDiagonal;
   // Optional (panelKey) -> true when an empty/deleted hole is NOT free for the label —
   // on the combined canvas another screen placed over the hole is drawn there.
   const _holeBlocked = (typeof o.holeBlocked === 'function') ? o.holeBlocked : null;
@@ -273,10 +270,7 @@ function drawSocaOverlay(ctx, o) {
         ? (margin * rh) * 100 / (w100 * sin + 100 * emH * cos)
         : (margin * rh) / emH;
       let fontSize = Math.max(14, Math.min(_labelMax, Math.floor(Math.min(fX, fY))));
-      const fTurn = Math.min((margin * rh) * 100 / w100, (margin * rw) / emH);
-      const turned = _labelTurn && Math.min(fX, fY) < 0.75 * _labelMax && fTurn > Math.min(fX, fY);
-      if (turned) fontSize = Math.max(14, Math.min(_labelMax, Math.floor(fTurn)));
-      if (_keepClear && !turned) {
+      if (_keepClear) {
         const spot = placeLabelClearOf(ctx, lines, fontSize, LINE_H, { left: rx, top: ry, right: rx + rw, bottom: yBot }, _keepClear);
         if (spot) { lines = spot.lines; fontSize = spot.size; cx = spot.x; cy = spot.y; }
       }
@@ -285,7 +279,6 @@ function drawSocaOverlay(ctx, o) {
       ctx.textBaseline = 'middle';
       ctx.translate(cx, cy);
       if (_labelDiagonal) ctx.rotate(-Math.atan2(rh, rw));
-      else if (turned) ctx.rotate(-Math.PI / 2);
       const step = fontSize * LINE_H;
       const y0 = -step * (lines.length - 1) / 2;
       // Solid dark grey fill, outlined in the label colour — one flat pair that stays

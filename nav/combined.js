@@ -3174,10 +3174,8 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
       socaLabelIdx: _socaLabelIdx,
       holeBlocked: combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topPadding),
       // Every wall's labels at one size and in one style, the same as the data layout's
-      labelDiagonal: false,
-      labelTurn: true,
       labelPlateBelow: Infinity,
-      labelMaxSize: Math.round(panelSize * 0.7),
+      labelMaxSize: panelSize,
       drawOutlines: (typeof socaOutlinesEnabled !== 'undefined') ? socaOutlinesEnabled : true,
       drawLabels:   (typeof socaDiagonalLabelEnabled !== 'undefined') ? socaDiagonalLabelEnabled : true
     });
@@ -3669,7 +3667,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
           labelColor: '#10b981',
           labelDiagonal: false,
           labelPlateBelow: Infinity,
-          labelMaxSize: Math.round(panelSize * 0.7),
+          labelMaxSize: panelSize,
           keepClear: portLabelBoxes,
           holeBlocked: combinedCellCoveredByOtherScreen(screenDimensions, dim, panelSize, topPadding)
         });

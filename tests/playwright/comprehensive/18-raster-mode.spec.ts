@@ -202,8 +202,8 @@ test.describe('Raster Mode - Canvas Toolbar @comprehensive @desktop', () => {
     await raster.enterRasterMode();
   });
 
-  test('should have default canvas size 4K UHD', async ({ raster }) => {
-    await expect(raster.toolbarCanvasSize).toHaveValue('4K_UHD');
+  test('should have default canvas size Auto', async ({ raster }) => {
+    await expect(raster.toolbarCanvasSize).toHaveValue('auto');
   });
 
   test('should set canvas size to 4K DCI', async ({ raster }) => {

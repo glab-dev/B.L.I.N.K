@@ -1298,13 +1298,15 @@ function dataLineDestinationParts(screenId, line) {
     if(group && group.usesDistBox && dest.box !== null) {
       const boxCode = shortDistBoxCode(group.distBoxName);
       const boxTag = boxCode + ' ' + formatUnitLabel(dest.box, group.boxLabelStyle);
+      // boxLabel / backupBoxLabel: the box alone ("A", or "2" on numbered boxes), for the port labels
       const main = { unit: procTag + ' ' + boxTag, port: dest.port,
-                     unitCode: procTag, unitDetail: boxTag };
+                     unitCode: procTag, unitDetail: boxTag, boxLabel: formatUnitLabel(dest.box, group.boxLabelStyle) };
       if(dest.backup) {
         const backupBoxTag = boxCode + ' ' + formatUnitLabel(dest.backup.box, group.boxLabelStyle);
         main.backupUnit = procTag + ' ' + backupBoxTag;
         main.backupDetail = backupBoxTag;
         main.backupPort = dest.backup.port;
+        main.backupBoxLabel = formatUnitLabel(dest.backup.box, group.boxLabelStyle);
       }
       return main;
     }
@@ -1317,9 +1319,15 @@ function dataLineDestinationParts(screenId, line) {
 }
 
 // What a line's two ends are labelled with on the data layouts and the canvas: the port each plugs
-// into, the backup's with a B. A line with no port shows a dash.
+// into. Through a distribution box it is the box and port, the backup's too ("A-1" and "B-1" on an
+// SX40, "2-3" and "2-4" on numbered boxes); straight from the processor it is the port, the
+// backup's with a B ("1" and "2B"). A line with no port shows a dash.
 function dataPortLabels(screenId, line) {
   const dest = dataLineDestinationParts(screenId, line);
+  if(dest && dest.port && dest.boxLabel) {
+    const main = dest.boxLabel + '-' + dest.port;
+    return { main: main, backup: dest.backupPort ? dest.backupBoxLabel + '-' + dest.backupPort : main + 'B' };
+  }
   const main = (dest && dest.port) || '–';
   return { main: String(main), backup: ((dest && dest.backupPort) || main) + 'B' };
 }

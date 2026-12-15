@@ -263,17 +263,11 @@ function drawFreeDataPanels(ctx, data, allPanels, o) {
   const NO_PORT_COLORS = { fill: '#3a3a3a', text: '#bbbbbb', solid: '#777777' };
   const printColor = h => greyscalePrintMode ? toGreyscale(h) : (ecoPrintMode ? toPastelColor(h) : h);
 
+  // The ports the main and backup cables plug into, as the grid data layout labels them
   const startLabels = new Map();
   if(o.showLabels) {
-    o.endpoints.forEach(ep => {
-      const mKey = `${ep.main.c},${ep.main.r}`;
-      const bKey = o.redundancy ? `${ep.backup.c},${ep.backup.r}` : null;
-      if(bKey === mKey) {
-        startLabels.set(mKey, {text: `${shown(ep.line)}/${shown(ep.line)}B`, color: printColor('#10b981')});
-      } else {
-        startLabels.set(mKey, {text: `${shown(ep.line)}`, color: printColor('#10b981')});
-        if(bKey) startLabels.set(bKey, {text: `${shown(ep.line)}B`, color: printColor('#d27fc7')});
-      }
+    dataStartLabels(o.screenId, o.endpoints, o.redundancy).forEach((l, key) => {
+      startLabels.set(key, {text: l.text, color: printColor(l.backup ? '#d27fc7' : '#10b981')});
     });
   }
 
@@ -361,14 +355,9 @@ function drawFreeDataPanels(ctx, data, allPanels, o) {
   // Start labels on top of the arrows, one size for all, like the grid data layout
   if(labelDraws.length) {
     ctx.save();
-    let fs = Math.floor(Math.min(...labelDraws.map(l => l.h)) * 0.5);
-    const narrowest = Math.min(...labelDraws.map(l => l.w));
+    // Sized as the grid sizes them (the same with redundancy on or off), to the narrowest panel
+    const fs = dataStartLabelSize(ctx, labelDraws.map(l => ({text: l.label, h: l.h})), Math.min(...labelDraws.map(l => l.w)));
     ctx.font = `bold ${fs}px Arial`;
-    const widest = Math.max(...labelDraws.map(l => ctx.measureText(l.label).width));
-    if(widest > narrowest * 0.85) {
-      fs = Math.max(8, Math.floor(fs * narrowest * 0.85 / widest));
-      ctx.font = `bold ${fs}px Arial`;
-    }
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(2.5, fs * 0.18);
     labelDraws.forEach(l => {

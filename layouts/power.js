@@ -233,7 +233,8 @@ function drawSocaOverlay(ctx, o) {
       // The label is a tag: the text in the app's tab font on a dark box with a coloured
       // border and a drop shadow, tipped slightly like the section titles. Its size follows the
       // panel size, so the tags on a canvas match and scale with zoom. A group too narrow for
-      // it turns it to read upward, and it shrinks only when neither way fits.
+      // it lies flat a little smaller when that is enough, else tips only as far as it needs
+      // to fit, up to reading upward, and shrinks further only when no angle fits.
       const LINE_H = 1.1;
       const tagSize = fs => {
         ctx.font = `bold ${fs}px 'Roboto Condensed', Arial`;
@@ -242,15 +243,30 @@ function drawSocaOverlay(ctx, o) {
       ctx.save();
       let fontSize = Math.max(9, Math.round(panelWidth * 0.5));
       let tag = tagSize(fontSize);
-      const turned = tag.w > rw && rh > rw;
-      const along = turned ? rh : rw, across = turned ? rw : rh;
-      while (fontSize > 8 && (tag.w > along * 0.95 || tag.h > across * 0.95)) tag = tagSize(--fontSize);
+      // The least tip, in whole degrees up to nearly upright, at which the tag fits the group
+      const UPRIGHT = 87;
+      const tipFor = t => {
+        for (let d = 0; d <= UPRIGHT; d++) {
+          const a = d * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+          if (t.w * c + t.h * sn <= rw * 0.95 && t.w * sn + t.h * c <= rh * 0.95) return a;
+        }
+        return null;
+      };
+      let tip = tipFor(tag);
+      if (tip > 0) {
+        let fs = fontSize, flat = tag;
+        while (fs > fontSize * 0.85 && tipFor(flat) !== 0) flat = tagSize(--fs);
+        if (tipFor(flat) === 0) { fontSize = fs; tag = flat; tip = 0; }
+      }
+      while (tip === null && fontSize > 8) { tag = tagSize(--fontSize); tip = tipFor(tag); }
+      if (tip === null) tip = rh > rw ? UPRIGHT * Math.PI / 180 : 0;
+      const turned = tip > 0;
       if (_keepClear && !turned) {
         const spot = placeTagClearOf(tag.w, tag.h, { left: rx, top: ry, right: rx + rw, bottom: yBot }, _keepClear);
         if (spot) { cx = spot.x; cy = spot.y; }
       }
       ctx.translate(cx, cy);
-      ctx.rotate(turned ? -Math.PI / 2 + 0.05 : -0.05); // an upright tag leans right
+      ctx.rotate(-Math.max(tip, 0.05)); // a flat tag keeps its slight tilt
       const shadow = Math.max(2, fontSize * 0.15);
       ctx.fillStyle = '#000000';
       ctx.fillRect(-tag.w / 2 + shadow, -tag.h / 2 + shadow, tag.w, tag.h);
@@ -259,6 +275,7 @@ function drawSocaOverlay(ctx, o) {
       ctx.lineWidth = Math.max(1.5, fontSize * 0.1);
       ctx.strokeStyle = _labelColor;
       ctx.strokeRect(-tag.w / 2, -tag.h / 2, tag.w, tag.h);
+      ctx.font = `bold ${fontSize}px 'Roboto Condensed', Arial`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = _labelColor;

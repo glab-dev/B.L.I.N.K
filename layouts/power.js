@@ -58,9 +58,6 @@ function drawSocaOverlay(ctx, o) {
   // Tall narrow groups (a single screen on the data canvas) rotate almost
   // vertical, so callers can ask for a horizontal label instead.
   const _labelDiagonal = (o.labelDiagonal !== false);
-  // Below this font size the outlined grey letters blur together, so the label is drawn
-  // as coloured letters with a black edge instead. Off (0) unless a caller asks.
-  const _plateBelow = o.labelPlateBelow || 0;
   // Optional largest label size, so a canvas of walls of different sizes draws its labels
   // alike: each still shrinks to fit a wall too small for it
   const _labelMax = o.labelMaxSize || 120;
@@ -259,7 +256,7 @@ function drawSocaOverlay(ctx, o) {
       const LINE_H = 0.9;                          // leading between stacked lines, in em
       const emH = 1 + (lines.length - 1) * LINE_H; // block height in em
       ctx.save();
-      ctx.font = `bold 100px Arial`;
+      ctx.font = `100px Arial`;
       const w100 = Math.max(...lines.map(t => ctx.measureText(t).width)); // widest line at 100px font
       const margin = 0.9;
       // Rotated footprint must fit rw x rh on both axes (H ≈ em = 100 * emH at 100px).
@@ -274,7 +271,7 @@ function drawSocaOverlay(ctx, o) {
         const spot = placeLabelClearOf(ctx, lines, fontSize, LINE_H, { left: rx, top: ry, right: rx + rw, bottom: yBot }, _keepClear);
         if (spot) { lines = spot.lines; fontSize = spot.size; cx = spot.x; cy = spot.y; }
       }
-      ctx.font = `bold ${fontSize}px Arial`;
+      ctx.font = `${fontSize}px Arial`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.translate(cx, cy);
@@ -283,24 +280,14 @@ function drawSocaOverlay(ctx, o) {
       const y0 = -step * (lines.length - 1) / 2;
       // Solid dark grey fill, edged in the label colour and rimmed in black, so it stays
       // legible over every panel colour and over the black canvas behind them.
-      if (fontSize < _plateBelow) {
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = Math.max(_keepClear ? 2 : 3, fontSize * 0.2);
-        ctx.strokeStyle = '#000000';
-        lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
-        ctx.fillStyle = _labelColor;
-        lines.forEach((t, i) => ctx.fillText(t, 0, y0 + i * step));
-        ctx.restore();
-        return;
-      }
       ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(3, fontSize * 0.16);
+      ctx.lineWidth = Math.max(3, fontSize * 0.10);
       ctx.strokeStyle = '#000000';
       lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
-      ctx.lineWidth = Math.max(1.5, fontSize * 0.07);
+      ctx.lineWidth = Math.max(1.5, fontSize * 0.05);
       ctx.strokeStyle = _labelColor;
       lines.forEach((t, i) => ctx.strokeText(t, 0, y0 + i * step));
-      ctx.fillStyle = '#303030';
+      ctx.fillStyle = '#555555';
       lines.forEach((t, i) => ctx.fillText(t, 0, y0 + i * step));
       ctx.restore();
     }

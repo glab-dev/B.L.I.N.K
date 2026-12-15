@@ -4503,6 +4503,17 @@ function renderCombinedSpecs(selectedScreenIds) {
   html += '</div>';
 
   specsContent.innerHTML = html;
+
+  // Key specs strip above the Combined tabs (wide desktop): the same totals
+  const strip = document.getElementById('combinedKeySpecsStrip');
+  if(strip) {
+    strip.innerHTML =
+      keySpecHtml('Total Panels', totalPanels, `${selectedScreenIds.length} screens`) +
+      keySpecHtml('Total Pixels', totalPixels.toLocaleString()) +
+      keySpecHtml('Total Amps', `${displayAmps.toFixed(1)} A`) +
+      keySpecHtml('Data Lines', totalDataLines) +
+      keySpecHtml('Total Weight', weightDisplay);
+  }
 }
 
 // Render combined gear list - matches PDF export format with categories

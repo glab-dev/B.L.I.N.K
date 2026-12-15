@@ -8452,14 +8452,16 @@ input[type="number"].spare-qty-input::placeholder {
    Load header buttons exist on wide desktops only */
 .header-project-slot,
 .header-desktop-btn,
-.key-specs-strip {
+.key-specs-strip,
+.combined-layout-tabs {
   display: none;
 }
 
 @media (min-width: 1100px) {
   body.form-sidebar .two-column-layout,
   body.cable-sidebar .cable-options-col,
-  body.canvas-sidebar .canvas-options-row {
+  body.canvas-sidebar .canvas-options-row,
+  body.combined-sidebar .combined-options-col {
     position: fixed;
     top: calc(var(--header-height) + var(--safe-area-top));
     bottom: calc(var(--bottom-nav-height) + var(--safe-area-bottom));
@@ -8933,7 +8935,8 @@ input[type="number"].spare-qty-input::placeholder {
 
   /* Key specs strip above the layout tabs: one Specs card (same look as the Specs tab's
      cards) holding the main numbers in a row. Hidden until the Specs have been worked out. */
-  body.complex-sidebar .key-specs-strip {
+  body.complex-sidebar .key-specs-strip,
+  body.combined-sidebar .key-specs-strip {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 12px;
@@ -8946,26 +8949,97 @@ input[type="number"].spare-qty-input::placeholder {
     font-family: 'Roboto Condensed', sans-serif;
   }
 
-  body.complex-sidebar #complexMain:not(:has(#results .specs-columns)) .key-specs-strip {
+  body.complex-sidebar #complexMain:not(:has(#results .specs-columns)) .key-specs-strip,
+  body.combined-sidebar #combinedContainer:not(:has(#combinedSpecsContent *)) .key-specs-strip {
     display: none;
   }
 
-  body.complex-sidebar .key-spec-label {
+  body.complex-sidebar .key-spec-label,
+  body.combined-sidebar .key-spec-label {
     font-weight: 700;
     font-size: 13px;
     text-transform: uppercase;
     color: var(--primary);
   }
 
-  body.complex-sidebar .key-spec-value {
+  body.complex-sidebar .key-spec-value,
+  body.combined-sidebar .key-spec-value {
     font-weight: 600;
     font-size: 20px;
     color: #ffffff;
     white-space: nowrap;
   }
 
-  body.complex-sidebar .key-spec-note {
+  body.complex-sidebar .key-spec-note,
+  body.combined-sidebar .key-spec-note {
     font-size: 12px;
     color: #9ca3af;
+  }
+
+  /* Combined: the screen picker is the sidebar; the block tabs, key specs strip, tab bar and
+     the chosen layout sit on the right. The layouts not chosen stay laid out at full width,
+     only hidden and flattened, because the drawings size themselves to their box and the PDF
+     captures them from there. */
+  body.combined-sidebar #combinedTabsContainer,
+  body.combined-sidebar #combinedContainer {
+    max-width: none;
+    margin-left: 500px;
+    margin-right: 8px;
+  }
+
+  body.combined-sidebar .combined-layout-tabs {
+    display: block;
+  }
+
+  body.combined-sidebar .combined-layout-tabs .toggle-group {
+    justify-content: flex-start;
+  }
+
+  /* Combined Specs in the sidebar: its four columns become two to fit */
+  body.combined-sidebar .combined-options-col #combinedSpecsContainer {
+    max-width: none;
+    margin: 32px 0 0;
+  }
+
+  body.combined-sidebar .combined-options-col .combined-specs-grid {
+    grid-template-columns: auto auto !important;
+  }
+
+  body.combined-sidebar .combined-layout-tabs .toggle-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 120px;
+  }
+
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="standard"]) #combinedStandardContainer,
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="power"]) #combinedPowerContainer,
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="data"]) #combinedDataContainer,
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="structure"]) #combinedStructureContainer,
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="cabling"]) #combinedCablingContainer,
+  body.combined-sidebar #combinedContainer:not([data-combined-tab="gear"]) #combinedGearListContainer {
+    height: 0;
+    min-height: 0;
+    margin: 0 !important;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    box-shadow: none;
+    overflow: hidden;
+    visibility: hidden;
+  }
+
+  /* Each screen's Mains + Backups block keeps its own width and wraps to the next row when
+     it doesn't fit, so neighbouring blocks never overlap */
+  body.combined-sidebar #combinedDataLineMap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px 40px;
+  }
+
+  body.combined-sidebar #combinedSocaCircuitTable,
+  body.combined-sidebar #combinedStructureInfo {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   }
 }

@@ -1,6 +1,13 @@
 import { test, expect } from '../fixtures/base';
 import { AppHelpers } from '../helpers/app-helpers';
 
+// From 1100px wide the Combined layouts sit behind tabs, one showing at a time: open the one a
+// test uses. Narrower windows show them all and have no tab bar.
+async function openCombinedTab(page: any, tab: string) {
+  const tabs = page.locator('#combinedLayoutTabs');
+  if (await tabs.isVisible()) await tabs.locator(`[data-tab="${tab}"]`).click();
+}
+
 /**
  * Comprehensive Test: Layout Collapse/Expand
  * Tests collapse/expand for all layout containers and combined sub-layouts.
@@ -111,11 +118,13 @@ test.describe('Layout Collapse/Expand @comprehensive @desktop', () => {
     await page.waitForTimeout(500);
 
     // Collapse power
+    await openCombinedTab(page, 'power');
     await page.locator('#combinedPowerCollapseBtn').click();
     await page.waitForTimeout(300);
     await expect(page.locator('#combinedPowerCanvas')).not.toBeVisible();
 
     // Collapse data
+    await openCombinedTab(page, 'data');
     await page.locator('#combinedDataCollapseBtn').click();
     await page.waitForTimeout(300);
     await expect(page.locator('#combinedDataCanvas')).not.toBeVisible();

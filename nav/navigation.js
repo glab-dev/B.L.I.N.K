@@ -351,6 +351,7 @@ function placeLayoutOptions() {
   document.body.classList.toggle('cable-sidebar', wide && currentMobileView === 'gear');
   document.body.classList.toggle('canvas-sidebar', wide && (currentMobileView === 'canvas' || currentMobileView === 'raster'));
   document.body.classList.toggle('raster-sidebar', wide && currentMobileView === 'raster');
+  document.body.classList.toggle('combined-sidebar', wide && currentMobileView === 'combined');
   const beside = desktop && !sidebar && currentMobileView === 'complex';
   const specsBeside = desktop && !formSidebar && (currentMobileView === 'complex' || currentMobileView === 'simple');
   // The project name sits in the header on wide desktops
@@ -358,6 +359,12 @@ function placeLayoutOptions() {
   const nameSlot = document.getElementById('headerProjectSlot');
   if(nameInput && nameSlot && wide !== (nameInput.parentNode === nameSlot)) {
     moveLayoutOption(nameInput, wide ? nameSlot : null, false);
+  }
+  // Combined Specs sits in the Combined sidebar, under the screen buttons
+  const combinedSpecs = document.getElementById('combinedSpecsContainer');
+  const combinedCol = document.querySelector('.combined-options-col');
+  if(combinedSpecs && combinedCol && wide !== (combinedSpecs.parentNode === combinedCol)) {
+    moveLayoutOption(combinedSpecs, wide ? combinedCol : null, false);
   }
   // The Specs box takes the form's empty right-hand column
   const results = document.getElementById('results');
@@ -396,7 +403,7 @@ function setupLayoutOptions() {
   // Wide-desktop sidebars scroll on their own: the wheel over one never scrolls the page
   // behind it, even once the sidebar reaches its end or has nothing to scroll
   document.addEventListener('wheel', e => {
-    const bar = e.target.closest && e.target.closest('body.form-sidebar .two-column-layout, body.cable-sidebar .cable-options-col, body.canvas-sidebar .canvas-options-row');
+    const bar = e.target.closest && e.target.closest('body.form-sidebar .two-column-layout, body.cable-sidebar .cable-options-col, body.canvas-sidebar .canvas-options-row, body.combined-sidebar .combined-options-col');
     if(!bar) return;
     const atTop = bar.scrollTop <= 0;
     const atBottom = bar.scrollTop + bar.clientHeight >= bar.scrollHeight - 1;
@@ -432,6 +439,15 @@ function toggleLayoutCollapse(containerId) {
     container.classList.add('collapsed');
     if (btn) btn.classList.add('collapsed');
   }
+}
+
+// Wide-desktop Combined: the layout shown behind the tabs. The others stay laid out at full
+// width, only hidden, so their drawings keep sizing to it and the PDF can still capture them.
+function showCombinedTab(tab) {
+  document.getElementById('combinedContainer').dataset.combinedTab = tab;
+  document.querySelectorAll('#combinedLayoutTabs .toggle-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
 }
 
 // Switch between layouts within the Layouts view

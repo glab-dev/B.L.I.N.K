@@ -264,7 +264,18 @@ function updateFreeDataPathRow(on) {
       b.classList.toggle('active', !!it.picked);
       if(it.color && !it.picked) b.style.background = it.color;
       b.addEventListener('click', it.onClick);
-      el.appendChild(b);
+      if(it.count === undefined) {
+        el.appendChild(b);
+        return;
+      }
+      // A port shows how full its line is under its button
+      const wrap = document.createElement('div');
+      wrap.className = 'free-data-port';
+      const count = document.createElement('span');
+      count.className = 'free-data-port-count';
+      count.textContent = it.count;
+      wrap.append(b, count);
+      el.appendChild(wrap);
     });
   };
   // Picking a processor or box picks its first free port, else its first drawn one
@@ -298,7 +309,8 @@ function updateFreeDataPathRow(on) {
   const portLabel = ctx.topology.usesDistBox ? `${shortDistBoxCode(ctx.topology.distBoxName)} Port` : 'Processor Port';
   const geo = freeDataPathGeometry();
   const pickedPath = picked && picked.port ? use.drawn.get(freeDataPortKey(picked)) : null;
-  setFreeDataPortLabel(portLabel, pickedPath ? pickedPath.panels.length : 0, geo);
+  const portLabelEl = document.getElementById('freeDataPortLabel');
+  if(portLabelEl) portLabelEl.textContent = portLabel;
   const portChips = document.getElementById('freeDataLineChips');
   if(portChips) portChips.setAttribute('aria-label', portLabel);
 
@@ -313,6 +325,7 @@ function updateFreeDataPathRow(on) {
       disabled: use.taken.has(k),
       picked: picked.port === port,
       color: path ? colorForIndex(port - 1).solid : null,
+      count: use.taken.has(k) ? '' : freeDataPortCountText(path ? path.panels.length : 0, geo),
       onClick: () => { freeDataPathPort = d; updateFreeDataPathRow(true); }
     };
   }) : []);
@@ -345,12 +358,9 @@ function updateFreeDataPathRow(on) {
   }
 }
 
-// The port row's label, with how full the picked port's line is: "XD Port · 12/24 panels"
-function setFreeDataPortLabel(base, count, geo) {
-  const el = document.getElementById('freeDataPortLabel');
-  if(!el) return;
-  el.dataset.base = base;
-  el.textContent = geo && geo.limits ? `${base} · ${count}/${geo.limits.perLine} panels` : base;
+// How full a port's line is, shown under its button: panels on it / panels one line takes
+function freeDataPortCountText(count, geo) {
+  return geo && geo.limits ? `${count}/${geo.limits.perLine}` : '';
 }
 
 // A drawn grid's lines as they run now, with what a port carries and each panel's type,
@@ -628,7 +638,9 @@ function moveFreeDataPathStroke(clientX, clientY) {
   if(hit) freeDataPathReach(hit);
   if(s.path.panels.length !== before) {
     vibrate(5);
-    setFreeDataPortLabel(document.getElementById('freeDataPortLabel').dataset.base, s.path.panels.length, s.geo);
+    // The picked port's count follows the drag
+    const count = document.querySelector('#freeDataLineChips .toggle-btn.active + .free-data-port-count');
+    if(count) count.textContent = freeDataPortCountText(s.path.panels.length, s.geo);
   }
   freeDataPathRedraw(s.path.panels.length !== before);
 }

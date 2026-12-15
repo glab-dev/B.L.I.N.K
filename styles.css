@@ -1199,6 +1199,20 @@ canvas {
 #freeDataModeCol {
   align-self: flex-start;
 }
+/* A port button with how full its line is ("7/16") under it */
+.free-data-port {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.free-data-port-count {
+  font-family: 'Roboto Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted-color);
+  min-height: 13px;
+}
 /* The port buttons start level with Automatic | Manual, so a processor with no box row
    (MX40 Direct, S8) has its ports on that row instead of halfway down the column */
 #freeDataLinePicker {

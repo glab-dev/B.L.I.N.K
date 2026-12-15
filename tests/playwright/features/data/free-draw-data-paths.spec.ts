@@ -175,11 +175,14 @@ test.describe('Free-draw data lines @desktop', () => {
     pins.forEach((d: { proc: number; box: number; port: number }) => expect(d).toEqual({ proc: 1, box: 3, port: 1 }));
   });
 
-  test('should count the picked port\'s panels against the line limit', async ({ page }) => {
+  test('should count each port\'s panels against the line limit under its button', async ({ page }) => {
     await setupDrawnGrid(page, { max: 10 });
-    await expect(page.locator('#freeDataPortLabel')).toHaveText('XD Port · 0/10 panels');
+    await expect(page.locator('#freeDataPortLabel')).toHaveText('XD Port');
+    const counts = page.locator('#freeDataLineChips .free-data-port-count');
+    await expect(counts.first()).toHaveText('0/10');
 
     await dragThrough(page, ['0,0', '0,3', '1,3']);
-    await expect(page.locator('#freeDataPortLabel')).toHaveText('XD Port · 8/10 panels');
+    await expect(counts.first()).toHaveText('8/10');
+    await expect(counts.nth(1)).toHaveText('0/10');
   });
 });

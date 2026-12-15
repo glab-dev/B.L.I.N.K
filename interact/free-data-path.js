@@ -1,17 +1,23 @@
 // ==================== FREE-DRAW DATA PATHS ====================
 // How a drawn screen's data is distributed, picked on its Data layout: Automatic (the
 // grid's automatic lines) or Manual (lines drawn by hand, Tessera-style). Until one is
-// picked the layout shows just the wall's outline. In Manual, pick a line (or New, which
-// asks for its number), then click panels in cable order or drag across them: each joins
-// the line in the order it is reached, leaving any other line it was on; clicking the
-// line's last panel takes it off again. The panel under the pointer is outlined. Select
-// Mode pauses drawing. The lines live on the screen (data.freeDataPaths, layouts/free-data.js).
+// picked the layout shows just the wall's outline. In Manual, pick a port (and its box, and
+// processor once the first one is full), then drag across the panels: the line steps only
+// to a panel beside its end, fills in any panel a fast drag skips, and on turning into the
+// next column (or row) fills that column the other way, over holes, to the wall's edge. It
+// stops dead at what the port carries, and at a panel on another line. Dragging from the
+// end of a line carries it on; starting anywhere else starts the next free port. Clicking a
+// line's last panel takes it off again. Select Mode pauses drawing. The lines live on the
+// screen (data.freeDataPaths, layouts/free-data.js); each line's port is pinned on its
+// panels the way Assign Data Port pins it (customDataDestinations, layouts/data-ports.js).
 // A grid built in Draw draws its lines the same way on its own Data layout, where they run
 // through Complex's data walk (gridDrawnDataPaths, layouts/data.js); it starts on Automatic.
 
-let freeDataPathLine = null;       // the line being drawn, 1-based like Assign Data Line
-let freeDataPathStroke = null;     // {saved, last} while a click or drag is drawing
+let freeDataPathPort = null;       // the port being drawn: {proc, box, port}, box null without boxes
+let freeDataPathStroke = null;     // the drag being drawn, set by startFreeDataPathStroke
 let freeDataPathHover = null;      // the panel under the pointer while drawing
+let freeDataPathRaf = 0;
+let freeDataPathDirty = false;
 let freeDataPathListenersSetup = false;
 let gridDataLayoutView = null;     // a grid's Data canvas as last drawn: {pw, ph, rowGeo, colGeo, rearView}
 
@@ -33,20 +39,36 @@ function freeDataPathPanelAt(clientX, clientY) {
   return `${c},${r}`;
 }
 
-// Draws the Data layout again, for the hover outline or a line that just grew
-function freeDataPathRedraw() {
-  if(isFreeCurrentScreen()) freeLayerRedraw('dataCanvas');
-  else generateLayout('data');
+// Draws the Data layout again on the next frame, at most once a frame however many panels a
+// drag reaches. `recalc` when the lines changed: the drawn wall's lines and the port plan
+// are worked out again first (the full calculate() waits for the drag to end).
+function freeDataPathRedraw(recalc) {
+  if(recalc) freeDataPathDirty = true;
+  if(freeDataPathRaf) return;
+  freeDataPathRaf = requestAnimationFrame(() => {
+    freeDataPathRaf = 0;
+    if(freeDataPathDirty) {
+      freeDataPathDirty = false;
+      invalidateDataPortPlan();
+      if(isFreeCurrentScreen()) calculateFreeData(screens[currentScreenId].data, getAllPanels());
+    }
+    generateLayout('data');
+  });
+}
+
+// Where a grid panel is drawn on its Data canvas, in canvas pixels
+function gridDataPathRect(v, key) {
+  const [c, r] = key.split(',').map(Number);
+  const w = v.colGeo.w(c), h = v.rowGeo.h(r);
+  const x = v.rearView ? v.colGeo.width - v.colGeo.x(c + 1) : v.colGeo.x(c);
+  return {x, y: v.rowGeo.y(r), w, h};
 }
 
 // The outline on the grid panel under the pointer while drawing (layouts/data.js draws it)
 function drawGridDataPathHover(ctx) {
   const v = gridDataLayoutView;
   if(!v || !freeDataPathHover || !freeDataPathDrawing()) return;
-  const [c, r] = freeDataPathHover.split(',').map(Number);
-  const w = v.colGeo.w(c), h = v.rowGeo.h(r);
-  const x = v.rearView ? v.colGeo.width - v.colGeo.x(c + 1) : v.colGeo.x(c);
-  const y = v.rowGeo.y(r);
+  const {x, y, w, h} = gridDataPathRect(v, freeDataPathHover);
   ctx.save();
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 4;
@@ -80,8 +102,83 @@ function setFreeDataMode(mode) {
   vibrate(10);
 }
 
-// The Data row: Automatic | Manual, and in Manual the line chips (each drawn line, then
-// New), Clear Line / Clear All and the warning for a drawn line over a port's capacity.
+// ---- Ports ----
+
+// The current screen's processor as the data port plan sees it: the boxes and ports that
+// carry mains (with redundancy on, the backup boxes or ports are left out) and its plan group
+function freeDataPortContext() {
+  const procType = document.getElementById('processor').value || 'Brompton_SX40';
+  // The screen's own connection mode, live, as the port plan groups it (MX40 Pro: Direct
+  // uses the processor's ports, Indirect its CVT boxes)
+  const indirect = (liveScreenData(currentScreenId) || {}).mx40ConnectionMode === 'indirect';
+  const topology = resolveProcessorTopology(procType, indirect ? 'indirect' : 'direct');
+  const redundant = dataPortBucketIsRedundant(procType);
+  const pairedBoxes = redundant && topology.backupMode === 'paired_boxes';
+  const pairedPorts = redundant && topology.backupMode === 'paired_ports';
+  const boxes = topology.usesDistBox
+    ? Array.from({length: mainBoxesPerProcessor(topology, redundant)}, (_, i) => pairedBoxes ? i * 2 + 1 : i + 1)
+    : [null];
+  const ports = Array.from({length: mainPortsPerUnit(topology, redundant)}, (_, i) => pairedPorts ? i * 2 + 1 : i + 1);
+  return {topology, boxes, ports, groupKey: procType + '|' + (indirect ? 'indirect' : 'direct')};
+}
+
+function freeDataPortKey(d) {
+  return `${d.proc}|${d.box === null ? '-' : d.box}|${d.port}`;
+}
+
+// A port's name: "XD A port 3", or "Port 3" on a processor without boxes
+function freeDataPortName(ctx, d) {
+  const t = ctx.topology;
+  const unit = t.usesDistBox ? `${shortDistBoxCode(t.distBoxName)} ${formatUnitLabel(d.box, t.boxLabelStyle)} port` : 'Port';
+  return `${unit} ${d.port}`;
+}
+
+// The port a drawn line is on: the one pinned on its panels, or for a line drawn before
+// ports were picked, wherever the port plan put it
+function freeDataPathDest(path, ctx) {
+  const pin = customDataDestinations.get(path.panels[0]);
+  if(pin && pin.port >= 1) return {proc: pin.proc, box: ctx.topology.usesDistBox ? pin.box : null, port: pin.port};
+  const line = screenLineLabels(currentScreenId).panelLine.get(path.panels[0]);
+  const dest = line === undefined ? null : (cachedDataPortPlan().perScreen.get(currentScreenId) || new Map()).get(line);
+  return dest && dest.port ? {proc: dest.proc, box: dest.box, port: dest.port} : null;
+}
+
+// The ports other screens on this processor use (port key -> screen name) and the ports
+// this screen's drawn lines are on (port key -> line)
+function freeDataPortUse(ctx, paths) {
+  const taken = new Map();
+  cachedDataPortPlan().perScreen.forEach((lineMap, sid) => {
+    if(sid === currentScreenId) return;
+    lineMap.forEach(dest => {
+      if(dest.unassigned || !dest.port || dest.groupKey !== ctx.groupKey) return;
+      taken.set(freeDataPortKey(dest), screens[sid].name);
+    });
+  });
+  const drawn = new Map();
+  paths.forEach(path => {
+    const d = freeDataPathDest(path, ctx);
+    if(d) drawn.set(freeDataPortKey(d), path);
+  });
+  return {taken, drawn};
+}
+
+// The first port nobody uses, or null
+function freeDataNextPort(ctx, use) {
+  for(let proc = 1; proc <= 99; proc++) {
+    for(const box of ctx.boxes) {
+      for(const port of ctx.ports) {
+        const d = {proc, box, port};
+        if(!use.taken.has(freeDataPortKey(d)) && !use.drawn.has(freeDataPortKey(d))) return d;
+      }
+    }
+  }
+  return null;
+}
+
+// ---- The Data row ----
+
+// The Data row: Automatic | Manual, and in Manual the Processor (once the first is full),
+// Box and Port buttons, Clear Line / Clear All and the warning for a full or overfull line.
 // Shown with the Select Mode toggles: a drawn screen in Draw mode.
 function updateFreeDataPathRow(on) {
   const row = document.getElementById('freeDataPathRow');
@@ -115,62 +212,121 @@ function updateFreeDataPathRow(on) {
   }
 
   const paths = data.freeDataPaths || [];
-  const lines = [...new Set(paths.map(p => p.line))].sort((a, b) => a - b);
-  if(freeDataPathLine === null && lines.length) freeDataPathLine = lines[0];
-  // A line picked with New shows before it has any panels
-  if(freeDataPathLine !== null && !lines.includes(freeDataPathLine)) lines.push(freeDataPathLine);
-  lines.sort((a, b) => a - b);
+  const ctx = freeDataPortContext();
+  const use = freeDataPortUse(ctx, paths);
+  const sel = freeDataPathPort;
+  const valid = sel && sel.proc >= 1 && ctx.boxes.includes(sel.box) && ctx.ports.includes(sel.port) && !use.taken.has(freeDataPortKey(sel));
+  if(!valid) freeDataPathPort = freeDataNextPort(ctx, use) || (use.drawn.size ? freeDataPathDest([...use.drawn.values()][0], ctx) : null);
+  const picked = freeDataPathPort;
 
-  const chips = document.getElementById('freeDataLineChips');
-  if(chips) {
-    chips.textContent = '';
-    const chip = (text, title, picked, onClick) => {
+  // Processors: the ones in use, and one more once every port on them is used
+  const keys = [...use.taken.keys(), ...use.drawn.keys()];
+  let procCount = Math.max(1, picked ? picked.proc : 1, ...keys.map(k => parseInt(k, 10) || 1));
+  const portUsed = d => use.taken.has(freeDataPortKey(d)) || use.drawn.has(freeDataPortKey(d));
+  const procFull = proc => ctx.boxes.every(box => ctx.ports.every(port => portUsed({proc, box, port})));
+  if(Array.from({length: procCount}, (_, i) => i + 1).every(procFull)) procCount++;
+
+  const chips = (containerId, items) => {
+    const el = document.getElementById(containerId);
+    if(!el) return;
+    el.textContent = '';
+    items.forEach(it => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'toggle-btn';
-      b.textContent = text;
-      b.title = title;
+      b.textContent = it.text;
+      b.title = it.title;
+      b.disabled = !!it.disabled;
       b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', picked ? 'true' : 'false');
-      b.classList.toggle('active', picked);
-      b.addEventListener('click', onClick);
-      chips.appendChild(b);
+      b.setAttribute('aria-checked', it.picked ? 'true' : 'false');
+      b.classList.toggle('active', !!it.picked);
+      if(it.color && !it.picked) b.style.background = it.color;
+      b.addEventListener('click', it.onClick);
+      el.appendChild(b);
+    });
+  };
+  // Picking a processor or box picks its first free port, else its first drawn one
+  const pickUnit = (proc, box) => {
+    const unitPorts = ctx.ports.map(port => ({proc, box, port}));
+    freeDataPathPort = unitPorts.find(d => !portUsed(d))
+      || unitPorts.find(d => use.drawn.has(freeDataPortKey(d)))
+      || {proc, box, port: null};
+    updateFreeDataPathRow(true);
+  };
+
+  const procRow = document.getElementById('freeDataProcRow');
+  if(procRow) procRow.style.display = procCount > 1 ? '' : 'none';
+  chips('freeDataProcChips', Array.from({length: procCount}, (_, i) => i + 1).map(proc => ({
+    text: `${proc}`, title: `Processor ${proc}`, picked: picked && picked.proc === proc,
+    onClick: () => pickUnit(proc, ctx.boxes[0])
+  })));
+
+  const boxRow = document.getElementById('freeDataBoxRow');
+  if(boxRow) boxRow.style.display = ctx.topology.usesDistBox ? '' : 'none';
+  chips('freeDataBoxChips', ctx.topology.usesDistBox ? ctx.boxes.map(box => ({
+    text: formatUnitLabel(box, ctx.topology.boxLabelStyle),
+    title: `${shortDistBoxCode(ctx.topology.distBoxName)} ${formatUnitLabel(box, ctx.topology.boxLabelStyle)}`,
+    picked: picked && picked.box === box,
+    onClick: () => pickUnit(picked ? picked.proc : 1, box)
+  })) : []);
+
+  // The ports are the box's ("XD Port"), or the processor's own when it has no boxes
+  const portLabel = ctx.topology.usesDistBox ? `${shortDistBoxCode(ctx.topology.distBoxName)} Port` : 'Processor Port';
+  const geo = freeDataPathGeometry();
+  const pickedPath = picked && picked.port ? use.drawn.get(freeDataPortKey(picked)) : null;
+  setFreeDataPortLabel(portLabel, pickedPath ? pickedPath.panels.length : 0, geo);
+  const portChips = document.getElementById('freeDataLineChips');
+  if(portChips) portChips.setAttribute('aria-label', portLabel);
+
+  chips('freeDataLineChips', picked ? ctx.ports.map(port => {
+    const d = {proc: picked.proc, box: picked.box, port};
+    const k = freeDataPortKey(d);
+    const path = use.drawn.get(k);
+    return {
+      text: `${port}`,
+      title: use.taken.has(k) ? `${freeDataPortName(ctx, d)} is used by ${use.taken.get(k)}`
+        : path ? `${freeDataPortName(ctx, d)}: ${path.panels.length} panel(s)` : freeDataPortName(ctx, d),
+      disabled: use.taken.has(k),
+      picked: picked.port === port,
+      color: path ? colorForIndex(port - 1).solid : null,
+      onClick: () => { freeDataPathPort = d; updateFreeDataPathRow(true); }
     };
-    lines.forEach(ln => chip(`${ln}`, `Line ${ln}`, ln === freeDataPathLine, () => {
-      freeDataPathLine = ln;
-      updateFreeDataPathRow(true);
-    }));
-    chip('New', 'Start a new data line', false, newFreeDataPathLine);
-  }
+  }) : []);
+
   const clearBtn = document.getElementById('freeDataPathClearBtn');
-  if(clearBtn) clearBtn.disabled = !paths.some(p => p.line === freeDataPathLine);
+  if(clearBtn) clearBtn.disabled = !pickedPath;
   const clearAllBtn = document.getElementById('freeDataPathClearAllBtn');
   if(clearAllBtn) clearAllBtn.disabled = paths.length === 0;
 
-  // A drawn line can take more than a port carries; say so, as the grid's limits would
+  // The picked port's line is full, or a line drawn before lines stopped at the port's
+  // limit carries more than a port does
   if(warn) {
-    const st = isFreeScreen(data) ? freeDataState : gridDataPathState();
     const msgs = [];
-    if(st && paths.length) {
-      const allPanels = getAllPanels();
-      const typeOf = isFreeScreen(data) ? new Map(data.freePanels.map(fp => [`${fp.gx},${fp.gy}`, fp.type])) : st.typeOf;
+    if(geo && geo.limits) {
       paths.forEach(path => {
-        const g = st.groups.find(gr => gr.some(pt => pt.c + ',' + pt.r === path.panels[0]));
-        if(!g) return;
-        const px = g.reduce((sum, pt) => {
-          const p = allPanels[typeOf.get(`${pt.c},${pt.r}`)];
-          return sum + (p ? p.res_x * p.res_y : 0);
-        }, 0);
-        if(st.capacity > 0 && px > st.capacity) {
-          msgs.push(`Line ${path.line} is ${px.toLocaleString()} px — over the ${st.capacity.toLocaleString()} px one port carries.`);
-        } else if(g.length > st.panelsPerDataLine) {
-          msgs.push(`Line ${path.line} has ${g.length} panels — over the ${st.panelsPerDataLine} per data line.`);
+        const d = freeDataPathDest(path, ctx);
+        const name = d ? freeDataPortName(ctx, d) : `Line ${path.line}`;
+        const px = path.panels.reduce((sum, k) => sum + (geo.pixels.get(k) || 0), 0);
+        if(geo.limits.capacity > 0 && px > geo.limits.capacity) {
+          msgs.push(`${name} is ${px.toLocaleString()} px — over the ${geo.limits.capacity.toLocaleString()} px one port carries.`);
+        } else if(path.panels.length > geo.limits.perLine) {
+          msgs.push(`${name} has ${path.panels.length} panels — over the ${geo.limits.perLine} per data line.`);
+        } else if(path === pickedPath && freeDataPathLineFull(geo, path.panels.length, px)) {
+          msgs.push(`${name} is full (${path.panels.length} panels).`);
         }
       });
     }
     warn.textContent = msgs.length ? '⚠️ ' + msgs.join(' ') : '';
     warn.style.display = msgs.length ? 'block' : 'none';
   }
+}
+
+// The port row's label, with how full the picked port's line is: "XD Port · 12/24 panels"
+function setFreeDataPortLabel(base, count, geo) {
+  const el = document.getElementById('freeDataPortLabel');
+  if(!el) return;
+  el.dataset.base = base;
+  el.textContent = geo && geo.limits ? `${base} · ${count}/${geo.limits.perLine} panels` : base;
 }
 
 // A drawn grid's lines as they run now, with what a port carries and each panel's type,
@@ -198,21 +354,259 @@ function gridDataPathState() {
   };
 }
 
-// New asks which line to draw, offering the lowest number not drawn yet
-async function newFreeDataPathLine() {
+// ---- Drawing ----
+
+// The panels lines are drawn over, in cells: each one's rectangle, the panel covering each
+// cell, each one's pixels, the wall's edges, and what one line carries. A drawn wall's
+// panels, or a drawn grid's live cells. Null when there's nothing to draw on.
+function freeDataPathGeometry() {
   const data = screens[currentScreenId].data;
-  const used = new Set((data.freeDataPaths || []).map(p => p.line));
-  let next = 1;
-  while(used.has(next)) next++;
-  const value = await showPrompt('Which data line is this?', String(next), 'New Data Line');
-  if(value === null) return;
-  const line = parseInt(value, 10);
-  if(!(line >= 1)) {
-    await showAlert('Enter a data line number of 1 or more.', 'New Data Line');
+  const allPanels = getAllPanels();
+  const rects = new Map(), occ = new Map(), pixels = new Map();
+  let limits = null;
+  if(isFreeScreen(data)) {
+    data.freePanels.forEach(fp => {
+      const key = `${fp.gx},${fp.gy}`, p = allPanels[fp.type];
+      if(!p) return;
+      const {cw, ch} = freeCells(p, data.freeCell_mm);
+      rects.set(key, {x: fp.gx, y: fp.gy, w: cw, h: ch});
+      pixels.set(key, p.res_x * p.res_y);
+      for(let x = 0; x < cw; x++) for(let y = 0; y < ch; y++) occ.set(`${fp.gx + x},${fp.gy + y}`, key);
+    });
+    if(freeDataState) limits = {capacity: freeDataState.capacity, perLine: freeDataState.panelsPerDataLine};
+  } else {
+    const v = gridDataLayoutView, st = gridDataPathState();
+    if(!v || !st) return null;
+    for(let c = 0; c < v.pw; c++) for(let r = 0; r < v.ph; r++) {
+      const key = `${c},${r}`;
+      if(deletedPanels.has(key)) continue;
+      const p = allPanels[st.typeOf.get(key)];
+      rects.set(key, {x: c, y: r, w: 1, h: 1});
+      pixels.set(key, p ? p.res_x * p.res_y : 0);
+      occ.set(key, key);
+    }
+    limits = {capacity: st.capacity, perLine: st.panelsPerDataLine};
+  }
+  if(!rects.size) return null;
+  const all = [...rects.values()];
+  return {
+    rects, occ, pixels, limits,
+    minPixels: Math.min(...pixels.values()),
+    minX: Math.min(...all.map(r => r.x)), maxX: Math.max(...all.map(r => r.x + r.w)),
+    minY: Math.min(...all.map(r => r.y)), maxY: Math.max(...all.map(r => r.y + r.h))
+  };
+}
+
+// True when a line of `count` panels and `px` pixels can't take even the smallest panel
+function freeDataPathLineFull(geo, count, px) {
+  if(!geo.limits) return false;
+  return count >= geo.limits.perLine || (geo.limits.capacity > 0 && px + geo.minPixels > geo.limits.capacity);
+}
+
+function freeDataPathCentre(geo, key) {
+  const r = geo.rects.get(key);
+  return {x: r.x + r.w / 2, y: r.y + r.h / 2};
+}
+
+// The panels touching a panel's sides
+function freeDataPathNeighbours(geo, key) {
+  const a = geo.rects.get(key);
+  const out = new Set();
+  for(let y = a.y; y < a.y + a.h; y++) {
+    out.add(geo.occ.get(`${a.x - 1},${y}`));
+    out.add(geo.occ.get(`${a.x + a.w},${y}`));
+  }
+  for(let x = a.x; x < a.x + a.w; x++) {
+    out.add(geo.occ.get(`${x},${a.y - 1}`));
+    out.add(geo.occ.get(`${x},${a.y + a.h}`));
+  }
+  out.delete(undefined);
+  out.delete(key);
+  return out;
+}
+
+// A panel can join the line being drawn: it's on no line yet and the port has room for it
+function freeDataPathCanAdd(key) {
+  const s = freeDataPathStroke;
+  if(!s.geo.rects.has(key) || s.owner.has(key)) return false;
+  if(!s.geo.limits) return true;
+  return s.path.panels.length < s.geo.limits.perLine
+    && !(s.geo.limits.capacity > 0 && s.px + s.geo.pixels.get(key) > s.geo.limits.capacity);
+}
+
+// Puts a panel on the end of the line, pinned to the line's port
+function freeDataPathAdd(key) {
+  const s = freeDataPathStroke;
+  // The project before the drag is its own Undo step; the drawn line becomes the next one
+  // when the drag ends (saveState() here would also record it half drawn)
+  if(!s.saved) {
+    captureHistory();
+    s.saved = true;
+  }
+  if(!s.paths.includes(s.path)) s.paths.push(s.path);
+  s.path.panels.push(key);
+  s.owner.set(key, s.path);
+  s.px += s.geo.pixels.get(key);
+  // Always a fresh object — undo keeps only a shallow Map copy
+  customDataDestinations.set(key, {proc: s.port.proc, box: s.port.box, port: s.port.port});
+  s.changed = true;
+}
+
+// From panel `fromKey` on along its column (dy ±1) or row (dx ±1): each next panel joins the
+// line, jumping holes, until the wall's edge, a panel it can't take, or the port is full
+function freeDataPathFill(fromKey, dx, dy) {
+  const geo = freeDataPathStroke.geo;
+  let cur = fromKey;
+  for(;;) {
+    const r = geo.rects.get(cur);
+    let next = null;
+    if(dy) {
+      for(let y = dy > 0 ? r.y + r.h : r.y - 1; y >= geo.minY && y < geo.maxY && !next; y += dy) next = geo.occ.get(`${r.x},${y}`) || null;
+    } else {
+      for(let x = dx > 0 ? r.x + r.w : r.x - 1; x >= geo.minX && x < geo.maxX && !next; x += dx) next = geo.occ.get(`${x},${r.y}`) || null;
+    }
+    if(!next || !freeDataPathCanAdd(next)) return;
+    freeDataPathAdd(next);
+    cur = next;
+  }
+}
+
+// The line steps onto a panel beside its end. Turning off a run down a column into the next
+// column fills that column the other way (and the same for rows), like a snake.
+function freeDataPathStepOnto(key) {
+  const s = freeDataPathStroke;
+  if(!freeDataPathCanAdd(key)) return false;
+  const panels = s.path.panels;
+  const prev = panels[panels.length - 2], last = panels[panels.length - 1];
+  freeDataPathAdd(key);
+  if(prev && last) {
+    const a = freeDataPathCentre(s.geo, prev), b = freeDataPathCentre(s.geo, last), c = freeDataPathCentre(s.geo, key);
+    const ranDown = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+    const turnedAcross = Math.abs(c.x - b.x) > Math.abs(c.y - b.y);
+    if(ranDown && turnedAcross) freeDataPathFill(key, 0, b.y > a.y ? -1 : 1);
+    else if(!ranDown && !turnedAcross) freeDataPathFill(key, b.x > a.x ? -1 : 1, 0);
+  }
+  return true;
+}
+
+// The pointer reached a panel while drawing: the line walks to it panel by panel, through
+// the panels beside its end nearest the pointer, so a fast drag skips nothing
+function freeDataPathReach(hit) {
+  const s = freeDataPathStroke;
+  if(!hit || s.owner.has(hit)) return;
+  for(let guard = 0; guard < 1000; guard++) {
+    const panels = s.path.panels;
+    const last = panels[panels.length - 1];
+    if(last === hit) return;
+    if(!last) {
+      if(freeDataPathCanAdd(hit)) freeDataPathAdd(hit);
+      return;
+    }
+    const around = freeDataPathNeighbours(s.geo, last);
+    if(around.has(hit)) {
+      freeDataPathStepOnto(hit);
+      return;
+    }
+    const to = freeDataPathCentre(s.geo, hit);
+    const dist = k => { const p = freeDataPathCentre(s.geo, k); return Math.hypot(p.x - to.x, p.y - to.y); };
+    let best = null, bestD = dist(last) - 1e-9;
+    around.forEach(k => {
+      if(!freeDataPathCanAdd(k)) return;
+      const d = dist(k);
+      if(d < bestD) { best = k; bestD = d; }
+    });
+    if(!best || !freeDataPathStepOnto(best)) return;
+    if(s.owner.get(hit) === s.path) return;
+  }
+}
+
+// A press on a panel starts a stroke. On a line, it picks that line's port, and on the
+// line's last panel carries the line on (a click there takes the panel off instead).
+// Elsewhere the picked port's line carries on when the panel is beside its end and it has
+// room; otherwise the next free port starts a new line.
+function startFreeDataPathStroke(key) {
+  if(!key) return;
+  const data = screens[currentScreenId].data;
+  const geo = freeDataPathGeometry();
+  if(!geo || !geo.rects.has(key)) return;
+  const ctx = freeDataPortContext();
+  const paths = (data.freeDataPaths || []).map(p => ({line: p.line, panels: p.panels.slice()}));
+  const owner = new Map();
+  paths.forEach(p => p.panels.forEach(k => owner.set(k, p)));
+  const use = freeDataPortUse(ctx, paths);
+  const pxOf = p => p.panels.reduce((sum, k) => sum + (geo.pixels.get(k) || 0), 0);
+
+  let path = owner.get(key) || null;
+  let port = freeDataPathPort;
+  let clickPop = false;
+  if(path) {
+    const d = freeDataPathDest(path, ctx);
+    if(d) port = freeDataPathPort = d;
+    if(!d || path.panels[path.panels.length - 1] !== key) {
+      updateFreeDataPathRow(true);
+      return;
+    }
+    clickPop = true;
+  } else {
+    if(!port || !port.port) return;
+    path = use.drawn.get(freeDataPortKey(port)) || null;
+    const carriesOn = path && freeDataPathNeighbours(geo, path.panels[path.panels.length - 1]).has(key)
+      && !freeDataPathLineFull(geo, path.panels.length, pxOf(path));
+    if(path && !carriesOn) {
+      port = freeDataNextPort(ctx, use);
+      if(!port) return;
+      freeDataPathPort = port;
+      path = null;
+    }
+    if(!path) {
+      const ids = new Set(paths.map(p => p.line));
+      let line = 1;
+      while(ids.has(line)) line++;
+      path = {line, panels: []};
+    }
+  }
+  freeDataPathStroke = {saved: false, changed: false, clickPop, startKey: key, data, geo, paths, path, owner, port, px: pxOf(path)};
+  data.freeDataPaths = paths;
+  if(!clickPop) freeDataPathReach(key);
+  // The picked port (it may have moved on to the next free one) and its count
+  updateFreeDataPathRow(true);
+  freeDataPathRedraw(freeDataPathStroke.changed);
+}
+
+// The press or drag is over: a click on a line's last panel takes it off; then everything
+// the lines feed (ports, gear, cables) is worked out again
+function endFreeDataPathStroke() {
+  const s = freeDataPathStroke;
+  freeDataPathStroke = null;
+  if(!s) return;
+  if(s.clickPop && !s.changed) {
+    saveState();
+    customDataDestinations.delete(s.path.panels.pop());
+    s.changed = true;
+  }
+  s.data.freeDataPaths = s.paths.filter(p => p.panels.length);
+  if(!s.changed) {
+    freeDataPathRedraw();
     return;
   }
-  freeDataPathLine = line;
-  updateFreeDataPathRow(true);
+  calculate();
+  if(s.saved) saveState();
+}
+
+// The pointer moved while drawing: follow it with the line
+function moveFreeDataPathStroke(clientX, clientY) {
+  const s = freeDataPathStroke;
+  const hit = freeDataPathPanelAt(clientX, clientY);
+  freeDataPathHover = hit;
+  // Leaving the pressed panel makes it a drag, not a click
+  if(hit && hit !== s.startKey) s.clickPop = false;
+  const before = s.path.panels.length;
+  if(hit) freeDataPathReach(hit);
+  if(s.path.panels.length !== before) {
+    vibrate(5);
+    setFreeDataPortLabel(document.getElementById('freeDataPortLabel').dataset.base, s.path.panels.length, s.geo);
+  }
+  freeDataPathRedraw(s.path.panels.length !== before);
 }
 
 // On the Data layout: "Pick Automatic or Manual" until a distribution is picked, then in
@@ -240,10 +634,13 @@ function drawFreeDataPathCues(ctx, data, allPanels) {
     ctx.restore();
     return;
   }
-  if(!freeDataPathHover || !freeDataPathDrawing()) return;
-  const fp = data.freePanels.find(p => `${p.gx},${p.gy}` === freeDataPathHover);
-  if(!fp) return;
-  const r = freeLayerRect('dataCanvas', fp.gx, fp.gy, freeCells(allPanels[fp.type], data.freeCell_mm));
+  if(!freeDataPathDrawing()) return;
+  const rectOf = key => {
+    const fp = data.freePanels.find(p => `${p.gx},${p.gy}` === key);
+    return fp ? freeLayerRect('dataCanvas', fp.gx, fp.gy, freeCells(allPanels[fp.type], data.freeCell_mm)) : null;
+  };
+  const r = freeDataPathHover ? rectOf(freeDataPathHover) : null;
+  if(!r) return;
   ctx.save();
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 4;
@@ -261,58 +658,16 @@ function setFreeDataPathHover(key) {
   freeDataPathRedraw();
 }
 
-// A panel reached while drawing: it joins the picked line at the end, leaving any other
-// line it was on. A click on the line's last panel takes it off instead.
-function freeDataPathReach(key, isClick) {
-  const data = screens[currentScreenId].data;
-  const stroke = freeDataPathStroke;
-  const paths = (data.freeDataPaths || []).map(p => ({line: p.line, panels: p.panels.slice()}));
-  let path = paths.find(p => p.line === freeDataPathLine);
-  if(isClick && path && path.panels[path.panels.length - 1] === key) {
-    path.panels.pop();
-  } else if(path && path.panels.includes(key)) {
-    return;
-  } else {
-    paths.forEach(p => { p.panels = p.panels.filter(k => k !== key); });
-    if(!path) {
-      path = {line: freeDataPathLine, panels: []};
-      paths.push(path);
-    }
-    path.panels.push(key);
-  }
-  if(!stroke.saved) {
-    saveState();
-    stroke.saved = true;
-  }
-  stroke.last = key;
-  data.freeDataPaths = paths.filter(p => p.panels.length);
-  if(isFreeScreen(data)) calculateFreeData(data, getAllPanels());
-  generateLayout('data');
-  vibrate(5);
-}
-
-// A click or drag starts on a panel: with no line picked yet, New asks for one first
-function startFreeDataPathStroke(key) {
-  if(freeDataPathLine === null) {
-    newFreeDataPathLine();
-    return;
-  }
-  freeDataPathStroke = {saved: false, last: null};
-  if(key) freeDataPathReach(key, true);
-}
-
-// The click or drag is over: recalculate everything the lines feed (ports, gear, cables)
-function endFreeDataPathStroke() {
-  const stroke = freeDataPathStroke;
-  freeDataPathStroke = null;
-  if(stroke && stroke.saved) calculate();
-}
-
+// Clear Line: the picked port's line comes off, and its panels' port with it
 function clearFreeDataPathLine() {
   const data = screens[currentScreenId].data;
-  if(!(data.freeDataPaths || []).some(p => p.line === freeDataPathLine)) return;
+  const paths = data.freeDataPaths || [];
+  const ctx = freeDataPortContext();
+  const path = freeDataPathPort && freeDataPathPort.port ? freeDataPortUse(ctx, paths).drawn.get(freeDataPortKey(freeDataPathPort)) : null;
+  if(!path) return;
   saveState();
-  data.freeDataPaths = data.freeDataPaths.filter(p => p.line !== freeDataPathLine);
+  path.panels.forEach(k => customDataDestinations.delete(k));
+  data.freeDataPaths = paths.filter(p => p !== path);
   calculate();
 }
 
@@ -322,8 +677,9 @@ async function clearFreeDataPaths() {
   const ok = await showConfirm('Clear every drawn data line?', 'Clear All');
   if(!ok) return;
   saveState();
+  data.freeDataPaths.forEach(p => p.panels.forEach(k => customDataDestinations.delete(k)));
   data.freeDataPaths = [];
-  freeDataPathLine = null;
+  freeDataPathPort = null;
   calculate();
 }
 
@@ -352,11 +708,7 @@ function setupFreeDataPathInteractivity() {
   });
 
   document.addEventListener('mousemove', function(e) {
-    if(!freeDataPathStroke) return;
-    const hit = freeDataPathPanelAt(e.clientX, e.clientY);
-    freeDataPathHover = hit;
-    if(hit && hit !== freeDataPathStroke.last) freeDataPathReach(hit, false);
-    else freeDataPathRedraw();
+    if(freeDataPathStroke) moveFreeDataPathStroke(e.clientX, e.clientY);
   });
 
   document.addEventListener('mouseup', function() {
@@ -377,10 +729,7 @@ function setupFreeDataPathInteractivity() {
     if(!freeDataPathStroke || e.touches.length !== 1) return;
     e.preventDefault();
     const t = e.touches[0];
-    const hit = freeDataPathPanelAt(t.clientX, t.clientY);
-    freeDataPathHover = hit;
-    if(hit && hit !== freeDataPathStroke.last) freeDataPathReach(hit, false);
-    else freeDataPathRedraw();
+    moveFreeDataPathStroke(t.clientX, t.clientY);
   }, {passive: false});
 
   canvas.addEventListener('touchend', function() {

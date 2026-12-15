@@ -1175,6 +1175,24 @@ canvas {
   opacity: 0.4;
   cursor: default;
 }
+/* Data row: space between the Processor / Processor Port buttons and the label below them */
+#freeDataProcRow,
+#freeDataBoxRow {
+  margin-bottom: 10px;
+}
+/* Data row: Automatic | Manual at the top, with Clear Line / Clear All under it */
+#freeDataModeCol {
+  align-self: flex-start;
+}
+/* Automatic | Manual keeps its own width on phones, not the column's */
+#freeDataModeCol .slider-toggle {
+  width: fit-content;
+}
+/* Clear Line / Clear All, only as wide as the two buttons */
+#freeDataPathClearGroup {
+  margin-top: 10px;
+  width: fit-content;
+}
 
 /* Combined view Select Mode: same scroll block on the combined standard canvas */
 #combinedStandardCanvas.select-mode-active {

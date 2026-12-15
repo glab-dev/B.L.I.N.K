@@ -3225,23 +3225,33 @@
           </div>
         </div>
         <div class="layout-toggle-row free-draw-row" id="freeDataPathRow" style="display:none;">
-          <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Data</span>
-            <div class="slider-toggle" role="radiogroup" aria-label="Data distribution">
-              <button type="button" class="slider-toggle-btn" id="freeDataAutoBtn" role="radio" aria-checked="false" onclick="setFreeDataMode('auto')">Automatic</button>
-              <button type="button" class="slider-toggle-btn" id="freeDataManualBtn" role="radio" aria-checked="false" onclick="setFreeDataMode('manual')">Manual</button>
+          <div class="flex-noshrink" id="freeDataModeCol">
+            <div class="flex-noshrink">
+              <span class="toggle-label toggle-label-block">Data</span>
+              <div class="slider-toggle" role="radiogroup" aria-label="Data distribution">
+                <button type="button" class="slider-toggle-btn" id="freeDataAutoBtn" role="radio" aria-checked="false" onclick="setFreeDataMode('auto')">Automatic</button>
+                <button type="button" class="slider-toggle-btn" id="freeDataManualBtn" role="radio" aria-checked="false" onclick="setFreeDataMode('manual')">Manual</button>
+              </div>
+            </div>
+            <div class="flex-noshrink" id="freeDataPathClearGroup" style="display:none;">
+              <span class="toggle-label toggle-label-block">Drawn Lines</span>
+              <div class="grouped-btn-shadow">
+                <button type="button" class="toggle-btn toggle-btn-grouped-left" id="freeDataPathClearBtn" onclick="clearFreeDataPathLine()">Clear Line</button>
+                <button type="button" class="toggle-btn toggle-btn-grouped-right" id="freeDataPathClearAllBtn" onclick="clearFreeDataPaths()">Clear All</button>
+              </div>
             </div>
           </div>
           <div class="free-draw-picker" id="freeDataLinePicker" style="display:none;">
-            <span class="toggle-label toggle-label-block">Line</span>
-            <div class="free-draw-chips" id="freeDataLineChips" role="radiogroup" aria-label="Data line to draw"></div>
-          </div>
-          <div class="flex-noshrink" id="freeDataPathClearGroup" style="display:none;">
-            <span class="toggle-label toggle-label-block">Drawn Lines</span>
-            <div class="grouped-btn-shadow">
-              <button type="button" class="toggle-btn toggle-btn-grouped-left" id="freeDataPathClearBtn" onclick="clearFreeDataPathLine()">Clear Line</button>
-              <button type="button" class="toggle-btn toggle-btn-grouped-right" id="freeDataPathClearAllBtn" onclick="clearFreeDataPaths()">Clear All</button>
+            <div id="freeDataProcRow" style="display:none;">
+              <span class="toggle-label toggle-label-block">Processor</span>
+              <div class="free-draw-chips" id="freeDataProcChips" role="radiogroup" aria-label="Processor"></div>
             </div>
+            <div id="freeDataBoxRow" style="display:none;">
+              <span class="toggle-label toggle-label-block">Processor Port</span>
+              <div class="free-draw-chips" id="freeDataBoxChips" role="radiogroup" aria-label="Processor port"></div>
+            </div>
+            <span class="toggle-label toggle-label-block" id="freeDataPortLabel">Port</span>
+            <div class="free-draw-chips" id="freeDataLineChips" role="radiogroup" aria-label="Data port to draw"></div>
           </div>
         </div>
         <div id="freeDataPathWarning" class="warn" style="display:none;"></div>

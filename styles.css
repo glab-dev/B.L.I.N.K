@@ -8553,30 +8553,37 @@ input[type="number"].spare-qty-input::placeholder {
   margin-bottom: 0;
 }
 
-/* Dimensions box, Grid | Draw switch (layouts/free.js setWallBuild). A drawn wall takes its
-   size from the panels placed on it, so everything but the switch hides */
-#dimensionsSection.wall-drawn > :not(.section-title):not(.section-content):not(#wallBuildRow),
-#dimensionsSection.wall-drawn > .section-content > :not(#wallBuildRow) {
+/* Dimensions box for a wall drawn on the Standard layout (layouts/free.js setWallBuild): it takes
+   its size from its panels, so the inputs hide and the drawn size shows read-only. Imperial |
+   Metric stays, to show that size in feet or metres. */
+#dimensionsSection.wall-drawn > :not(.section-title):not(.section-content):not(.dimension-toggles-row):not(#drawnWallSize),
+#dimensionsSection.wall-drawn > .section-content > :not(.dimension-toggles-row):not(#drawnWallSize) {
   display: none;
 }
-#dimensionsSection.wall-drawn #wallBuildRow {
-  margin-bottom: 0;
-}
-/* The wide-desktop sidebar floats each dimension toggle row so Imperial | Metric sits beside
-   Aspect Ratio Lock. Grid | Draw keeps its own line above them: floated, it pushed Aspect Ratio
-   Lock aside and, as the only thing showing on a drawn wall, left the box with no height. */
-body.form-sidebar .two-column-layout #wallBuildRow {
-  float: none;
-  margin: 0 0 8px;
-}
-.wall-build-hint {
+#drawnWallSize {
   display: none;
-  margin-left: 12px;
-  font-size: 12px;
-  color: var(--muted-color);
 }
-#dimensionsSection.wall-drawn .wall-build-hint {
-  display: inline;
+#dimensionsSection.wall-drawn #drawnWallSize {
+  display: block;
+  clear: both;
+  padding-top: 8px;
+}
+#drawnWallSize input {
+  cursor: default;
+}
+/* Blank screen (core/calculate.js showEmptyWall): the Ready to Configure box's button */
+#results .draw-wall-btn {
+  width: auto;
+  min-height: 44px;
+  margin: 16px 0 0;
+}
+.wall-empty-msg {
+  display: none;
+}
+/* Data Direction while Manual data is on (interact/free-data-path.js setDataDirectionLocked) */
+#dataStartDir:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* ==================== COMPLEX SIDEBAR LAYOUT (wide desktop only) ==================== */
@@ -9062,6 +9069,25 @@ body.form-sidebar .two-column-layout #wallBuildRow {
   body.complex-sidebar #complexMain:not([data-layout-tab="data"]) #dataContainer,
   body.complex-sidebar #complexMain:not([data-layout-tab="structure"]) #structureContainer,
   body.complex-sidebar #complexMain:not([data-layout-tab="specs"]) #results {
+    display: none !important;
+  }
+
+  /* A blank screen's Standard tab: just the Wall switch and a message, with no drawing */
+  body.complex-sidebar #complexMain[data-layout-tab="standard"] #standardContainer.wall-empty {
+    display: block !important;
+  }
+
+  body.complex-sidebar #standardContainer.wall-empty .wall-empty-msg {
+    display: block;
+    padding: 24px 0;
+    font-size: 14px;
+    color: #9ca3af;
+  }
+
+  body.complex-sidebar #standardContainer.wall-empty .view-export-btn,
+  body.complex-sidebar #standardContainer.wall-empty #standardSelectModeRow,
+  body.complex-sidebar #standardContainer.wall-empty #standardLayoutHint,
+  body.complex-sidebar #standardContainer.wall-empty #standardCanvas {
     display: none !important;
   }
 

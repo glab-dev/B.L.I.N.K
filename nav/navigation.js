@@ -307,6 +307,9 @@ function switchMobileView(view) {
   // Simple shows grid screens only: land on one that fits
   if((view === 'complex' || view === 'simple') && typeof ensureScreenForMode === 'function') {
     ensureScreenForMode(false);
+    // The Wall switch and the blank screen's message differ between Complex and Simple
+    updateFreeDrawRow();
+    if(standardContainer.classList.contains('wall-empty')) showEmptyWall();
   }
   placeLayoutOptions();
 

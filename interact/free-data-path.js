@@ -10,8 +10,9 @@
 // line's last panel takes it off again. Select Mode pauses drawing. The lines live on the
 // screen (data.freeDataPaths, layouts/free-data.js); each line's port is pinned on its
 // panels the way Assign Data Port pins it (customDataDestinations, layouts/data-ports.js).
-// A grid built in Draw draws its lines the same way on its own Data layout, where they run
-// through Complex's data walk (gridDrawnDataPaths, layouts/data.js); it starts on Automatic.
+// A grid screen, built by size or drawn, draws its lines the same way on its own Data layout,
+// where they run through Complex's data walk (gridDrawnDataPaths, layouts/data.js); it starts
+// on Automatic. In Manual the Data Direction setting has no say, so it greys out.
 
 let freeDataPathPort = null;       // the port being drawn: {proc, box, port}, box null without boxes
 let freeDataPathStroke = null;     // the drag being drawn, set by startFreeDataPathStroke
@@ -21,10 +22,9 @@ let freeDataPathDirty = false;
 let freeDataPathListenersSetup = false;
 let gridDataLayoutView = null;     // a grid's Data canvas as last drawn: {pw, ph, rowGeo, colGeo, rearView}
 
-// The screen whose lines can be drawn: the current one when it is drawn (free or a drawn grid)
+// The screen whose lines can be drawn: the current one, whichever way its wall is built
 function freeDataPathScreenData() {
-  const data = screens[currentScreenId] ? screens[currentScreenId].data : null;
-  return (isFreeScreen(data) || isDrawnGridScreen(data)) ? data : null;
+  return screens[currentScreenId] ? screens[currentScreenId].data : null;
 }
 
 // The panel key under a point on the Data canvas, or null
@@ -203,6 +203,7 @@ function updateFreeDataPathRow(on) {
   const warn = document.getElementById('freeDataPathWarning');
   if(row) row.style.display = on ? '' : 'none';
   if(!on) {
+    setDataDirectionLocked(false);
     freeDataPathHover = null;
     if(warn) warn.style.display = 'none';
     syncFreeDataPathCanvas();
@@ -218,6 +219,7 @@ function updateFreeDataPathRow(on) {
     btn.setAttribute('aria-checked', mode === m ? 'true' : 'false');
   });
   const manual = mode === 'manual';
+  setDataDirectionLocked(manual);
   const picker = document.getElementById('freeDataLinePicker');
   if(picker) picker.style.display = manual ? '' : 'none';
   const clearGroup = document.getElementById('freeDataPathClearGroup');
@@ -361,6 +363,14 @@ function updateFreeDataPathRow(on) {
 // How full a port's line is, shown under its button: panels on it / panels one line takes
 function freeDataPortCountText(count, geo) {
   return geo && geo.limits ? `${count}/${geo.limits.perLine}` : '';
+}
+
+// Data Direction has no say over lines drawn by hand, so it greys out in Manual
+function setDataDirectionLocked(locked) {
+  const dir = document.getElementById('dataStartDir');
+  if(!dir) return;
+  dir.disabled = locked;
+  dir.title = locked ? 'Manual data runs the way its lines are drawn' : '';
 }
 
 // A drawn grid's lines as they run now, with what a port carries and each panel's type,

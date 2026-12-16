@@ -67,16 +67,16 @@ function buildSplitDataLineGroups(o) {
 }
 
 // ==================== HAND-DRAWN DATA LINES ====================
-// A grid built in Draw (data.wallBuild = 'draw') can have its data lines drawn by hand on
-// the Data layout, Tessera-style (interact/free-data-path.js), kept as on a drawn screen:
+// A grid screen, built by size or drawn, can have its data lines drawn by hand on the Data
+// layout, Tessera-style (interact/free-data-path.js), kept as on a drawn screen:
 //   data.freeDataMode = 'manual', data.freeDataPaths = [{line, panels: ["c,r", ...]}]
 // line 1-based, panels in cable order. In Manual only the drawn lines carry data; a panel on
 // no line is left off the data, as a knocked-out panel is, until it is drawn onto one.
 
-// The hand-drawn lines in force on a screen: an array (maybe empty) in Manual on a drawn
-// grid, otherwise null
+// The hand-drawn lines in force on a grid screen: an array (maybe empty) in Manual, otherwise
+// null. A drawn (free) screen keeps its own (layouts/free-data.js).
 function gridDrawnDataPaths(data) {
-  return (data && typeof isDrawnGridScreen === 'function' && isDrawnGridScreen(data) && data.freeDataMode === 'manual')
+  return (data && typeof isFreeScreen === 'function' && !isFreeScreen(data) && data.freeDataMode === 'manual')
     ? (data.freeDataPaths || []) : null;
 }
 

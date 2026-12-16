@@ -16,7 +16,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
       if(e.key === 'Delete' || e.key === 'Backspace') {
         // Only delete panels if NOT focused on an input field
-        if(selectedPanels.size > 0 && !isInputFocused) {
+        // (a wall drawn by hand has its own Delete key, layouts/free.js)
+        if(selectedPanels.size > 0 && !isInputFocused && !freePainterActive()) {
           e.preventDefault();
           deleteSelectedPanels();
         }

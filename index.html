@@ -2914,16 +2914,6 @@
         <div class="section-box" id="dimensionsSection">
           <div class="section-title">Dimensions</div>
 
-          <!-- Grid | Draw: how this screen's wall is built (Complex only). Draw places panels
-               by hand on the Standard layout, so the size inputs below hide for a drawn wall. -->
-          <div class="dimension-toggles-row" id="wallBuildRow" style="display:none;">
-            <div class="slider-toggle" role="radiogroup" aria-label="How this wall is built">
-              <button type="button" class="slider-toggle-btn active" id="wallBuildGridBtn" role="radio" aria-checked="true" onclick="setWallBuild('grid')">Grid</button>
-              <button type="button" class="slider-toggle-btn" id="wallBuildDrawBtn" role="radio" aria-checked="false" onclick="setWallBuild('draw')">Draw</button>
-            </div>
-            <span class="wall-build-hint" id="wallBuildHint">Draw the wall on the Standard layout</span>
-          </div>
-
           <div class="dimension-toggles-row">
             <div class="slider-toggle">
               <button type="button" class="slider-toggle-btn active" id="unitImperial" onclick="setUnitSystem('imperial')">Imperial</button>
@@ -2994,6 +2984,47 @@
               </label>
             </div>
             <div id="pixelsActual" class="dim-actual"></div>
+          </div>
+
+          <!-- A wall drawn on the Standard layout takes its size from its panels: shown here,
+               read-only, in place of the inputs above (layouts/free.js updateFreeDrawRow) -->
+          <div id="drawnWallSize">
+            <div class="dim-group">
+              <div class="two-inputs dim-inputs">
+                <label>
+                  <span>Panels Wide</span>
+                  <input type="number" id="drawnPanelsWide" readonly>
+                </label>
+                <label>
+                  <span>Panels High</span>
+                  <input type="number" id="drawnPanelsHigh" readonly>
+                </label>
+              </div>
+            </div>
+            <div class="dim-group">
+              <div class="two-inputs dim-inputs">
+                <label>
+                  <span>Wall Width <span class="dim-unit" id="drawnWallWidthUnit">(ft)</span></span>
+                  <input type="number" id="drawnWallWidth" readonly>
+                </label>
+                <label>
+                  <span>Wall Height <span class="dim-unit" id="drawnWallHeightUnit">(ft)</span></span>
+                  <input type="number" id="drawnWallHeight" readonly>
+                </label>
+              </div>
+            </div>
+            <div class="dim-group">
+              <div class="two-inputs dim-inputs">
+                <label>
+                  <span>Pixels Wide</span>
+                  <input type="number" id="drawnPixelsWide" readonly>
+                </label>
+                <label>
+                  <span>Pixels High</span>
+                  <input type="number" id="drawnPixelsHigh" readonly>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -3253,14 +3284,23 @@
           </div>
         </div>
         <div class="layout-toggle-row free-draw-row" id="standardDrawRow" style="display:none;">
-          <div class="flex-noshrink">
+          <!-- Automatic | Manual: how this screen's wall is built (Complex only). Manual places panels
+               by hand on this layout; Automatic takes the size typed in Dimensions. -->
+          <div class="flex-noshrink" id="wallBuildRow">
+            <span class="toggle-label toggle-label-block">Wall</span>
+            <div class="slider-toggle" role="radiogroup" aria-label="How this wall is built">
+              <button type="button" class="slider-toggle-btn active" id="wallBuildGridBtn" role="radio" aria-checked="true" onclick="setWallBuild('grid')">Automatic</button>
+              <button type="button" class="slider-toggle-btn" id="wallBuildDrawBtn" role="radio" aria-checked="false" onclick="setWallBuild('draw')">Manual</button>
+            </div>
+          </div>
+          <div class="flex-noshrink" id="freeToolGroup">
             <span class="toggle-label toggle-label-block">Tool</span>
             <div class="slider-toggle" role="radiogroup" aria-label="Standard layout tool">
               <button type="button" class="slider-toggle-btn active" id="freeToolDrawBtn" role="radio" aria-checked="true" onclick="setFreeTool('draw')">Draw</button>
               <button type="button" class="slider-toggle-btn" id="freeToolSelectBtn" role="radio" aria-checked="false" onclick="setFreeTool('select')">Select</button>
             </div>
           </div>
-          <div class="free-draw-picker">
+          <div class="free-draw-picker" id="freeDrawPicker">
             <span class="toggle-label toggle-label-block">Panel</span>
             <div class="free-draw-chips" id="freeDrawChips" role="radiogroup" aria-label="Panel to draw"></div>
           </div>
@@ -3269,6 +3309,7 @@
             <button type="button" class="toggle-btn toggle-btn-standalone" id="freeDrawDeleteBtn" onclick="deleteFreeSelected()" disabled>Delete</button>
           </div>
         </div>
+        <div class="wall-empty-msg">Enter a size in Dimensions, or switch Wall to Manual to build it by hand.</div>
         <div class="mobile-hint" id="standardLayoutHint">Turn on Select Mode to select panels</div>
         <canvas id="standardCanvas"></canvas>
       </div>

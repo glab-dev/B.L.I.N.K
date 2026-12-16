@@ -614,13 +614,25 @@ function resetCalculator() {
     }
   });
   
+  document.getElementById('standardContainer').classList.add('wall-empty');
+  updateFreeDrawRow();
+
   // Show ready message - use setTimeout to ensure it runs after all other event handlers
   setTimeout(() => {
-    document.getElementById('results').innerHTML = '<div style="padding: 40px; text-align: center; color: #888;">' +
-      '<h3 style="color: #10b981; margin-bottom: 10px;">Ready to Configure</h3>' +
-      '<p>Enter panel dimensions above to begin calculating your LED wall.</p>' +
-      '</div>';
+    showEmptyWall();
   }, 50);
+}
+
+// A blank screen's Ready to Configure box, with the button that starts a hand-built wall in Complex.
+// The wall-empty class beside it keeps the Wall switch on the wide-desktop Standard tab (styles.css)
+function showEmptyWall() {
+  document.getElementById('results').innerHTML = '<div style="padding: 40px; text-align: center; color: #888;">' +
+    '<h3 style="color: #10b981; margin-bottom: 10px;">Ready to Configure</h3>' +
+    (freeDrawMode
+      ? '<p>Enter a size in Dimensions, or build the wall by hand.</p>' +
+        '<button type="button" class="draw-wall-btn" id="drawWallBtn" onclick="startManualWall()">Draw Wall Manually</button>'
+      : '<p>Enter panel dimensions above to begin calculating your LED wall.</p>') +
+    '</div>';
 }
 
 function calculate(){
@@ -636,8 +648,10 @@ function calculate(){
   showSpecWarningIfNeeded();
   
   // Free-draw screens are a list of hand-placed panels, not a panelsWide/panelsHigh grid
+  syncFreeSelection();
   updateFreeDrawRow();
   if(isFreeCurrentScreen()) {
+    document.getElementById('standardContainer').classList.remove('wall-empty');
     calculateFreeScreen();
     return;
   }
@@ -655,10 +669,8 @@ function calculate(){
   
   // If all dimension fields are empty, show a helpful message
   if(!panelsWideVal && !panelsHighVal && !wallWidthVal && !wallHeightVal) {
-    document.getElementById('results').innerHTML = '<div style="padding: 40px; text-align: center; color: #888;">' +
-      '<h3 style="color: #10b981; margin-bottom: 10px;">Ready to Configure</h3>' +
-      '<p>Enter panel dimensions above to begin calculating your LED wall.</p>' +
-      '</div>';
+    showEmptyWall();
+    document.getElementById('standardContainer').classList.add('wall-empty');
     
     // Hide all layout containers (except canvasContainer if we're on canvas page, and gearListContainer if we're on gear tab)
     const layoutContainers = ['standardContainer', 'structureContainer', 'powerContainer', 'dataContainer'];
@@ -706,6 +718,7 @@ function calculate(){
     }
     return;
   }
+  document.getElementById('standardContainer').classList.remove('wall-empty');
   
   // Check if CB5 half panel rows are enabled (above and/or below the full rows).
   // A panel-type change can add or remove the top half rows, so re-key first.
@@ -2050,7 +2063,7 @@ function generateLayout(mode){
     }
     return;
   }
-  // A grid built in Draw, with the Draw tool picked: its Standard layout is the draw editor
+  // A grid built in Draw: its Standard layout is the draw editor
   if(mode === 'standard' && freePainterActive()) {
     renderFreeStandardLayout();
     return;

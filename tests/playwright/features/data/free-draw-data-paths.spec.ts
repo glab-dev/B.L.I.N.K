@@ -19,17 +19,17 @@ declare function setMX40Mode(mode: string): void;
  * jumps holes, stops at the port's limit, and the next drag starts the next free port.
  */
 
-// A 6 x 4 CB5 grid built in Draw, on Manual data, with the Data layout in view
-async function setupDrawnGrid(page: Page, opts: { processor?: string; max?: number; holes?: string[] } = {}) {
+// A 6 x 4 grid (built in Draw unless draw: false), on Manual data, with the Data layout in view
+async function setupDrawnGrid(page: Page, opts: { processor?: string; max?: number; holes?: string[]; draw?: boolean } = {}) {
   await AppHelpers.setupAppWithDimensions(page, 6, 4);
   await page.evaluate(async (o) => {
     (document.getElementById('processor') as HTMLSelectElement).value = o.processor;
     (document.getElementById('maxPanelsPerData') as HTMLInputElement).value = o.max ? String(o.max) : '';
     o.holes.forEach((k: string) => deletedPanels.add(k));
     calculate();
-    await setWallBuild('draw');
+    if(o.draw) await setWallBuild('draw');
     showMobileLayout('data');
-  }, { processor: opts.processor || 'Brompton_SX40', max: opts.max || 0, holes: opts.holes || [] });
+  }, { processor: opts.processor || 'Brompton_SX40', max: opts.max || 0, holes: opts.holes || [], draw: opts.draw !== false });
   await page.locator('#freeDataManualBtn').click();
   await page.locator('#dataCanvas').scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
@@ -130,6 +130,37 @@ test.describe('Free-draw data lines @desktop', () => {
     await page.evaluate(() => undo());
     await page.waitForTimeout(500);
     expect(await drawnLines(page)).toEqual([]);
+  });
+
+  test('should draw lines on a grid sized in Dimensions and keep them through Draw and back', async ({ page }) => {
+    await setupDrawnGrid(page, { draw: false });
+    expect(await page.evaluate(() => screens[currentScreenId].data.wallBuild)).toBeUndefined();
+    // Data Direction has no say over drawn lines, so it greys out in Manual
+    await expect(page.locator('#dataStartDir')).toBeDisabled();
+
+    await dragThrough(page, ['0,0', '0,3', '1,3']);
+    expect(await drawnLines(page)).toEqual([['0,0', '0,1', '0,2', '0,3', '1,3', '1,2', '1,1', '1,0']]);
+
+    await page.evaluate(async () => { await setWallBuild('draw'); });
+    expect((await drawnLines(page))[0]).toHaveLength(8);
+    await page.evaluate(async () => { await setWallBuild('grid'); });
+    expect((await drawnLines(page))[0]).toHaveLength(8);
+
+    await page.evaluate(() => showMobileLayout('data'));
+    await page.locator('#freeDataAutoBtn').click();
+    await expect(page.locator('#dataStartDir')).toBeEnabled();
+  });
+
+  test('should show a drawn wall\'s size read-only in Dimensions', async ({ page }) => {
+    await setupDrawnGrid(page);
+    await expect(page.locator('#drawnWallSize')).toBeVisible();
+    await expect(page.locator('#panelsWide')).toBeHidden();
+    await expect(page.locator('#drawnPanelsWide')).toHaveValue('6');
+    await expect(page.locator('#drawnPanelsHigh')).toHaveValue('4');
+    // The same pixels the grid's own (hidden) inputs hold
+    await expect(page.locator('#drawnPixelsWide')).toHaveValue(await page.locator('#pixelsWide').inputValue());
+    await expect(page.locator('#drawnPanelsWide')).toHaveAttribute('readonly', '');
+    await expect(page.locator('#wallBuildGridBtn')).toHaveText('Automatic');
   });
 
   test('should offer only the main boxes and ports of the processor', async ({ page }) => {

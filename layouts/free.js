@@ -29,8 +29,8 @@ function isFreeCurrentScreen() {
 }
 
 // A grid screen built in Draw. Complex stores and calculates it as any grid screen (panels
-// wide x high, knocked-out panels, CB5 half rows); only the Standard layout's Draw tool
-// treats it as hand-placed panels. A drawn wall is kept this way whenever it is a plain
+// wide x high, knocked-out panels, CB5 half rows); only the Standard layout treats it as
+// hand-placed panels. A drawn wall is kept this way whenever it is a plain
 // grid, and becomes a free screen only when its panels cannot be described as one.
 function isDrawnGridScreen(data) {
   return !!data && data.wallBuild === 'draw' && !isFreeScreen(data);
@@ -41,10 +41,10 @@ function isDrawnGridCurrent() {
 }
 
 // The Standard canvas belongs to the draw editor: always on a free screen, and on a drawn
-// grid while the Draw tool is picked (its Select tool, and a PDF, get the grid's own canvas)
+// grid with either tool (a PDF gets the grid's own canvas)
 function freePainterActive() {
   const pdf = typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode;
-  return isFreeCurrentScreen() || (freeDrawMode && !pdf && isDrawnGridCurrent() && freeTool === 'draw');
+  return isFreeCurrentScreen() || (freeDrawMode && !pdf && isDrawnGridCurrent());
 }
 
 // What the draw editor works on: a free screen's own data, or for a drawn grid a stand-in
@@ -64,6 +64,22 @@ function freeEditData() {
   };
   const drawn = gridToFreePanels(live, getAllPanels());
   return {panelType: live.panelType, layoutMode: 'free', freeCell_mm: drawn.cellMm, freePanels: drawn.list, moved: drawn.moved};
+}
+
+// A selection belongs to one screen's panels: dropped when another screen opens, and on a
+// drawn grid any panel that is gone (an Undo, say) leaves it
+function syncFreeSelection() {
+  if(isBulkRecalculating) return;
+  if(freeSelectedScreenId !== currentScreenId) {
+    freeSelected.clear();
+    Object.values(freeLayerSel).forEach(s => s.clear());
+    freeAction = null;
+    freeSelectedScreenId = currentScreenId;
+  }
+  if(freeSelected.size > 0 && isDrawnGridCurrent()) {
+    const at = new Set(freeEditData().freePanels.map(fp => `${fp.gx},${fp.gy}`));
+    freeSelected = new Set([...freeSelected].filter(k => at.has(k)));
+  }
 }
 
 function freePanelFamily(p) {
@@ -442,11 +458,6 @@ function rekeyScreenAssignments(data, moved) {
 // Stores the current screen as a grid (from freeToGrid) built in Draw or not
 function storeScreenAsGrid(data, grid, drawBuild) {
   ['layoutMode', 'freeCell_mm', 'freePanels', 'freeBumpers', 'freeBumpersPosition'].forEach(f => { delete data[f]; });
-  // A grid drawn by hand keeps its hand-drawn data lines; one built by size has none
-  if(!drawBuild) {
-    delete data.freeDataPaths;
-    delete data.freeDataMode;
-  }
   if(drawBuild) data.wallBuild = 'draw'; else delete data.wallBuild;
   data.panelsWide = grid ? grid.pw : 0;
   data.panelsHigh = grid ? grid.ph : 0;
@@ -480,7 +491,7 @@ function storeScreenAsFree(data, list) {
   data.addCB5HalfRow = false;
 }
 
-// The Dimensions box's Grid | Draw switch for the current screen
+// The Standard layout's Wall switch (Automatic | Manual) for the current screen
 async function setWallBuild(mode) {
   const data = screens[currentScreenId].data;
   const allPanels = getAllPanels();
@@ -494,14 +505,13 @@ async function setWallBuild(mode) {
     else storeScreenAsFree(data, []);
     freeTool = 'draw';
   } else if(isDrawnGridScreen(data)) {
+    // The panels stay where they are, and so do any data lines drawn on them
     saveState();
     delete data.wallBuild;
-    delete data.freeDataPaths;
-    delete data.freeDataMode;
   } else {
     const grid = data.freePanels.length ? freeToGrid(data, allPanels) : null;
     if(!grid && data.freePanels.length &&
-       !(await showConfirm('This drawn wall is not a plain grid, so switching to Grid starts the screen over with an empty wall. Undo brings the drawing back.', 'Switch to Grid'))) return;
+       !(await showConfirm('This drawn wall is not a plain grid, so switching to Automatic starts the screen over with an empty wall. Undo brings the drawing back.', 'Switch to Automatic'))) return;
     saveState();
     rekeyScreenAssignments(data, grid ? grid.moved : new Map());
     storeScreenAsGrid(data, grid, false);
@@ -513,6 +523,54 @@ async function setWallBuild(mode) {
   if(mode === 'draw' && document.body.classList.contains('complex-sidebar')) showMobileLayout('standard');
 }
 
+// The Ready to Configure box's button (core/calculate.js showEmptyWall)
+async function startManualWall() {
+  await setWallBuild('draw');
+  // Wide desktops open the Standard tab; elsewhere the layout is further down the page
+  if(!document.body.classList.contains('complex-sidebar')) document.getElementById('standardContainer').scrollIntoView({block: 'center'});
+}
+
+// The drawn wall's size in the Dimensions box, read-only: panels across and down (in its main
+// panel, so a wall with smaller panels can read 7.5), width and height in the display unit, and
+// pixels. A drawn grid counts its half rows and columns as the grid's own code does.
+function fillDrawnWallSize(data, isFree) {
+  const allPanels = getAllPanels();
+  const type = isFree ? data.panelType : document.getElementById('panelType').value;
+  const p = allPanels[type];
+  let size = null;
+  if(isFree) {
+    if(p && data.freePanels.length) {
+      const t = freeWallTotals(data, allPanels, data.powerType || 'max');
+      size = {pw: t.widthM / p.width_m, ph: t.heightM / p.height_m, widthM: t.widthM, heightM: t.heightM, resX: t.resX, resY: t.resY};
+    }
+  } else if(p) {
+    const pw = parseInt(document.getElementById('panelsWide').value) || 0;
+    const ph = parseInt(document.getElementById('panelsHigh').value) || 0;
+    if(pw > 0 && ph > 0) {
+      const halfRows = getCurrentCB5HalfRows(), halfCols = getCurrentHalfCols();
+      const h = allPanels[halfPanelTypeOf(type)], v = allPanels[halfColPanelTypeOf(type)];
+      size = {
+        pw, ph,
+        widthM: gridColGeometry(pw, halfCols, p.width_m, v ? v.width_m : p.width_m).width,
+        heightM: cb5RowGeometry(ph, halfRows, p.height_m, h ? h.height_m : p.height_m).height,
+        resX: gridColGeometry(pw, halfCols, p.res_x, v ? v.res_x : p.res_x).width,
+        resY: cb5RowGeometry(ph, halfRows, p.res_y, h ? h.res_y : p.res_y).height
+      };
+    }
+  }
+  const set = (id, value) => { const el = document.getElementById(id); if(el) el.value = value; };
+  set('drawnPanelsWide', size ? Math.round(size.pw * 100) / 100 : '');
+  set('drawnPanelsHigh', size ? Math.round(size.ph * 100) / 100 : '');
+  set('drawnWallWidth', size ? fromMeters(size.widthM, displayLengthUnit).toFixed(2) : '');
+  set('drawnWallHeight', size ? fromMeters(size.heightM, displayLengthUnit).toFixed(2) : '');
+  set('drawnPixelsWide', size ? size.resX : '');
+  set('drawnPixelsHigh', size ? size.resY : '');
+  ['drawnWallWidthUnit', 'drawnWallHeightUnit'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.textContent = `(${displayLengthUnit})`;
+  });
+}
+
 // Draw row state for the current screen: panel chips, Delete button, and the Select
 // Mode row (grid selection does not apply to a free screen).
 function updateFreeDrawRow() {
@@ -522,23 +580,26 @@ function updateFreeDrawRow() {
   // Built in Draw, as a free screen or a drawn grid: the Tool row and panel picker show
   const drawBuild = freeDrawMode && (isFree || isDrawnGridScreen(data));
   const painter = drawBuild && freePainterActive();
+  // The Standard layout's toolbar: the Automatic | Manual wall switch on every screen in Complex,
+  // and the Tool and Panel pickers once the wall is drawn
   const row = document.getElementById('standardDrawRow');
-  if(row) row.style.display = drawBuild ? '' : 'none';
-  // The Grid | Draw switch, and a drawn screen's Dimensions box down to just that switch
-  const buildRow = document.getElementById('wallBuildRow');
-  if(buildRow) buildRow.style.display = freeDrawMode ? '' : 'none';
+  if(row) row.style.display = freeDrawMode ? '' : 'none';
+  ['freeToolGroup', 'freeDrawPicker'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) el.style.display = drawBuild ? '' : 'none';
+  });
+  // A drawn screen's Dimensions box shows its size, read-only, in place of the inputs
   const dims = document.getElementById('dimensionsSection');
   if(dims) dims.classList.toggle('wall-drawn', drawBuild);
+  if(drawBuild) fillDrawnWallSize(data, isFree);
   [['wallBuildGridBtn', !drawBuild], ['wallBuildDrawBtn', drawBuild]].forEach(([id, active]) => {
     const btn = document.getElementById(id);
     if(btn) { btn.classList.toggle('active', active); btn.setAttribute('aria-checked', String(active)); }
   });
-  // Deleting a selection is the free editor's; a drawn grid's Select tool is the grid's own
-  // canvas, where panels are knocked out from its right-click menu
   const delBtn = document.getElementById('freeDrawDeleteBtn');
   if(delBtn) {
     delBtn.disabled = freeSelected.size === 0;
-    delBtn.parentNode.style.display = on ? '' : 'none';
+    delBtn.parentNode.style.display = drawBuild ? '' : 'none';
   }
   const selectRow = document.getElementById('standardSelectModeRow');
   if(selectRow) {
@@ -548,7 +609,7 @@ function updateFreeDrawRow() {
   const canvas = document.getElementById('standardCanvas');
   if(canvas) {
     canvas.classList.toggle('draw-mode-active', on || painter);
-    canvas.classList.toggle('free-select-tool', on && freeTool === 'select');
+    canvas.classList.toggle('free-select-tool', drawBuild && freeTool === 'select');
   }
   const hint = document.getElementById('standardLayoutHint');
   if(hint) hint.textContent = standardLayoutHintText();
@@ -562,7 +623,8 @@ function updateFreeDrawRow() {
     if(modeRow) modeRow.style.display = on ? '' : 'none';
     if(!on && freeLayerSelectMode[canvasId]) setFreeSelectMode(canvasId, false);
   });
-  updateFreeDataPathRow(drawBuild);
+  // Data lines can be drawn by hand on every screen in Complex, whichever way its wall is built
+  updateFreeDataPathRow(freeDrawMode && !!data);
   if(!drawBuild) return;
   // A drawn grid has no brush until one is picked: start on its own panel type
   if(!isFree && (!freeBrushType || !getAllPanels()[freeBrushType] ||
@@ -612,9 +674,7 @@ function setFreeTool(tool) {
   freeHover = null;
   if(tool === 'draw') freeSelected.clear();
   updateFreeDrawRow();
-  // A drawn grid swaps between the painter and the grid's own Standard layout
-  if(isDrawnGridCurrent()) generateLayout('standard');
-  else freeRedraw();
+  freeRedraw();
 }
 
 // Specs, stored totals and the Standard, Power, Data and Structure layouts for the
@@ -625,12 +685,6 @@ function calculateFreeScreen() {
   const allPanels = getAllPanels();
   const pr = getAllProcessors()[document.getElementById('processor').value];
 
-  if(freeSelectedScreenId !== currentScreenId) {
-    freeSelected.clear();
-    Object.values(freeLayerSel).forEach(s => s.clear());
-    freeAction = null;
-    freeSelectedScreenId = currentScreenId;
-  }
   normalizeFreePanels(data, allPanels);
 
   // The panel dropdown picks the brush. Another family can only be picked while
@@ -951,9 +1005,13 @@ function renderFreeStandardLayout() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
+  // A drawn grid's assignments are kept by its own column,row keys
+  const gridKeys = data.moved ? new Map([...data.moved].map(([k, cell]) => [cell, k])) : null;
+
   list.forEach((fp, i) => {
     const p = allPanels[fp.type];
     const {cw, ch} = freeCells(p, cellMm);
+    const key = gridKeys ? gridKeys.get(`${fp.gx},${fp.gy}`) : `${fp.gx},${fp.gy}`;
     const x = toX(fp.gx), y = toY(fp.gy);
     const w = toX(fp.gx + cw) - x, h = toY(fp.gy + ch) - y;
     ctx.fillStyle = getStandardColorForPanel(colors[i], 0);
@@ -963,9 +1021,13 @@ function renderFreeStandardLayout() {
       ctx.lineWidth = 4;
       ctx.strokeRect(x+2, y+2, w-4, h-4);
     }
-    if(customCircuitAssignments.has(`${fp.gx},${fp.gy}`)) {
+    if(customCircuitAssignments.has(key)) {
       ctx.fillStyle = '#FFD700'; // Gold indicator for a hand-picked circuit
       ctx.fillRect(x+w-10, y+2, 8, 8);
+    }
+    if(gridKeys && customDataLineAssignments.has(key)) {
+      ctx.fillStyle = '#00CED1'; // Cyan indicator for a data line, as the grid shows it
+      ctx.fillRect(x+2, y+h-10, 8, 8);
     }
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 2;
@@ -1174,11 +1236,12 @@ function commitFreePanels(list, newKey) {
 
 function deleteFreeSelected() {
   if(freeSelected.size === 0) return;
-  const data = screens[currentScreenId].data;
+  const data = freeEditData();
   saveState();
   const list = data.freePanels.filter(fp => !freeSelected.has(`${fp.gx},${fp.gy}`));
   const gone = new Set(freeSelected);
-  rekeyFreeAssignments(k => gone.has(k) ? null : k);
+  // A drawn grid's are dropped as commitFreePanels carries them to the new keys
+  if(isFreeCurrentScreen()) rekeyFreeAssignments(k => gone.has(k) ? null : k);
   freeSelected.clear();
   commitFreePanels(list);
   vibrate(10);
@@ -1244,6 +1307,7 @@ function freeRedraw() {
 // on a selected panel opens the options menu, like Select Mode on the grid.
 function freePointerDown(clientX, clientY, additive, touch) {
   const data = freeEditData();
+  selectedPanels.clear(); // Filled for the right-click menu (showFreeStandardMenu)
   const allPanels = getAllPanels();
   const cell = freeCellAt(clientX, clientY);
   const hit = freeOccupancy(data.freePanels, allPanels, data.freeCell_mm).get(`${cell.gx},${cell.gy}`);
@@ -1327,7 +1391,7 @@ function freePointerUp() {
     }
     if(!action.moved && action.menuOnTap) {
       freeRedraw();
-      showFreeContextMenu(action.x, action.y, 'standard', freeSelected);
+      showFreeStandardMenu(action.x, action.y);
       return;
     }
     if(!action.moved && !action.touch) {
@@ -1345,6 +1409,16 @@ function freePointerUp() {
   }
   updateFreeDrawRow();
   freeRedraw();
+}
+
+// The Standard layout's options menu: a drawn grid gets the grid's own, on its own keys
+function showFreeStandardMenu(x, y) {
+  if(!isDrawnGridCurrent()) {
+    showFreeContextMenu(x, y, 'standard', freeSelected);
+    return;
+  }
+  selectedPanels = new Set([...freeEditData().moved].filter(([, cell]) => freeSelected.has(cell)).map(([k]) => k));
+  showContextMenu(x, y);
 }
 
 // Options for the selected panels, the drawn-screen counterpart of the Combined view's
@@ -1494,7 +1568,7 @@ function setupFreeCanvasInteractivity() {
     e.preventDefault();
     if(freeTool === 'draw') return;
     const cell = freeCellAt(e.clientX, e.clientY);
-    const data = screens[currentScreenId].data;
+    const data = freeEditData();
     const hit = freeOccupancy(data.freePanels, getAllPanels(), data.freeCell_mm).get(`${cell.gx},${cell.gy}`);
     if(!hit) return;
     if(!freeSelected.has(hit)) {
@@ -1503,7 +1577,7 @@ function setupFreeCanvasInteractivity() {
       updateFreeDrawRow();
       generateLayout('standard');
     }
-    showFreeContextMenu(e.clientX, e.clientY, 'standard', freeSelected);
+    showFreeStandardMenu(e.clientX, e.clientY);
   });
 
   canvas.addEventListener('touchstart', function(e) {

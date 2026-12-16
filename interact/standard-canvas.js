@@ -638,7 +638,8 @@ function showContextMenu(x, y) {
     deleteOption.style.background = 'transparent';
   });
   deleteOption.addEventListener('click', function() {
-    deleteSelectedPanels();
+    if(freePainterActive()) deleteFreeSelected(); // Drawn by hand (layouts/free.js)
+    else deleteSelectedPanels();
     menu.remove();
   });
   

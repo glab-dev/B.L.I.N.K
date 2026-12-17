@@ -344,8 +344,11 @@ function buildBlocksPdf(opts, cache) {
       const name = screens[id].name;
       return {
         number: dataLineDisplayNumber(id, ep.line), screenName: name,
-        start: ep.mainAt ? formatDataLineMain(ep) : `${name} ${formatDataLinePanel(ep.main)}`, unit: dest.unassigned ? 'No port' : (dest.unit || '—'), port: dest.port || '—',
-        end: ep.backupAt ? formatDataLineBackup(ep) : `${name} ${formatDataLinePanel(ep.backup)}`,
+        // Where the main and backup land: the screen (another one when the line was drawn on
+        // from there) and its panel, in their own columns
+        startScreen: ep.mainAt ? screens[ep.mainAt.screenId].name : name, startPanel: formatDataLinePanel(ep.mainAt || ep.main),
+        unit: dest.unassigned ? 'No port' : (dest.unit || '—'), port: dest.port || '—',
+        endScreen: ep.backupAt ? screens[ep.backupAt.screenId].name : name, endPanel: formatDataLinePanel(ep.backupAt || ep.backup),
         backupUnit: data.redundancy ? (dest.backupUnit || '—') : '—', backupPort: data.redundancy ? (dest.backupPort || '—') : '—',
         panels: piece ? liveDataRunPanels(piece.run).length : ((screenLineLabels(id).linePanels.get(ep.line) || []).length)
       };
@@ -446,9 +449,9 @@ function buildBlocksPdf(opts, cache) {
     if(opts.data && lines.length) {
       // Lines count across the block when one is drawn through its screens, per screen otherwise
       sections.push({ title: 'Data Ports', color: PDF_BLOCK_LAYOUTS.find(l => l.key === 'data').color, rows: tableRows(
-        ['LINE', 'MAIN STARTS AT', 'MAIN UNIT', 'PORT', 'BACKUP STARTS AT', 'BACKUP UNIT', 'PORT', 'PANELS'],
-        lines.map(l => [l.number, l.start, l.unit, l.port, l.end, l.backupUnit, l.backupPort, l.panels]),
-        ['auto', '*', '*', 'auto', '*', '*', 'auto', 'auto'], { right: [3, 6, 7] }) });
+        ['LINE', 'MAIN STARTS AT', 'PANEL', 'MAIN UNIT', 'PORT', 'BACKUP STARTS AT', 'PANEL', 'BACKUP UNIT', 'PORT', 'PANELS'],
+        lines.map(l => [l.number, l.startScreen, l.startPanel, l.unit, l.port, l.endScreen, l.endPanel, l.backupUnit, l.backupPort, l.panels]),
+        ['auto', '*', 'auto', '*', 'auto', '*', 'auto', '*', 'auto', 'auto'], { right: [4, 8, 9] }) });
     }
     if(opts.structure) {
       const color = PDF_BLOCK_LAYOUTS.find(l => l.key === 'structure').color;
@@ -495,13 +498,11 @@ function buildBlocksPdf(opts, cache) {
     const distro = showDistroTotals(allIds);
     const panels = new Map();
     buildGearListData(allIds).screens.forEach(sd => gearScreenItems(sd).eqItems.forEach(i => panels.set(i.item, (panels.get(i.item) || 0) + i.qty)));
+    // The show's headline numbers are tiles across the top (as on each block's overview); the rest are listed under them
     const totals = [
       ['Panels', [...panels].map(([name, n]) => `${n} × ${name}`).join(', ')],
-      ['Weight', weightLabel(weightOf(allIds))],
-      ['Power', `${Math.round(distro.watts).toLocaleString()} W`],
       [distro.threePhase ? 'Amps per leg' : 'Amps', distro.threePhase
         ? ['X', 'Y', 'Z'].map(l => `${l} ${distro.legs[l].toFixed(0)} A`).join('  ·  ') + `  (${distro.imbalance.toFixed(0)}% imbalance)` : `${distro.amps.toFixed(0)} A`],
-      ['Service needed', distro.service || '—'],
       ['Processors', showGearSections(allIds).find(s => s.title === 'Processors').items.map(i => `${i.qty} × ${i.item}`).join(', ')]
     ];
     const screenRows = blocks.flatMap(b => b.screenIds.map(id => [screens[id].name, b.name].concat(screenCells(id))));
@@ -510,10 +511,6 @@ function buildBlocksPdf(opts, cache) {
     const screenPageCount = Math.ceil(screenRows.length / (perColumn * wide));
     const offset = 1 + screenPageCount;
 
-    const page = newPage(summaryPages, configName, 'Summary', '#1a3a2a', `${plural(blocks.length, 'block')} · ${plural(allIds.length, 'screen')}`);
-    page.push({ table: { widths: [90, '*'], body: totals.map(([k, v]) => [{ text: k, bold: true, fontSize: 9, color: tc.textMuted }, { text: v, fontSize: 9 }]) },
-                layout: { hLineWidth: () => 0.3, vLineWidth: () => 0, hLineColor: () => tc.sectionBorder, paddingLeft: () => 0, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3 },
-                margin: [0, 2, 0, 14] });
     const blockRows = blocks.map(b => {
       const power = powerOf(b.screenIds), lines = dataLinesOf(b.screenIds);
       const units = [...new Set(lines.flatMap(l => [l.unit, l.backupUnit]))].filter(u => u !== '—');
@@ -521,7 +518,18 @@ function buildBlocksPdf(opts, cache) {
               lines.length, units.join(', ') || '—', offset + firstPageOf.get(b.id) + 1];
     });
     const sum = col => blockRows.reduce((n, row) => n + row[col], 0);
-    blockRows.push(['Total', sum(1), sum(2), weightLabel(weightOf(allIds)), sum(4), sum(5), sum(6), '', '']);
+    const totalRow = ['Total', sum(1), sum(2), weightLabel(weightOf(allIds)), sum(4), sum(5), sum(6), '', ''];
+    blockRows.push(totalRow);
+    const page = newPage(summaryPages, configName, 'Summary', '#1a3a2a', `${plural(blocks.length, 'block')} · ${plural(allIds.length, 'screen')}`);
+    const weightKg = weightOf(allIds);
+    page.push(tiles([
+      [allIds.length, 'Screens'], [totalRow[2].toLocaleString(), 'Panels'],
+      [Math.ceil(displayWeightUnit === 'lbs' ? weightKg * 2.20462 : weightKg).toLocaleString(), `Weight (${displayWeightUnit === 'lbs' ? 'lbs' : 'kg'})`],
+      [Math.round(distro.watts).toLocaleString(), 'Power (W)'], [distro.service || '—', 'Service'], [totalRow[6], 'Data lines']
+    ]));
+    page.push({ table: { widths: [90, '*'], body: totals.map(([k, v]) => [{ text: k, bold: true, fontSize: 9, color: tc.textMuted }, { text: v, fontSize: 9 }]) },
+                layout: { hLineWidth: () => 0.3, vLineWidth: () => 0, hLineColor: () => tc.sectionBorder, paddingLeft: () => 0, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3 },
+                margin: [0, 2, 0, 14] });
     page.push(simpleTable(['BLOCK', 'SCREENS', 'PANELS', 'WEIGHT', 'CIRCUITS', 'SOCAS', 'DATA LINES', 'DATA UNITS', 'PAGE'], blockRows,
       ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', '*', 'auto'], { right: [1, 2, 3, 4, 5, 6, 8], total: true }));
 

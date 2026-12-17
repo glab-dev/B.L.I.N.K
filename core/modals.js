@@ -155,6 +155,9 @@ function showDataPortPrompt(panelCount, topology, current, availabilityText) {
     const usesBox = !!(topology && topology.usesDistBox);
     if(boxGroup) boxGroup.style.display = usesBox ? '' : 'none';
     if(boxLabel && usesBox) boxLabel.textContent = (topology.distBoxName || 'Box') + ' #';
+    // Name the processor type, so "#2" can't be read as another type's second processor
+    const procLabel = document.getElementById('dataPortProcLabel');
+    if(procLabel) procLabel.textContent = (topology && topology.id ? shortProcessorCode(topology.id) : 'Processor') + ' #';
 
     if(hint) {
       hint.textContent = availabilityText || '';

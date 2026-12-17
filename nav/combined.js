@@ -3457,6 +3457,16 @@ function setCombinedScreenMode(screenId, mode) {
   writeCombinedProcessor([screenId], null, mode);
 }
 
+// Set the processor # a screen's data lines start on, or Auto (0). Lines given a processor
+// with Assign Data Port keep it.
+function setCombinedScreenUnit(screenId, unit) {
+  const screen = screens[screenId];
+  if(!screen || !screen.data) return;
+  if(unit >= 1) screen.data.processorUnit = unit;
+  else delete screen.data.processorUnit;
+  calculate();
+}
+
 async function applyCombinedProcessorToAll(procId) {
   if(!procId) return;
   // A processor that can run either way needs an explicit choice — otherwise each
@@ -3556,6 +3566,33 @@ function renderCombinedProcessorPickers() {
     });
     row.appendChild(select);
 
+    // Processor # — Auto, or one of this type's processors in use plus one more. A split
+    // screen's parts each pick their own, so it stays on Auto.
+    if(!screen.data.split) {
+      const procType = screen.data.processor || 'Brompton_SX40';
+      const pin = screenProcessorUnit(screen.data);
+      const inUse = dataPortGroupTotals(cachedDataPortPlan(), procType).procCount;
+      const unitSelect = document.createElement('select');
+      unitSelect.className = 'cdp-unit';
+      unitSelect.title = 'Processor # this screen starts on';
+      unitSelect.setAttribute('aria-label', (screen.name || screenId) + ' processor number');
+      const auto = document.createElement('option');
+      auto.value = '0';
+      auto.textContent = 'Auto';
+      unitSelect.appendChild(auto);
+      for(let n = 1; n <= Math.max(inUse + 1, pin || 0); n++) {
+        const opt = document.createElement('option');
+        opt.value = String(n);
+        opt.textContent = '#' + n;
+        unitSelect.appendChild(opt);
+      }
+      unitSelect.value = String(pin || 0);
+      unitSelect.addEventListener('change', function() {
+        setCombinedScreenUnit(screenId, parseInt(unitSelect.value, 10) || 0);
+      });
+      row.appendChild(unitSelect);
+    }
+
     // Direct/Indirect only for processors that offer both
     const topology = resolveProcessorTopology(screen.data.processor || 'Brompton_SX40',
                                               screen.data.mx40ConnectionMode || 'direct');
@@ -3577,7 +3614,20 @@ function renderCombinedProcessorPickers() {
       row.appendChild(wrap);
     }
 
-    grid.appendChild(row);
+    // Where the screen's lines land, on a line of its own under the pickers
+    const cell = document.createElement('div');
+    cell.className = 'cdp-cell';
+    cell.appendChild(row);
+    const destText = dataPortScreenUnitsText(screenId);
+    if(destText) {
+      const dest = document.createElement('span');
+      dest.className = 'cdp-dest';
+      dest.textContent = '→ ' + destText;
+      dest.title = destText;
+      cell.appendChild(dest);
+    }
+
+    grid.appendChild(cell);
   });
 
   host.appendChild(grid);

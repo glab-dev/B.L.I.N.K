@@ -2572,6 +2572,29 @@ input[type="number"].canvas-size-prefilled,
   min-width: 0;
 }
 
+/* Processor # picker — narrow, beside the processor type */
+#combinedDataProcessorList select.cdp-unit {
+  flex: 0 0 64px;
+}
+
+/* Where the screen's lines land, on its own line under the pickers */
+#combinedDataProcessorList .cdp-cell {
+  min-width: 0;
+}
+
+#combinedDataProcessorList .cdp-dest {
+  display: block;
+  margin-top: 2px;
+  padding-left: 68px;
+  box-sizing: border-box;
+  font-family: 'Roboto Condensed', sans-serif;
+  font-size: 10px;
+  color: #9ca3af;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #combinedDataProcessorList .cdp-name {
   font-family: 'Roboto Condensed', sans-serif;
   font-size: 11px;
@@ -2628,6 +2651,9 @@ input[type="number"].canvas-size-prefilled,
   }
   #combinedDataProcessorList .cdp-name {
     flex: 0 0 72px;
+  }
+  #combinedDataProcessorList .cdp-dest {
+    padding-left: 78px;
   }
 }
 
@@ -9381,8 +9407,9 @@ input[type="number"].spare-qty-input::placeholder {
     margin-bottom: 0;
   }
 
+  /* One screen to a line: type, processor # and Dir/Ind don't fit in half the sidebar */
   body.combined-sidebar #combinedDataSettings #combinedDataProcessorList .cdp-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 
   /* Cabling: units on top, then each source feed and each screen as its own block with its

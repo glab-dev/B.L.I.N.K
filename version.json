@@ -1,5 +1,5 @@
 {
-  "version": "2.11.314",
+  "version": "2.11.315",
   "updated": "2026-12-17",
-  "changelog": "Add block overview pages, a combined tables page and a weights table to the block PDF"
+  "changelog": "Add per-screen processor number and landing units to the Combined data list"
 }

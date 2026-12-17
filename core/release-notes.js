@@ -5,6 +5,7 @@
 // Newest first. Depends on: APP_VERSION (declared inline in index.html).
 
 const RELEASE_NOTES = [
+  { version: '2.11.315', date: '2026-12-17', notes: 'Add per-screen processor number and landing units to the Combined data list' },
   { version: '2.11.314', date: '2026-12-17', notes: 'Add block overview pages, a combined tables page and a weights table to the block PDF' },
   { version: '2.11.313', date: '2026-12-15', notes: 'Add wide-desktop sidebar layouts, tidy Combined view and draw layout labels as tags' },
   { version: '2.11.312', date: '2026-12-14', notes: 'Update dimension and raster tests for commit-on-blur fields and Auto canvas' },

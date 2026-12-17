@@ -157,7 +157,8 @@ function buildCurrentConfig() {
         customSocaAssignments: socaAssignmentsArray,
         customDataLineAssignments: dataLineAssignmentsArray,
         customDataDestinations: dataDestinationsArray,
-        mx40ConnectionMode: data.mx40ConnectionMode || 'direct'
+        mx40ConnectionMode: data.mx40ConnectionMode || 'direct',
+        processorUnit: data.processorUnit
       },
       calculatedData: screen.calculatedData || {}
     };

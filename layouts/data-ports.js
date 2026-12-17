@@ -190,7 +190,16 @@ function screenDataLineDestinations(data) {
   const drawn = new Map([...drawnLines].map(([ln, piece]) => [ln + 1, piece]));
   return { lines: lines, explicit: explicit, portFixed: portFixed, partOf: partOf, unassigned: unassigned, drawn: drawn,
            endpoints: computeDataLineEndpoints(built.groups, built.sortedDataLines, !!data.dataFlip, drawnLines),
-           processorId: inp.processorId, connectionMode: inp.connectionMode };
+           processorId: inp.processorId, connectionMode: inp.connectionMode, procUnit: screenProcessorUnit(data) };
+}
+
+// The processor # a whole screen is set to in the Combined Per Screen list, or null for Auto.
+// Its auto lines start on that processor and carry on to the next once it is full. A split
+// screen's parts each have their own processor, so it has none.
+function screenProcessorUnit(data) {
+  if(!data || data.split) return null;
+  const unit = data.processorUnit;
+  return (Number.isInteger(unit) && unit >= 1 && unit <= 99) ? unit : null;
 }
 
 // Screen ids in tab order (getScreenIdsInOrder(), so it follows a drag-reorder), the
@@ -251,7 +260,8 @@ function buildDataPortPlan(liveOverride) {
     const info = (liveOverride && liveOverride.screenId === id)
       ? { lines: liveOverride.lines || [], explicit: liveOverride.explicit || new Map(),
           portFixed: liveOverride.portFixed || new Map(),
-          processorId: data.processor || 'Brompton_SX40', connectionMode: data.mx40ConnectionMode || 'direct' }
+          processorId: data.processor || 'Brompton_SX40', connectionMode: data.mx40ConnectionMode || 'direct',
+          procUnit: screenProcessorUnit(data) }
       : screenDataLineDestinations(data);
     const carriesOn = line => !!(info.drawn && info.drawn.has(line) && !info.drawn.get(line).head);
     (info.drawn || new Map()).forEach((piece, line) => { if(piece.head) headLines.push({ screenId: id, line: line, runId: piece.run.id }); });
@@ -407,14 +417,15 @@ function buildDataPortPlan(liveOverride) {
 
     // First unit that still has room and has not already taken `port`, honouring a
     // half-specified destination (Processor # given, box left on Auto, or vice versa).
-    function unitForFixedPort(port, pinProc, pinBox, canvasId) {
+    // startProc is the screen's own processor #, where an Auto processor starts looking.
+    function unitForFixedPort(port, pinProc, pinBox, canvasId, startProc) {
       const boxes = [];
       if(!usesDistBox) boxes.push(null);
       else if(pinBox !== null) boxes.push(pinBox);
       // Step by 2 when boxes pair off, so mains never land on B or D.
       else for(let b = 1; b <= boxesPerProc; b += (pairedBoxes ? 2 : 1)) boxes.push(b);
 
-      const firstProc = pinProc !== null ? pinProc : canvasStartProc(canvasId);
+      const firstProc = pinProc !== null ? pinProc : (startProc || canvasStartProc(canvasId));
       const lastProc = pinProc !== null ? pinProc : 1000;
       for(let proc = firstProc; proc <= lastProc; proc++) {
         if(pinProc === null && (isOtherKindOfProc(proc) || isOtherCanvasProc(proc, canvasId))) continue;
@@ -449,7 +460,7 @@ function buildDataPortPlan(liveOverride) {
         const pinBox = (usesDistBox && dest && dest.box !== null) ? dest.box : null;
         if(pairedBoxes && pinBox !== null && pinBox % 2 === 0) return;
         const canvasId = lineCanvas(entry, line);
-        const slot = unitForFixedPort(port, pinProc, pinBox, canvasId);
+        const slot = unitForFixedPort(port, pinProc, pinBox, canvasId, entry.info.procUnit);
         portsOn(slot.proc, slot.box).add(port);
         holdProc(slot.proc);
         claimProc(slot.proc, canvasId);
@@ -493,6 +504,9 @@ function buildDataPortPlan(liveOverride) {
 
     function placeScreen(entry) {
       startScreen(entry.screenId);
+      // A screen set to a processor # starts on it with a cursor of its own, leaving the
+      // shared cursor where it was for the Auto screens
+      const pinUnit = entry.info.procUnit || null;
       let activeKey = null;
       const lineMap = new Map();
       const partOf = entry.info.partOf || null;
@@ -503,8 +517,8 @@ function buildDataPortPlan(liveOverride) {
         const canvasId = lineCanvas(entry, line);
         const key = cursorKey(canvasId);
         if(key !== activeKey) {
-          if(activeKey !== null) cursors.set(activeKey, { proc: curProc, box: curBox });
-          ({ proc: curProc, box: curBox } = cursorAt(key, canvasId));
+          if(activeKey !== null && !pinUnit) cursors.set(activeKey, { proc: curProc, box: curBox });
+          ({ proc: curProc, box: curBox } = pinUnit ? { proc: pinUnit, box: usesDistBox ? 1 : null } : cursorAt(key, canvasId));
           activeKey = key;
         }
         if(partOf && partOf.has(line)) {
@@ -555,14 +569,16 @@ function buildDataPortPlan(liveOverride) {
                             port: port, explicit: false,
                             backup: backupDestinationFor(topology, redundant, box, port) });
       });
-      if(activeKey !== null) cursors.set(activeKey, { proc: curProc, box: curBox });
+      if(activeKey !== null && !pinUnit) cursors.set(activeKey, { proc: curProc, box: curBox });
       perScreen.set(entry.screenId, lineMap);
     }
 
-    // Typed ports first, then auto lines, one canvas at a time
+    // Typed ports first, then auto lines, one canvas at a time. Screens set to a processor #
+    // go before the Auto ones, so Auto lines fill around them rather than taking their room.
     canvasGroups.forEach(group => {
-      group.forEach(fixTypedPorts);
-      group.forEach(placeScreen);
+      const ordered = group.filter(entry => entry.info.procUnit).concat(group.filter(entry => !entry.info.procUnit));
+      ordered.forEach(fixTypedPorts);
+      ordered.forEach(placeScreen);
     });
 
     // --- Counts: highest unit index actually referenced ---
@@ -1335,6 +1351,31 @@ function dataPortLabels(screenId, line) {
 // The same, for the line a panel ("c,r" on the whole screen) is on
 function dataPortLabelsAtPanel(screenId, key) {
   return dataPortLabels(screenId, screenLineLabels(screenId).panelLine.get(key));
+}
+
+// Where a screen's data lines land, for its row in the Combined Per Screen list: each
+// processor with the distribution boxes its lines (backups too) reach on it, e.g.
+// "SX40 1 · XD A, B" or "SX40 1 · XD C, D / SX40 2 · XD A". Empty when nothing lands.
+function dataPortScreenUnitsText(screenId) {
+  const plan = cachedDataPortPlan();
+  const lineMap = plan.perScreen.get(screenId);
+  if(!lineMap) return '';
+  const units = new Map();
+  lineMap.forEach(dest => {
+    if(!dest || dest.unassigned || dest.proc === null) return;
+    const k = dest.procType + '|' + dest.proc;
+    if(!units.has(k)) units.set(k, { procType: dest.procType, proc: dest.proc, group: plan.groups.get(dest.groupKey), boxes: [] });
+    const unit = units.get(k);
+    [dest.box, dest.backup ? dest.backup.box : null].forEach(box => {
+      if(box !== null && box !== undefined && !unit.boxes.includes(box)) unit.boxes.push(box);
+    });
+  });
+  return [...units.values()].sort((a, b) => a.proc - b.proc).map(unit => {
+    const tag = shortProcessorCode(unit.procType) + ' ' + unit.proc;
+    if(!unit.boxes.length || !unit.group || !unit.group.usesDistBox) return tag;
+    const boxes = unit.boxes.sort((a, b) => a - b).map(box => formatUnitLabel(box, unit.group.boxLabelStyle)).join(', ');
+    return tag + ' · ' + shortDistBoxCode(unit.group.distBoxName) + ' ' + boxes;
+  }).join(' / ');
 }
 
 // Short model code for a processor type: the brand and any trailing words dropped,

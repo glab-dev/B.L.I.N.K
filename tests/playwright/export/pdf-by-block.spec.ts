@@ -53,13 +53,16 @@ test.describe('PDF report by block', () => {
     expect(r.pages.length).toBe(r.planned); // nothing ran over onto a page of its own
     expect(r.pages.length).toBe(2 + 2 * 6 + 1); // summary and screens, six per block, the show's gear
     for (const name of ['Block 1', 'Block 2']) {
-      for (const label of ['STANDARD', 'POWER', 'DATA', 'STRUCTURE', 'CABLING', 'GEAR LIST']) {
+      for (const label of ['OVERVIEW', 'STANDARD', 'POWER', 'DATA', 'STRUCTURE', 'CABLING']) {
         expect(r.pages.filter((t: string) => t.includes(name) && t.includes(label)).length).toBeGreaterThan(0);
       }
     }
+    // Each block's gear list sits under its overview when it fits there
+    const overviews = r.pages.filter((t: string) => t.includes('OVERVIEW'));
+    for (const t of overviews) expect(t).toContain('POWER CABLES');
     const show = r.pages[r.pages.length - 1];
     for (const title of ['PROCESSORS', 'DISTRO', 'SPARES']) expect(show).toContain(title);
-    expect(r.pages.filter((t: string) => t.includes('GEAR LIST')).some((t: string) => t.includes('SPARES'))).toBe(false);
+    expect(overviews.some((t: string) => t.includes('SPARES'))).toBe(false);
     expect(await evalIn(page, view)).toBe(before); // the Combined view is left as it was
   });
 

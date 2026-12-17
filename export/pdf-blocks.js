@@ -262,7 +262,8 @@ function buildBlocksPdf(opts, cache) {
       }
       return out;
     });
-    const room = start ? start.left - 10 : 0;
+    // Under the overview the gear is headed "Gear List" (22pt, as the Tables page's headings)
+    const room = start ? start.left - 10 - 22 : 0;
     const fitsUnder = () => {
       const heights = new Array(perPage).fill(0);
       return pieces.every(piece => {
@@ -277,7 +278,8 @@ function buildBlocksPdf(opts, cache) {
       left = under ? room : pageRoom;
       heights = new Array(perPage).fill(0);
       stacks = heights.map(() => []);
-      page.push({ columns: stacks.map(stack => ({ width: colW, stack })), columnGap: 12, margin: [0, under ? 10 : 0, 0, 0] });
+      if(under) page.push(tableHeading('Gear List', '#1a3a2a'));
+      page.push({ columns: stacks.map(stack => ({ width: colW, stack })), columnGap: 12 });
     };
     if(start && fitsUnder()) open(true);
     pieces.forEach(piece => {
@@ -455,7 +457,7 @@ function buildBlocksPdf(opts, cache) {
       const gear = new Map(buildGearListData(ids).screens.map(sd => [sd.screenId, gearScreenItems(sd)]));
       const hardware = id => {
         const items = gear.get(id);
-        return items ? items.rigItems.concat(items.gsItems, items.fhItems).map(i => `${i.qty} ${i.item}`).join(', ') : '';
+        return items ? items.rigItems.concat(items.gsItems, items.fhItems).map(i => `${i.qty} × ${i.item}`).join(', ') : '';
       };
       const weightCell = kg => kg > 0 ? weightLabel(kg) : '—';
       const rows = ids.map(id => [screens[id].name, hardware(id) || '—'].concat(parts.map(part => weightCell(partOf([id], part))), weightLabel(weightOf([id]))));

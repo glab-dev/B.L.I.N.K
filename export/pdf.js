@@ -1151,7 +1151,8 @@ function buildComplexSummaryBar(screenData, calcData, panelSpec, gearScreenData)
     ['Dimensions',    (wallWidthFt > 0 && wallHeightFt > 0) ? `${wallWidthFt.toFixed(1)}' × ${wallHeightFt.toFixed(1)}'` : null],
     ['',              (wallWidthM > 0 && wallHeightM > 0) ? `(${wallWidthM.toFixed(2)} × ${wallHeightM.toFixed(2)} m)` : null],
     [drawn ? 'Drawn wall' : `${pw}×${ph} panels`, activePanels ? `${activePanels} active` : null],
-    ['Resolution',    (cd.resX && cd.resY) ? `${cd.resX} × ${cd.resY} px` : ((pw > 0 && ph > 0 && p.res_x) ? `${pw * p.res_x} × ${ph * p.res_y} px` : null)],
+    ['Resolution',    drawn ? (drawn.resX > 0 ? `${drawn.resX} × ${drawn.resY} px` : null)
+      : (cd.resX && cd.resY) ? `${cd.resX} × ${cd.resY} px` : ((pw > 0 && ph > 0 && p.res_x) ? `${pw * p.res_x} × ${ph * p.res_y} px` : null)],
     ['Total Pixels',  totalPixels > 0 ? totalPixels.toLocaleString() + ' px' : null],
     ['Panels Weight', panelsTotalWtLbs > 0 ? `${panelsTotalWtLbs} lbs` : null],
     ['Structure Wt',  structWtLbs > 0 ? `${Math.ceil(structWtLbs)} lbs` : null],
@@ -1981,15 +1982,17 @@ function buildComplexPdf(opts, canvasCache) {
       const d   = (scr && scr.data)           || {};
       const cd  = (scr && scr.calculatedData)  || {};
       const p   = allPanels[d.panelType]        || {};
-      const pw2 = parseInt(d.panelsWide) || 0;
-      const ph2 = parseInt(d.panelsHigh) || 0;
-      const active = cd.activePanels || (pw2 * ph2);
       const drawnWall = isFreeScreen(d) ? freeWallTotals(d, allPanels, d.powerType || 'max') : null;
+      // A drawn wall's size in its main panel, as Dimensions shows it (it can be 7.5 wide)
+      const pw2 = drawnWall ? (p.width_m ? Math.round(drawnWall.widthM / p.width_m * 100) / 100 : 0) : (parseInt(d.panelsWide) || 0);
+      const ph2 = drawnWall ? (p.height_m ? Math.round(drawnWall.heightM / p.height_m * 100) / 100 : 0) : (parseInt(d.panelsHigh) || 0);
+      const active = cd.activePanels || (pw2 * ph2);
       const wFt = ((drawnWall ? drawnWall.widthM : pw2 * (p.width_m  || 0)) * 3.28084).toFixed(1);
       const hFt = ((drawnWall ? drawnWall.heightM : ph2 * (p.height_m || 0)) * 3.28084).toFixed(1);
       const startPage = screenPageStarts[sid] || '—';
       // Pixel resolution moved here off the combined diagram
-      const resTxt = (p.res_x && p.res_y) ? `${pw2 * p.res_x}×${ph2 * p.res_y} px` : '—';
+      const resTxt = drawnWall ? (drawnWall.resX > 0 ? `${drawnWall.resX}×${drawnWall.resY} px` : '—')
+        : ((p.res_x && p.res_y) ? `${pw2 * p.res_x}×${ph2 * p.res_y} px` : '—');
 
       cardRows.push([
         { text: scr.name || sid,        bold: true, fontSize: 9, border: borderBottom, borderColor: bColor },
@@ -2018,10 +2021,12 @@ function buildComplexPdf(opts, canvasCache) {
     const data      = screen.data          || {};
     const calcData  = screen.calculatedData || {};
     const panelSpec = allPanels[data.panelType] || {};
-    const pw        = parseInt(data.panelsWide) || 0;
-    const ph        = parseInt(data.panelsHigh) || 0;
     const sd        = gearData.screens[sIdx];
     const drawnRes  = isFreeScreen(data) ? freeWallTotals(data, allPanels, data.powerType || 'max') : null;
+    // A drawn wall counts its size in its main panel (it can be 7.5 wide), as Dimensions shows
+    // it, so its layout images are sized and included as a grid's are
+    const pw        = drawnRes ? (panelSpec.width_m ? drawnRes.widthM / panelSpec.width_m : 0) : (parseInt(data.panelsWide) || 0);
+    const ph        = drawnRes ? (panelSpec.height_m ? drawnRes.heightM / panelSpec.height_m : 0) : (parseInt(data.panelsHigh) || 0);
     const resStr    = drawnRes ? (drawnRes.resX > 0 ? `${drawnRes.resX} × ${drawnRes.resY} px` : '')
       : ((pw > 0 && ph > 0 && panelSpec.res_x && panelSpec.res_y)
       ? `${pw * panelSpec.res_x} × ${ph * panelSpec.res_y} px` : '');

@@ -11,6 +11,8 @@ declare function showMobileLayout(layout: string): void;
 declare function gridDataPathRect(view: any, key: string): { x: number; y: number; w: number; h: number };
 declare function undo(): void;
 declare function setMX40Mode(mode: string): void;
+declare function applyConfiguration(config: any, name?: string): void;
+declare function buildCurrentConfig(): any;
 
 /**
  * Feature Test: Drawing data lines by hand on a drawn screen (interact/free-data-path.js)
@@ -149,6 +151,27 @@ test.describe('Free-draw data lines @desktop', () => {
     await page.evaluate(() => showMobileLayout('data'));
     await page.locator('#freeDataAutoBtn').click();
     await expect(page.locator('#dataStartDir')).toBeEnabled();
+  });
+
+  test('should keep lines drawn on a grid sized in Dimensions through an Undo and a save and open', async ({ page }) => {
+    await setupDrawnGrid(page, { draw: false });
+    await dragThrough(page, ['0,0', '0,3', '1,3']);
+    const lines = await drawnLines(page);
+    expect(lines[0]).toHaveLength(8);
+    await page.waitForTimeout(600);
+
+    // Undo a later change: the lines stay
+    await page.locator('#frameRate').selectOption('50');
+    await page.waitForTimeout(600);
+    await page.evaluate(() => undo());
+    await page.waitForTimeout(500);
+    expect(await drawnLines(page)).toEqual(lines);
+
+    // Save and open the project again
+    await page.evaluate(() => applyConfiguration(JSON.parse(JSON.stringify(buildCurrentConfig())), 'Reopened'));
+    await page.waitForTimeout(500);
+    expect(await drawnLines(page)).toEqual(lines);
+    expect(await page.evaluate(() => screens[currentScreenId].data.freeDataMode)).toBe('manual');
   });
 
   test('should show a drawn wall\'s size read-only in Dimensions', async ({ page }) => {

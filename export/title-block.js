@@ -51,7 +51,7 @@ function _tbGetAutoInfo(canvasResX, canvasResY) {
     var s = screens[id];
     if(!s || !s.visible) return;
     var d = s.data || {};
-    if(!(d.panelsWide > 0 && d.panelsHigh > 0)) return;
+    if(!(d.panelsWide > 0 && d.panelsHigh > 0) && !(isFreeScreen(d) && d.freePanels.length > 0)) return;
     var pt = d.panelType || '';
     if(pt) counts[pt] = (counts[pt] || 0) + 1;
   });

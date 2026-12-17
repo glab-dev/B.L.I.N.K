@@ -17,7 +17,9 @@ const PDF_BLOCK_LAYOUTS = [
 // The blocks with screens in them, in tab order, then any screens in no block:
 // [{ id, name, screenIds }]
 function pdfReportBlocks() {
-  const order = screensByBlockAndName(getScreenIdsInOrder()).filter(id => (screens[id].data.panelsWide || 0) > 0 && (screens[id].data.panelsHigh || 0) > 0);
+  const order = screensByBlockAndName(getScreenIdsInOrder()).filter(id => isFreeScreen(screens[id].data)
+    ? screens[id].data.freePanels.length > 0
+    : (screens[id].data.panelsWide || 0) > 0 && (screens[id].data.panelsHigh || 0) > 0);
   return combinedBlocks.map(b => ({ id: b.id, name: b.name, screenIds: order.filter(id => b.selected.has(id)) }))
     .concat({ id: 'none', name: 'Other Screens', screenIds: order.filter(id => !combinedBlockOf(id)) })
     .filter(b => b.screenIds.length);
@@ -387,6 +389,12 @@ function buildBlocksPdf(opts, cache) {
     const screenRows = blocks.flatMap(b => b.screenIds.map(id => {
       const d = screens[id].data, cd = screens[id].calculatedData || {};
       const feet = v => displayLengthUnit === 'ft' ? `${(v * 3.28084).toFixed(1)}'` : `${v.toFixed(2)} m`;
+      if(isFreeScreen(d)) {
+        // A drawn wall's size in its main panel, as Dimensions shows it (it can be 7.5 wide)
+        const w = freeWallTotals(d, getAllPanels(), d.powerType || 'max'), p = getAllPanels()[d.panelType] || {};
+        const inPanels = (m, size) => size ? Math.round(m / size * 100) / 100 : 0;
+        return [screens[id].name, b.name, `${inPanels(w.widthM, p.width_m)}×${inPanels(w.heightM, p.height_m)}`, `${feet(w.widthM)} × ${feet(w.heightM)}`, `${w.resX}×${w.resY}`, cd.activePanels || 0];
+      }
       return [screens[id].name, b.name, `${d.panelsWide}×${d.panelsHigh}`, `${feet(cd.wallWidthM || 0)} × ${feet(cd.wallHeightM || 0)}`, `${cd.resX || 0}×${cd.resY || 0}`, cd.activePanels || 0];
     }));
     const wide = orientation === 'l' ? 2 : 1;

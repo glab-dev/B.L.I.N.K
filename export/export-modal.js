@@ -69,7 +69,7 @@ function _exportCanvasReady() {
   if(!canvas || canvas.width === 0) return false;
   if(typeof screens !== 'object' || !screens) return false;
   return Object.values(screens).some(function(s) {
-    return s && s.data && ((s.data.panelsWide > 0) || (s.data.panelsHigh > 0));
+    return s && s.data && ((s.data.panelsWide > 0) || (s.data.panelsHigh > 0) || (isFreeScreen(s.data) && s.data.freePanels.length > 0));
   });
 }
 

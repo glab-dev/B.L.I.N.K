@@ -294,11 +294,12 @@ function buildBlocksPdf(opts, cache) {
   // the others, set bold under a heavier rule
   const simpleTable = (head, rows, widths, opts) => {
     const right = (opts && opts.right) || [], total = opts && opts.total;
+    const size = (opts && opts.fontSize) || 8.5;
     const last = rows.length;
     return {
-      table: { headerRows: 1, widths, body: [head.map((text, i) => ({ text, fontSize: 7, bold: true, color: tc.textMuted, alignment: right.includes(i) ? 'right' : 'left' }))]
-        .concat(rows.map((row, r) => row.map((cell, i) => ({ text: String(cell), fontSize: 8.5, bold: i === 0 || (total && r === last - 1),
-          alignment: right.includes(i) ? 'right' : 'left' })))) },
+      table: { headerRows: 1, widths, body: [head.map((text, i) => ({ text, fontSize: Math.round(size * 0.82 * 10) / 10, bold: true, color: tc.textMuted, alignment: right.includes(i) ? 'right' : 'left', noWrap: right.includes(i) }))]
+        .concat(rows.map((row, r) => row.map((cell, i) => ({ text: String(cell), fontSize: size, bold: i === 0 || (total && r === last - 1),
+          alignment: right.includes(i) ? 'right' : 'left', noWrap: right.includes(i) })))) },
       layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length) ? 0 : (total && i === node.table.body.length - 1) ? 1.2 : 0.4,
                 vLineWidth: () => 0, hLineColor: (i, node) => (total && i === node.table.body.length - 1) ? tc.textPrimary : tc.sectionBorder,
                 paddingLeft: () => 0, paddingRight: (i, node) => i === node.table.widths.length - 1 ? 0 : 10, paddingTop: () => 2.5, paddingBottom: () => 2.5 }
@@ -349,11 +350,14 @@ function buildBlocksPdf(opts, cache) {
         startScreen: ep.mainAt ? screens[ep.mainAt.screenId].name : name, startPanel: formatDataLinePanel(ep.mainAt || ep.main),
         unit: dest.unassigned ? 'No port' : (dest.unit || '—'), port: dest.port || '—',
         endScreen: ep.backupAt ? screens[ep.backupAt.screenId].name : name, endPanel: formatDataLinePanel(ep.backupAt || ep.backup),
-        backupUnit: data.redundancy ? (dest.backupUnit || '—') : '—', backupPort: data.redundancy ? (dest.backupPort || '—') : '—',
+        backupUnit: data.redundancy ? (dest.backupUnit || '—') : '—', backupPort: data.redundancy ? (dest.backupPort || '—') : '—', backup: !!data.redundancy,
         panels: piece ? liveDataRunPanels(piece.run).length : ((screenLineLabels(id).linePanels.get(ep.line) || []).length)
       };
     });
   });
+  // The data lines a set of lines needs: each one, and its backup where its screen runs redundancy,
+  // as the app's Data Lines count them
+  const linesNeeded = lines => lines.length + lines.filter(l => l.backup).length;
   // What a screen weighs, part by part (kg). Only the parts a block uses get a column in its table.
   const WEIGHT_PARTS = [
     { title: 'PANELS',         kg: cd => cd.panelWeightOnlyKg || 0 },
@@ -380,12 +384,14 @@ function buildBlocksPdf(opts, cache) {
 
   // A row of boxed numbers, each with its label under it
   const TILES_H = 54;
-  const tiles = list => ({
+  // (`slots`: the row is padded to that many cards, so every row's cards are the same width)
+  const tiles = (list, slots) => ({
     columnGap: 8, margin: [0, 2, 0, 10],
     columns: list.map(([value, label]) => ({ width: '*', table: { widths: ['*'], body: [[{ margin: [6, 3, 6, 3], stack: [
       { text: String(value), fontSize: 16, bold: true },
       { text: label.toUpperCase(), fontSize: 7, color: tc.textMuted }
     ] }]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#cccccc', vLineColor: () => '#cccccc' } }))
+      .concat(Array.from({ length: Math.max(0, (slots || 0) - list.length) }, () => ({ width: '*', text: '' })))
   });
 
   // A small heading over a table on the block's Tables page
@@ -402,9 +408,9 @@ function buildBlocksPdf(opts, cache) {
     const notes = {
       standard: `${plural(ids.length, 'screen')} · ${plural(countedOn(ids, 'activePanels'), 'panel')}`,
       power: `${plural(power.circuits, 'circuit')} · ${plural(power.socas, 'SOCA')}`,
-      data: plural(lines.length, 'data line'),
+      data: plural(linesNeeded(lines), 'data line'),
       structure: weightLabel(weightOf(ids)),
-      cabling: `${plural(power.socas, 'SOCA')} · ${plural(lines.length, 'data line')}`
+      cabling: `${plural(power.socas, 'SOCA')} · ${plural(linesNeeded(lines), 'data line')}`
     };
 
     // Overview: the block's numbers and its screens, with its gear under them
@@ -414,7 +420,7 @@ function buildBlocksPdf(opts, cache) {
       rows.push(['Total', '', '', '', countedOn(ids, 'activePanels'), weightLabel(weightOf(ids))]);
       overview = pushRows(blockPages, [{ h: TILES_H, node: tiles([
         [ids.length, 'Screens'], [countedOn(ids, 'activePanels').toLocaleString(), 'Panels'], [Math.ceil(displayWeightUnit === 'lbs' ? weightOf(ids) * 2.20462 : weightOf(ids)).toLocaleString(), `Weight (${displayWeightUnit === 'lbs' ? 'lbs' : 'kg'})`],
-        [power.circuits, 'Circuits'], [power.socas, 'SOCAs'], [lines.length, 'Data lines']
+        [power.circuits, 'Circuits'], [power.socas, 'SOCAs'], [linesNeeded(lines), 'Data lines']
       ]) }].concat(tableRows(['SCREEN', 'SIZE', 'DIMENSIONS', 'PIXELS', 'PANELS', 'WEIGHT'], rows,
         ['*', 'auto', 'auto', 'auto', 'auto', 'auto'], { right: [1, 2, 3, 4, 5], total: true })), block.name, 'Overview', '#1a3a2a', notes.standard);
     }
@@ -498,13 +504,6 @@ function buildBlocksPdf(opts, cache) {
     const distro = showDistroTotals(allIds);
     const panels = new Map();
     buildGearListData(allIds).screens.forEach(sd => gearScreenItems(sd).eqItems.forEach(i => panels.set(i.item, (panels.get(i.item) || 0) + i.qty)));
-    // The show's headline numbers are tiles across the top (as on each block's overview); the rest are listed under them
-    const totals = [
-      ['Panels', [...panels].map(([name, n]) => `${n} × ${name}`).join(', ')],
-      [distro.threePhase ? 'Amps per leg' : 'Amps', distro.threePhase
-        ? ['X', 'Y', 'Z'].map(l => `${l} ${distro.legs[l].toFixed(0)} A`).join('  ·  ') + `  (${distro.imbalance.toFixed(0)}% imbalance)` : `${distro.amps.toFixed(0)} A`],
-      ['Processors', showGearSections(allIds).find(s => s.title === 'Processors').items.map(i => `${i.qty} × ${i.item}`).join(', ')]
-    ];
     const screenRows = blocks.flatMap(b => b.screenIds.map(id => [screens[id].name, b.name].concat(screenCells(id))));
     const wide = orientation === 'l' ? 2 : 1;
     const perColumn = Math.floor(pageRoom / TABLE_ROW_H) - 1;
@@ -515,23 +514,29 @@ function buildBlocksPdf(opts, cache) {
       const power = powerOf(b.screenIds), lines = dataLinesOf(b.screenIds);
       const units = [...new Set(lines.flatMap(l => [l.unit, l.backupUnit]))].filter(u => u !== '—');
       return [b.name, b.screenIds.length, countedOn(b.screenIds, 'activePanels'), weightLabel(weightOf(b.screenIds)), power.circuits, power.socas,
-              lines.length, units.join(', ') || '—', offset + firstPageOf.get(b.id) + 1];
+              linesNeeded(lines), units.join(', ') || '—', offset + firstPageOf.get(b.id) + 1];
     });
     const sum = col => blockRows.reduce((n, row) => n + row[col], 0);
     const totalRow = ['Total', sum(1), sum(2), weightLabel(weightOf(allIds)), sum(4), sum(5), sum(6), '', ''];
     blockRows.push(totalRow);
     const page = newPage(summaryPages, configName, 'Summary', '#1a3a2a', `${plural(blocks.length, 'block')} · ${plural(allIds.length, 'screen')}`);
+    // The show's numbers as cards: the show (a card per panel type) with its power and service, then
+    // the legs and SOCAs, then the processors with the data lines; a row longer than a page is wide carries on under it
     const weightKg = weightOf(allIds);
-    page.push(tiles([
-      [allIds.length, 'Screens'], [totalRow[2].toLocaleString(), 'Panels'],
-      [Math.ceil(displayWeightUnit === 'lbs' ? weightKg * 2.20462 : weightKg).toLocaleString(), `Weight (${displayWeightUnit === 'lbs' ? 'lbs' : 'kg'})`],
-      [Math.round(distro.watts).toLocaleString(), 'Power (W)'], [distro.service || '—', 'Service'], [totalRow[6], 'Data lines']
-    ]));
-    page.push({ table: { widths: [90, '*'], body: totals.map(([k, v]) => [{ text: k, bold: true, fontSize: 9, color: tc.textMuted }, { text: v, fontSize: 9 }]) },
-                layout: { hLineWidth: () => 0.3, vLineWidth: () => 0, hLineColor: () => tc.sectionBorder, paddingLeft: () => 0, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3 },
-                margin: [0, 2, 0, 14] });
-    page.push(simpleTable(['BLOCK', 'SCREENS', 'PANELS', 'WEIGHT', 'CIRCUITS', 'SOCAS', 'DATA LINES', 'DATA UNITS', 'PAGE'], blockRows,
-      ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', '*', 'auto'], { right: [1, 2, 3, 4, 5, 6, 8], total: true }));
+    const legs = distro.threePhase
+      ? ['X', 'Y', 'Z'].map(l => [`${distro.legs[l].toFixed(0)} A`, `Leg ${l}`]).concat([[`${distro.imbalance.toFixed(0)}%`, 'Imbalance']])
+      : [[`${distro.amps.toFixed(0)} A`, 'Amps']];
+    const cardRows = [
+      [[allIds.length, 'Screens']].concat([...panels].map(([name, n]) => [n.toLocaleString(), name]),
+        [[Math.ceil(displayWeightUnit === 'lbs' ? weightKg * 2.20462 : weightKg).toLocaleString(), `Weight (${displayWeightUnit === 'lbs' ? 'lbs' : 'kg'})`],
+         [Math.round(distro.watts).toLocaleString(), 'Power (W)'], [distro.service || '—', 'Service']]),
+      legs.concat([[totalRow[5], 'SOCAs']]),
+      showGearSections(allIds).find(s => s.title === 'Processors').items.map(i => [i.qty, i.item]).concat([[totalRow[6], 'Data lines']])
+    ];
+    const slots = orientation === 'l' ? 6 : 4;
+    cardRows.forEach(list => { for(let i = 0; i < list.length; i += slots) page.push(tiles(list.slice(i, i + slots), slots)); });
+    page.push(Object.assign(simpleTable(['BLOCK', 'SCREENS', 'PANELS', 'WEIGHT', 'CIRCUITS', 'SOCAS', 'DATA LINES', 'DATA UNITS', 'PAGE'], blockRows,
+      ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', '*', 'auto'], { right: [1, 2, 3, 4, 5, 6, 8], total: true, fontSize: orientation === 'l' ? 11 : 9.5 }), { margin: [0, 6, 0, 0] }));
 
     for(let i = 0; i < screenPageCount; i++) {
       const list = newPage(summaryPages, configName, 'Screens', '#1a3a2a', plural(allIds.length, 'screen'));

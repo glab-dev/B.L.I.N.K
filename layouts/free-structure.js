@@ -570,7 +570,7 @@ function renderFreeStructureLayout() {
   const top = st.position === 'top' ? band : 0;
   canvas.width = Math.round(b.maxX * cellPx);
   canvas.height = Math.round(b.maxY * cellPx) + band;
-  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode) ? '#ffffff' : '#1a1a1a';
+  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode)) ? '#ffffff' : '#1a1a1a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   drawFreeStructure(ctx, data, allPanels, st, {
     ox: 0, oy: top, cellPx, bumperH, gap: 0, weights: true, fourWayH, fourWayGap, groundSupport: true,

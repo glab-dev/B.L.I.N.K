@@ -985,7 +985,7 @@ function renderFreeStandardLayout() {
   const toX = gx => Math.round((gx - gx0) * cellPx);
   const toY = gy => Math.round((gy - gy0) * cellPx);
 
-  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode) ? '#ffffff' : '#1a1a1a';
+  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode)) ? '#ffffff' : '#1a1a1a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   if(showGrid && cellPx >= 8) {

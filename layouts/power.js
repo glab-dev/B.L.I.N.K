@@ -490,9 +490,10 @@ function renderPowerLayout(params) {
 
       // Check if panel is deleted
       if(deletedPanels.has(panelKey)) {
-        ctx.fillStyle = (ecoPrintMode || greyscalePrintMode) ? '#ffffff' : '#1a1a1a';
+        // Dead panels print white, in eco and greyscale and in PDFs
+        ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || _pdfMode) ? '#ffffff' : '#1a1a1a';
         ctx.fillRect(x, y, panelWidth, currentPanelHeight);
-        ctx.strokeStyle = (ecoPrintMode || greyscalePrintMode) ? '#cccccc' : '#333333';
+        ctx.strokeStyle = (ecoPrintMode || greyscalePrintMode || _pdfMode) ? '#cccccc' : '#333333';
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 3]);
         ctx.strokeRect(x, y, panelWidth, currentPanelHeight);

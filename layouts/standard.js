@@ -22,9 +22,9 @@ function renderStandardLayout(params) {
 
       // Skip deleted panels
       if(deletedPanels.has(panelKey)) {
-        ctx.fillStyle = (ecoPrintMode || greyscalePrintMode) ? '#ffffff' : '#1a1a1a'; // White for eco print, dark otherwise
+        ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode)) ? '#ffffff' : '#1a1a1a'; // White in print and PDFs, dark otherwise
         ctx.fillRect(x, y, panelWidth, currentPanelHeight);
-        ctx.strokeStyle = (ecoPrintMode || greyscalePrintMode) ? '#cccccc' : '#333333';
+        ctx.strokeStyle = (ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode)) ? '#cccccc' : '#333333';
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 3]);
         ctx.strokeRect(x, y, panelWidth, currentPanelHeight);

@@ -189,7 +189,7 @@ function generateStructureLayout(){
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   // Fill entire canvas with dark background (same as deleted panels)
-  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode) ? '#ffffff' : '#1a1a1a';
+  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode)) ? '#ffffff' : '#1a1a1a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const _pdfFont = typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode;

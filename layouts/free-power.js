@@ -338,7 +338,7 @@ function renderFreePowerLayout() {
   canvas.height = Math.round(b.maxY * cellPx);
   freeLayerView.powerCanvas = {cellPx, cols: b.maxX, mirror: false};
 
-  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode) ? '#ffffff' : '#1a1a1a';
+  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode)) ? '#ffffff' : '#1a1a1a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const cd = screens[currentScreenId].calculatedData;

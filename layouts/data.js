@@ -567,7 +567,7 @@ function drawDataOverlay(ctx, o) {
   // Panels on no hand-drawn line yet: the wall's outline, as a drawn screen shows them
   const _undrawn = (o.undrawnPanels instanceof Set) ? o.undrawnPanels : null;
   const _print = (typeof ecoPrintMode !== 'undefined' && ecoPrintMode) || (typeof greyscalePrintMode !== 'undefined' && greyscalePrintMode) ||
-    (typeof pdfWhiteBgMode !== 'undefined' && pdfWhiteBgMode);
+    (typeof pdfWhiteBgMode !== 'undefined' && pdfWhiteBgMode) || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode);
 
   // Draw all panels first (including deleted)
   for(let c=0;c<pw;c++){
@@ -821,7 +821,7 @@ function renderDataLayout(params) {
     panelFontSize: fontSize,
     arrowLineWidth: 3,
     arrowHeadSize: 12,
-    lightDeletedPanels: (ecoPrintMode || greyscalePrintMode),
+    lightDeletedPanels: (ecoPrintMode || greyscalePrintMode || _isPdf),
     undrawnPanels: dataPaths ? drawnDataPathUndrawn(pw, ph, deletedPanels, dataPaths) : null,
     joinAll: !!dataPaths
   });

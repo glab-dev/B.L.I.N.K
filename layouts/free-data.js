@@ -278,7 +278,7 @@ function drawFreeDataPanels(ctx, data, allPanels, o) {
   const print = ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode;
   if(o.holes) freeHoleRects(data, allPanels).forEach(h => {
     const r = rect(h.gx, h.gy, h);
-    const light = ecoPrintMode || greyscalePrintMode;
+    const light = ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode);
     ctx.fillStyle = light ? '#ffffff' : '#1a1a1a';
     ctx.fillRect(r.x, r.y, r.w, r.h);
     ctx.strokeStyle = light ? '#cccccc' : '#333333';
@@ -398,7 +398,7 @@ function renderFreeDataLayout() {
   const rearView = (typeof dataRearViewEnabled !== 'undefined') && dataRearViewEnabled;
   freeLayerView.dataCanvas = {cellPx, cols: b.maxX, mirror: rearView};
 
-  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode) ? '#ffffff' : '#1a1a1a';
+  ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || (typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode)) ? '#ffffff' : '#1a1a1a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const flip = (typeof dataFlipEnabled !== 'undefined') && dataFlipEnabled;

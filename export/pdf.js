@@ -151,7 +151,9 @@ function buildGearListText(gearData) {
       text += ' - Processor: See ' + eq.referencesScreenName + nl;
     }
     text += ' - Panels:' + nl;
-    text += '     ' + eq.activeFullPanels + ' x ' + eq.panelBrand + ' ' + eq.panelName + nl;
+    // A drawn wall lists each of its panel types (panelLines), as the Gear tab does
+    if(eq.panelLines) eq.panelLines.forEach(function(line) { text += '     ' + line.count + ' x ' + line.brand + ' ' + line.name + nl; });
+    else text += '     ' + eq.activeFullPanels + ' x ' + eq.panelBrand + ' ' + eq.panelName + nl;
     if(eq.activeHalfPanels > 0) text += '     ' + eq.activeHalfPanels + ' x ' + eq.panelBrand + ' ' + eq.halfPanelName + nl;
     (eq.extraPanelLines || []).forEach(function(line) { text += '     ' + line.count + ' x ' + eq.panelBrand + ' ' + line.name + nl; });
 
@@ -337,7 +339,9 @@ function sendGearListToJared(includeRP) {
       text += ` - Processor: See ${eq.referencesScreenName}${nl}`;
     }
     text += ` - Panels:${nl}`;
-    text += `     ${eq.activeFullPanels} x ${eq.panelBrand} ${eq.panelName}${nl}`;
+    // A drawn wall lists each of its panel types (panelLines), as the Gear tab does
+    if(eq.panelLines) eq.panelLines.forEach(line => { text += `     ${line.count} x ${line.brand} ${line.name}${nl}`; });
+    else text += `     ${eq.activeFullPanels} x ${eq.panelBrand} ${eq.panelName}${nl}`;
     if(eq.activeHalfPanels > 0) text += `     ${eq.activeHalfPanels} x ${eq.panelBrand} ${eq.halfPanelName}${nl}`;
     (eq.extraPanelLines || []).forEach(line => { text += `     ${line.count} x ${eq.panelBrand} ${line.name}${nl}`; });
 
@@ -584,6 +588,7 @@ function buildGearInventoryContent(gearData) {
     var halfPt = halfPanelTypeOf(pt) || 'CB5_MKII_HALF';
     if(eq.activeHalfPanels > 0) addToGroup(equipGroup, gc('panel.' + halfPt, halfPt === 'CB5_MKII_HALF' ? 'ROE CB5 MKII 600 x 600 Panel' : eq.panelBrand + ' ' + eq.halfPanelName), eq.activeHalfPanels);
     (eq.extraPanelLines || []).forEach(function(line) { addToGroup(equipGroup, gc('panel.' + line.panelType, eq.panelBrand + ' ' + line.name), line.count); });
+    (eq.panelLines || []).forEach(function(line) { addToGroup(equipGroup, gc('panel.' + line.panelType, line.brand + ' ' + line.name), line.count); });
     if(equipGroup.size > 0) categories.push(equipGroup);
 
     // Rigging
@@ -1385,6 +1390,7 @@ function gearScreenItems(sd) {
   if (eq.activeFullPanels > 0) eqItems.push({ qty: eq.activeFullPanels, item: ((eq.panelBrand || '') + ' ' + (eq.panelName || '')).trim() });
   if (eq.activeHalfPanels > 0) eqItems.push({ qty: eq.activeHalfPanels, item: ((eq.panelBrand || '') + ' ' + (eq.halfPanelName || '')).trim() });
   (eq.extraPanelLines || []).forEach(line => eqItems.push({ qty: line.count, item: ((eq.panelBrand || '') + ' ' + line.name).trim() }));
+  (eq.panelLines || []).forEach(line => eqItems.push({ qty: line.count, item: ((line.brand || '') + ' ' + line.name).trim() }));
 
   const rigItems = [];
   if (rig.hasRigging) {
@@ -2438,6 +2444,7 @@ function pdfBuildGearRows(sd) {
     addRow(eq.activeFullPanels, `${eq.panelBrand} ${eq.panelName}`);
     if (eq.activeHalfPanels > 0) addRow(eq.activeHalfPanels, `${eq.panelBrand} ${eq.halfPanelName}`);
     (eq.extraPanelLines || []).forEach(line => addRow(line.count, `${eq.panelBrand} ${line.name}`));
+    (eq.panelLines || []).forEach(line => addRow(line.count, `${line.brand} ${line.name}`));
   }
 
   if (rig && rig.hasRigging) {

@@ -596,11 +596,6 @@ function updateFreeDrawRow() {
     const btn = document.getElementById(id);
     if(btn) { btn.classList.toggle('active', active); btn.setAttribute('aria-checked', String(active)); }
   });
-  const delBtn = document.getElementById('freeDrawDeleteBtn');
-  if(delBtn) {
-    delBtn.disabled = freeSelected.size === 0;
-    delBtn.parentNode.style.display = drawBuild ? '' : 'none';
-  }
   const selectRow = document.getElementById('standardSelectModeRow');
   if(selectRow) {
     const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);

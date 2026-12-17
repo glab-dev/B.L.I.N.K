@@ -727,7 +727,8 @@ test.describe('Combined View @comprehensive @desktop', () => {
 
   test('should set the processor for all screens, or per screen from the list', async ({ page }) => {
     const all = page.locator('#combinedDataProcessorAll');
-    const rows = page.locator('#combinedDataProcessorList .cdp-row select');
+    // Each row's processor type (its Processor # dropdown is .cdp-unit)
+    const rows = page.locator('#combinedDataProcessorList .cdp-row select:not(.cdp-unit)');
     const processors = () => page.evaluate(() => (window as any).eval('[...combinedSelectedScreens].map(id => screens[id].data.processor)'));
     await openCombinedTab(page, 'data');
 

@@ -1,5 +1,5 @@
 {
-  "version": "2.11.313",
-  "updated": "2026-12-15",
-  "changelog": "Add wide-desktop sidebar layouts, tidy Combined view and draw layout labels as tags"
+  "version": "2.11.314",
+  "updated": "2026-12-17",
+  "changelog": "Add block overview pages, a combined tables page and a weights table to the block PDF"
 }

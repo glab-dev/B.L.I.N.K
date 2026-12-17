@@ -452,7 +452,8 @@ function freeDataPathCentre(geo, key) {
   return {x: r.x + r.w / 2, y: r.y + r.h / 2};
 }
 
-// The panels touching a panel's sides
+// The panels touching a panel's sides, and a panel touching only its corner where a hole
+// sits beside that corner (the line steps across the hole to it, as a cable would)
 function freeDataPathNeighbours(geo, key) {
   const a = geo.rects.get(key);
   const out = new Set();
@@ -464,6 +465,11 @@ function freeDataPathNeighbours(geo, key) {
     out.add(geo.occ.get(`${x},${a.y - 1}`));
     out.add(geo.occ.get(`${x},${a.y + a.h}`));
   }
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => {
+    const cx = dx < 0 ? a.x - 1 : a.x + a.w, cy = dy < 0 ? a.y - 1 : a.y + a.h;
+    const corner = geo.occ.get(`${cx},${cy}`);
+    if(corner && (!geo.occ.get(`${cx},${cy - dy}`) || !geo.occ.get(`${cx - dx},${cy}`))) out.add(corner);
+  });
   out.delete(undefined);
   out.delete(key);
   return out;

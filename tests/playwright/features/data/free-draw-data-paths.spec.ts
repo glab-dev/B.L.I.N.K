@@ -96,6 +96,28 @@ test.describe('Free-draw data lines @desktop', () => {
     ]);
   });
 
+  test('should step across a hole to a panel touching the end only at its corner when dragging', async ({ page }) => {
+    await setupDrawnGrid(page, { holes: ['0,1'] });
+
+    // Straight to the corner panel past the hole, then up
+    await dragThrough(page, ['0,0', '1,1', '1,0']);
+
+    expect(await drawnLines(page)).toEqual([['0,0', '1,1', '1,0']]);
+  });
+
+  test('should carry the line on to a panel touching its end at a corner by a hole when clicking', async ({ page }) => {
+    await setupDrawnGrid(page, { holes: ['0,1'] });
+
+    for (const k of ['0,0', '1,1', '1,0']) {
+      const p = await panelCentre(page, k);
+      await page.mouse.click(p.x, p.y);
+      await page.waitForTimeout(200);
+    }
+
+    expect(await drawnLines(page)).toEqual([['0,0', '1,1', '1,0']]);
+    expect(await page.evaluate(() => freeDataPathPort)).toEqual({ proc: 1, box: 1, port: 1 });
+  });
+
   test('should stop at the line limit and start the next free port on a new drag', async ({ page }) => {
     await setupDrawnGrid(page, { max: 5 });
 

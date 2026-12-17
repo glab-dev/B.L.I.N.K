@@ -54,8 +54,8 @@ function openPrintPreview() {
   setPdfPageSize('a4');
   document.getElementById('ppTables').checked = true;
   // A show in blocks starts by block
-  const severalBlocks = !isSimple && pdfStartsByBlock();
-  document.getElementById('ppReportBySection').style.display = severalBlocks ? '' : 'none';
+  const inBlocks = !isSimple && pdfStartsByBlock();
+  document.getElementById('ppReportBySection').style.display = inBlocks ? '' : 'none';
 
   // Show/hide combined section based on screen count
   const combinedSection = document.getElementById('ppCombinedSection');
@@ -65,7 +65,7 @@ function openPrintPreview() {
   }
   const combinedCb = document.getElementById('ppCombined');
   if (combinedCb) combinedCb.checked = false;
-  setPdfReportBy(severalBlocks ? 'block' : 'screen');
+  setPdfReportBy(inBlocks ? 'block' : 'screen');
 
   // Sync logo UI with current projectLogo state
   const logoData = (typeof projectLogo !== 'undefined') ? projectLogo : null;
@@ -145,9 +145,9 @@ function setPdfPageSize(format) {
   updatePageDimensions();
 }
 
-// Does this project's report start by block?
+// Does this project's report start by block? It does once any block has screens in it
 function pdfStartsByBlock() {
-  return combinedBlocks.filter(b => b.selected.size).length > 1;
+  return combinedBlocks.some(b => b.selected.size);
 }
 
 // Pages by block are drawings of several screens, so they start landscape

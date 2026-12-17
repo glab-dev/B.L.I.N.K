@@ -29,7 +29,7 @@ test.describe('PDF report by block', () => {
     return { planned, pages };
   })()`);
 
-  test('starts by block with several blocks and by screen with one', async ({ page, isMobile }) => {
+  test('starts by block once a block has screens, and by screen when none has', async ({ page, isMobile }) => {
     test.skip(!!isMobile, 'phones export without the preview');
     await setup(page, 2);
     await evalIn(page, 'openPrintPreview()');
@@ -40,7 +40,12 @@ test.describe('PDF report by block', () => {
     await page.locator('#ppByScreen').click();
     await expect(page.locator('#ppTablesRow')).toBeHidden();
     await expect(page.locator('#ppOrientPortrait')).toHaveClass(/active/);
+    // One block with screens in it still starts by block
     await evalIn(page, `closePrintPreview(); deleteCombinedBlock('block_2'); openPrintPreview()`);
+    await expect(page.locator('#ppReportBySection')).toBeVisible();
+    expect(await evalIn(page, 'pdfReportBy')).toBe('block');
+    // With no screen in any block it starts by screen
+    await evalIn(page, `closePrintPreview(); combinedBlocks.forEach(b => b.selected.clear()); openPrintPreview()`);
     await expect(page.locator('#ppReportBySection')).toBeHidden();
     expect(await evalIn(page, 'pdfReportBy')).toBe('screen');
   });

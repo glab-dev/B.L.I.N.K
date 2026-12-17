@@ -1168,6 +1168,24 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
   var pxToCanvas = scale / ftToPx;
   var toX = function(px) { return wallLeftX + (px - bbL) * pxToCanvas; };
   var toY = function(py) { return wallTopY + (py - bbT) * pxToCanvas; };
+  // A screen's name (its baseline), placed as on the power and data layouts (combinedNameY). The
+  // screens sit where they really are here, so when that spot is on another screen's live panels
+  // the name goes just inside its own screen instead, on its background.
+  var ccNameY = function(sp, labelW, labelH) {
+    var left = toX(sp.x), top = toY(sp.y), w = sp.width * pxToCanvas, h = sp.height * pxToCanvas;
+    var y = combinedNameY(sp.data, top, h, 14);
+    var cx = left + w / 2;
+    var onOther = screenPos.some(function(o) {
+      if (o === sp) return false;
+      var oL = toX(o.x), oT = toY(o.y), oW = o.width * pxToCanvas, oH = o.height * pxToCanvas;
+      return [cx - labelW / 2, cx, cx + labelW / 2].some(function(px) {
+        return [y - labelH, y - labelH / 2, y].some(function(py) {
+          return combinedLiveAtShare(o.data, (px - oL) / oW, (py - oT) / oH);
+        });
+      });
+    });
+    return onOther ? top + combinedNameDropShare(sp.data) * h + labelH + 2 : y;
+  };
 
   // ---- Per-screen geometry: each screen drops its own cables ----
   // Cables come down the back or the side of the screen they serve and only converge on
@@ -1315,7 +1333,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
     ctx.fillStyle = ccNameColor || screenColor;
     ctx.font = 'bold ' + (isPdf ? (isSmall ? '15' : '17') : (isSmall ? '9' : '11')) + 'px Arial';
     ctx.textAlign = 'center';
-    ctx.fillText(sp.screen.name || sp.screenId, screenLeft + screenW / 2, screenTop - 14);
+    ctx.fillText(sp.screen.name || sp.screenId, screenLeft + screenW / 2, ccNameY(sp, ctx.measureText(sp.screen.name || sp.screenId).width + 6, isSmall ? 15 : 17));
   });
 
   // ---- Equipment on Floor (ONE set for unified wall) ----
@@ -1989,7 +2007,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
     var labelW = ctx.measureText(labelText).width + 6;
     var labelH = isSmall ? 15 : 17;
     var labelX = screenLeft + screenW / 2;
-    var labelY = screenTop - 14;
+    var labelY = ccNameY(sp, labelW, labelH);
     ctx.fillStyle = CC_BG_COLOR;
     ctx.fillRect(labelX - labelW / 2, labelY - labelH, labelW, labelH + 2);
     ctx.fillStyle = ccNameColor || screenColor;

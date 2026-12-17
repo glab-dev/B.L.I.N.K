@@ -109,7 +109,7 @@ function drawFreeCombinedPower(ctx, screen, screenId, data, sx, sy, unitPx, grou
       holeBlocked
     });
   }
-  drawFreeCombinedName(ctx, screen, sx + data.freeCols * cellPx / 2, sy - 10);
+  drawFreeCombinedName(ctx, screen, sx + data.freeCols * cellPx / 2, combinedNameY(data, sy, data.freeRows * cellPx, 10));
 }
 
 // Data canvas: lines coloured by port with the screen's own view settings, the units they
@@ -119,7 +119,7 @@ function drawFreeCombinedData(ctx, screen, screenId, data, sx, sy, unitPx, holeB
   const cellPx = unitPx * data.freeUnitScale;
   const built = freeScreenDataGroups(data, allPanels);
   if(!built) {
-    drawFreeCombinedName(ctx, screen, sx + data.freeCols * cellPx / 2, sy - 10);
+    drawFreeCombinedName(ctx, screen, sx + data.freeCols * cellPx / 2, combinedNameY(data, sy, data.freeRows * cellPx, 10));
     return [];
   }
   const flip = !!data.dataFlip;
@@ -178,7 +178,7 @@ function drawFreeCombinedData(ctx, screen, screenId, data, sx, sy, unitPx, holeB
     offsetX: sx, offsetY: sy, panelWidth: cellPx, unitWidth: unitPx,
     rowGeo: cb5RowGeometry(data.freeRows, {top: 0, bottom: 0}, cellPx, cellPx), fontSize: numberFontSize
   });
-  drawFreeCombinedName(ctx, screen, sx + data.freeCols * cellPx / 2, sy - 10);
+  drawFreeCombinedName(ctx, screen, sx + data.freeCols * cellPx / 2, combinedNameY(data, sy, data.freeRows * cellPx, 10));
   return endpoints;
 }
 

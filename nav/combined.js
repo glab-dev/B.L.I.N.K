@@ -2933,6 +2933,49 @@ function drawCombinedJoin(ctx, path, panelSize) {
   ctx.restore();
 }
 
+// A screen's rows and columns as shares of its height and width, and whether its cell is live
+function combinedScreenCells(data) {
+  const free = !!data.freeCellPanel;
+  const type = data.panelType || 'CB5_MKII';
+  const rows = free ? cb5RowGeometry(data.freeRows, {top: 0, bottom: 0}, 1, 1)
+    : cb5RowGeometry(data.panelsHigh || 0, getCB5HalfRows(data, type), getPanelHeightRatio(type), halfRowHeightRatio(type));
+  const cols = free ? null : combinedColGeometry(data, 1);
+  return {
+    rows,
+    colAt: share => free ? Math.floor(share * data.freeCols) : cols.colAt(share * cols.width),
+    rowAt: share => rows.rowAt(share * rows.height),
+    live: (c, r) => c >= 0 && r >= 0 && !isCombinedPanelDeleted(data, `${c},${r}`)
+  };
+}
+
+// How far down a screen its panels start under its name (in its middle column), as a share of
+// its height: 0 for most, more when that column's top panels are dead, as on a U turned over
+function combinedNameDropShare(data) {
+  const cells = combinedScreenCells(data);
+  const c = cells.colAt(0.5);
+  if(c < 0 || !cells.rows.height) return 0;
+  for(let r = 0; r < cells.rows.rows; r++) {
+    if(cells.live(c, r)) return cells.rows.y(r) / cells.rows.height;
+  }
+  return 0;
+}
+
+// Where a screen's name goes (its baseline): `lift` above the screen, or when the top of its
+// middle is dead, in the middle of that dead stretch, near its panels and clear of the tags
+// drawn on their edge
+function combinedNameY(data, top, height, lift) {
+  const drop = combinedNameDropShare(data) * height;
+  return drop > 0 ? top + drop / 2 + 5 : top - lift;
+}
+
+// Whether a point (shares of a screen's width and height, from its top left) is on one of its
+// live panels
+function combinedLiveAtShare(data, fx, fy) {
+  if(fx < 0 || fx >= 1 || fy < 0 || fy >= 1) return false;
+  const cells = combinedScreenCells(data);
+  return cells.live(cells.colAt(fx), cells.rowAt(fy));
+}
+
 // How far above its screen a name sits: in the middle of the gap when a join comes in at the top,
 // clear of the arrows. joined: Map<screenId, that distance>, from the joins that were drawn.
 function combinedNameLift(joined, screenId) {
@@ -2958,7 +3001,7 @@ function redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joine
   ctx.fillStyle = print ? '#000' : '#fff';
   screenDimensions.forEach(dim => {
     const origin = combinedScreenOrigin(dim, panelSize, topPadding);
-    const y = origin.y - combinedNameLift(joined, dim.screenId);
+    const y = combinedNameY(dim.data, origin.y, combinedRowGeometry(dim.data, panelSize).totalH, combinedNameLift(joined, dim.screenId));
     ctx.strokeText(dim.screen.name, origin.x + dim.width / 2, y);
     ctx.fillText(dim.screen.name, origin.x + dim.width / 2, y);
   });
@@ -3267,7 +3310,7 @@ function renderCombinedPowerLayout(screenDimensions, canvasWidth, canvasHeight, 
     ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode) ? '#000' : '#fff';
     ctx.font = 'bold 14px Arial';
     ctx.textAlign = 'center';
-    ctx.fillText(screen.name, screenX + screenColGeo.width / 2, screenY - combinedNameLift(joinedScreens, screenId));
+    ctx.fillText(screen.name, screenX + screenColGeo.width / 2, combinedNameY(data, screenY, screenRowGeo.height, combinedNameLift(joinedScreens, screenId)));
   });
 
   redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joinedScreens);
@@ -3842,7 +3885,7 @@ function renderCombinedDataLayout(screenDimensions, canvasWidth, canvasHeight, p
     ctx.fillStyle = (ecoPrintMode || greyscalePrintMode || pdfWhiteBgMode) ? '#000' : '#fff';
     ctx.font = 'bold 14px Arial';
     ctx.textAlign = 'center';
-    ctx.fillText(screen.name, screenX + screenColGeo.width / 2, screenY - combinedNameLift(joinedScreens, screenId));
+    ctx.fillText(screen.name, screenX + screenColGeo.width / 2, combinedNameY(data, screenY, screenRowGeo.height, combinedNameLift(joinedScreens, screenId)));
   });
 
   redrawCombinedNames(ctx, screenDimensions, panelSize, topPadding, joinedScreens);

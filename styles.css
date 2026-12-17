@@ -2621,10 +2621,13 @@ input[type="number"].canvas-size-prefilled,
   min-width: 0;
   height: 26px;
   min-height: 26px;
-  padding: 2px 6px;
+  /* Room on the right for the global select's dropdown arrow, which shows through
+     because only the colour is set here */
+  padding: 2px 22px 2px 6px;
   font-family: 'Roboto Condensed', sans-serif;
   font-size: 12px;
-  background: #2a2a2a;
+  background-color: #2a2a2a;
+  background-position: right 6px center;
   color: #fff;
   border: 2px solid #000;
   border-radius: 0;

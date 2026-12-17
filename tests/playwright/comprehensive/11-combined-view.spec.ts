@@ -751,6 +751,47 @@ test.describe('Combined View @comprehensive @desktop', () => {
     expect(await processors()).toEqual(['Brompton_S8', 'Brompton_S8']);
   });
 
+  test('should show the processor # each screen landed on until one is picked', async ({ page }) => {
+    const units = page.locator('#combinedDataProcessorList .cdp-unit');
+    const picked = () => page.evaluate(() => (window as any).eval('[...combinedSelectedScreens].map(id => screens[id].data.processorUnit || 0)'));
+    await openCombinedTab(page, 'data');
+    await page.locator('#combinedDataPerScreenBtn').click();
+
+    // Nothing picked: both read #1, where their lines landed
+    await expect(units).toHaveCount(2);
+    await expect(units.nth(0)).toHaveValue('1');
+    await expect(units.nth(1)).toHaveValue('1');
+    expect(await picked()).toEqual([0, 0]);
+
+    await units.nth(1).selectOption('2');
+    await expect(units.nth(1)).toHaveValue('2');
+    expect(await picked()).toEqual([0, 2]);
+
+    // Auto lets it go again, and it shows where it lands
+    await units.nth(1).selectOption('0');
+    await expect(units.nth(1)).toHaveValue('1');
+    expect(await picked()).toEqual([0, 0]);
+  });
+
+  test('should move a screen\'s hand-assigned ports with its processor #', async ({ page }) => {
+    const evalIn = (code: string) => page.evaluate(c => (window as any).eval(c), code);
+    // Screen 1's lines assigned by hand to processor 1, box 1, port 3
+    await evalIn(`saveCurrentScreenData(); screens.screen_1.data.customDataDestinations = new Map([['0,0', { proc: 1, box: 1, port: 3 }]]); calculate(); renderCombinedView();`);
+    await openCombinedTab(page, 'data');
+    await page.locator('#combinedDataPerScreenBtn').click();
+    const dest = page.locator('#combinedDataProcessorList .cdp-dest').first();
+    await expect(dest).toContainText('SX40 1');
+
+    await page.locator('#combinedDataProcessorList .cdp-unit').first().selectOption('2');
+    await expect(dest).toContainText('SX40 2');
+    expect(await evalIn(`[...screens.screen_1.data.customDataDestinations.values()]`)).toEqual([{ proc: 2, box: 1, port: 3 }]);
+
+    // Auto lets the port follow the screen again, keeping its box and port
+    await page.locator('#combinedDataProcessorList .cdp-unit').first().selectOption('0');
+    expect(await evalIn(`[...screens.screen_1.data.customDataDestinations.values()]`)).toEqual([{ proc: null, box: 1, port: 3 }]);
+    await expect(dest).toContainText('SX40 1');
+  });
+
   test('should set cable distances for all screens, or per screen from the list', async ({ page }) => {
     const cell = (screen: string, field: string) => page.locator(`#combinedScreenCabling [data-screen="${screen}"][data-field="${field}"]`);
     const stored = (field: string) => page.evaluate(f => (window as any).eval('[...combinedSelectedScreens].map(id => screens[id].data)').map((d: any) => d[f]), field);

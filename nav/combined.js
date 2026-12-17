@@ -3464,6 +3464,12 @@ function setCombinedScreenUnit(screenId, unit) {
   if(!screen || !screen.data) return;
   if(unit >= 1) screen.data.processorUnit = unit;
   else delete screen.data.processorUnit;
+  // Ports assigned by hand on the screen's panels move with it: their box and port stay, their
+  // processor becomes this one (none on Auto, so they follow the screen's own start)
+  const pins = toCombinedDestMap(screen.data.customDataDestinations);
+  pins.forEach((dest, key) => pins.set(key, Object.assign({}, dest, { proc: unit >= 1 ? unit : null })));
+  screen.data.customDataDestinations = pins;
+  syncCombinedOverridesToGlobals(screenId);
   calculate();
 }
 
@@ -3586,7 +3592,11 @@ function renderCombinedProcessorPickers() {
         opt.textContent = '#' + n;
         unitSelect.appendChild(opt);
       }
-      unitSelect.value = String(pin || 0);
+      // With none picked it shows the processor the screen's lines landed on (the lowest when
+      // they span several); Auto stays in the list to let a picked one go again
+      const lineMap = cachedDataPortPlan().perScreen.get(screenId);
+      const landed = lineMap ? Math.min(...[...lineMap.values()].filter(d => d && !d.unassigned && d.proc !== null).map(d => d.proc)) : Infinity;
+      unitSelect.value = String(pin || (Number.isFinite(landed) ? landed : 0));
       unitSelect.addEventListener('change', function() {
         setCombinedScreenUnit(screenId, parseInt(unitSelect.value, 10) || 0);
       });

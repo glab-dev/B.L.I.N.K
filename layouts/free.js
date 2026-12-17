@@ -611,12 +611,17 @@ function updateFreeDrawRow() {
   // A drawn screen's bumpers are placed for it, so the grid's manual bumper tools hide
   const structureEl = document.getElementById('structureContainer');
   if(structureEl) structureEl.classList.toggle('free-structure', isFree);
-  // Select Mode for the drawn Power and Data layouts, one each so every layout is selected
-  // on its own; off whenever it is hidden so a grid screen's canvases stay view-only
+  // Select Mode for the Power and Data layouts, one each; off whenever it is hidden. They
+  // select with the mouse as the Standard layout does (interact/free-select.js on a drawn
+  // wall, interact/standard-canvas.js on a grid), so it shows on touch, and on the Data
+  // layout while its lines are drawn by hand.
+  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   [['powerCanvas', 'freePowerSelectModeRow'], ['dataCanvas', 'freeDataSelectModeRow']].forEach(([canvasId, rowId]) => {
+    const show = freeDrawMode && !!data
+      && (isTouchDevice || (canvasId === 'dataCanvas' && data.freeDataMode === 'manual'));
     const modeRow = document.getElementById(rowId);
-    if(modeRow) modeRow.style.display = on ? '' : 'none';
-    if(!on && freeLayerSelectMode[canvasId]) setFreeSelectMode(canvasId, false);
+    if(modeRow) modeRow.style.display = show ? '' : 'none';
+    if(!show && freeLayerSelectMode[canvasId]) setFreeSelectMode(canvasId, false);
   });
   // Data lines can be drawn by hand on every screen in Complex, whichever way its wall is built
   updateFreeDataPathRow(freeDrawMode && !!data);
@@ -1506,6 +1511,13 @@ function showFreeContextMenu(x, y, kind, sel) {
       saveState();
       keys.forEach(k => resetMaps.forEach(m => m.delete(k)));
       calculate();
+    });
+  }
+  // As on a grid's Power and Data layouts (interact/standard-canvas.js)
+  if(kind !== 'standard' && screenHasPanelOverrides(kind)) {
+    addOption('Reset all modified panels', () => {
+      usedUp();
+      resetAllModifiedPanels(kind);
     });
   }
   if(kind === 'standard') addOption(`Delete ${n} panel(s)`, () => deleteFreeSelected());

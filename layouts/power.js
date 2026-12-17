@@ -329,6 +329,8 @@ function renderPowerLayout(params) {
     rowMarkerW = Math.max(rowMarkerW, Math.ceil(ctx.measureText(`${ph}`).width + markerFont * 0.8));
   }
   const topBandH = bracketBarH + colMarkerH;
+  // Where the Power canvas's panels sit, for selecting them (interact/standard-canvas.js)
+  if (!_pdfMode) gridPowerLayoutView = {pw, ph, rowGeo, colGeo, offsetX: rowMarkerW, offsetY: topBandH};
 
   canvas.height += topBandH;
   canvas.width  += rowMarkerW;
@@ -569,6 +571,8 @@ function renderPowerLayout(params) {
     const rowY = rowGeo.y(r) + topBandH;
     ctx.fillText(`${r+1}`, rowMarkerW / 2, rowY + rowH / 2);
   }
+
+  if (!_pdfMode) drawGridLayerSelection(ctx, 'powerCanvas');
 }
 
 // Renders the 3-phase load-balancing legend below the power canvas. Reads the

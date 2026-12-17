@@ -792,7 +792,7 @@ function renderDataLayout(params) {
   });
   const _isPdf = typeof pdfLayoutCaptureMode !== 'undefined' && pdfLayoutCaptureMode;
   // Where the Data canvas's panels sit, for drawing lines on it by hand
-  gridDataLayoutView = {pw, ph, rowGeo, colGeo, rearView: (typeof dataRearViewEnabled !== 'undefined') && dataRearViewEnabled};
+  gridDataLayoutView = {pw, ph, rowGeo, colGeo, offsetX: 0, offsetY: 0, rearView: (typeof dataRearViewEnabled !== 'undefined') && dataRearViewEnabled};
 
   const _flip = (typeof dataFlipEnabled !== 'undefined') && dataFlipEnabled;
   const dataLineEndpoints = computeDataLineEndpoints(groups, sortedDataLines, _flip, drawnLines);
@@ -828,6 +828,7 @@ function renderDataLayout(params) {
 
   drawSplitPartMarkers(ctx, currentScreenId, { offsetX: 0, offsetY: 0, panelWidth, rowGeo, colGeo, fontSize });
   if(dataPaths && !_isPdf && typeof drawGridDataPathHover === 'function') drawGridDataPathHover(ctx);
+  if(!_isPdf) drawGridLayerSelection(ctx, 'dataCanvas');
 }
 
 // ==================== SPLIT PART MARKERS ====================

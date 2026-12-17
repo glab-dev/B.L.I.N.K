@@ -1,9 +1,10 @@
 // ==================== FREE-DRAW LAYOUT SELECTION ====================
 // Panel selection on the Power and Data layouts of a drawn screen, the way the Combined
-// view does it. Each layout has its own Select Mode toggle and its own selection, so the
-// layouts are edited independently. With Select Mode on: click a panel, drag a box,
-// Shift/Ctrl/⌘ to add, right-click for that layout's options; on touch, tap to select,
-// drag a box, and tap a selected panel for the options. With it off the layout is view-only.
+// view does it. Each layout has its own selection, so the layouts are edited independently.
+// With the mouse, as on the Standard layout: click a panel, drag a box, Shift/Ctrl/⌘ to add,
+// right-click for that layout's options. On touch, with the layout's Select Mode on: tap to
+// select, drag a box, and tap a selected panel for the options. On Manual data the Data
+// layout draws lines, so there it selects only with its Select Mode on.
 
 const freeLayerSel = { powerCanvas: new Set(), dataCanvas: new Set() };
 const freeLayerSelectMode = { powerCanvas: false, dataCanvas: false };
@@ -103,12 +104,18 @@ function setFreeSelectMode(canvasId, on) {
 
 function toggleFreeSelectMode(canvasId) {
   setFreeSelectMode(canvasId, !freeLayerSelectMode[canvasId]);
+  // A grid screen's layouts select into its Standard layout's selection, which leaving
+  // Select Mode drops (interact/standard-canvas.js)
+  if(!isFreeCurrentScreen()) {
+    if(!freeLayerSelectMode[canvasId]) selectedPanels.clear();
+    generateLayout(FREE_LAYER_KIND[canvasId]);
+  }
   freeLayerRedraw(canvasId);
   vibrate(10);
 }
 
 // Listeners on the Power and Data canvases, attached once. They only act on a drawn
-// screen in Draw mode; grid screens keep their canvases view-only.
+// screen in Complex; a grid screen's select through interact/standard-canvas.js.
 function setupFreeLayerInteractivity() {
   if(freeLayerListenersSetup) return;
   freeLayerListenersSetup = true;
@@ -116,7 +123,8 @@ function setupFreeLayerInteractivity() {
   Object.keys(freeLayerSel).forEach(canvasId => {
     const canvas = document.getElementById(canvasId);
     const kind = FREE_LAYER_KIND[canvasId];
-    const active = () => freeDrawMode && isFreeCurrentScreen() && !!freeLayerView[canvasId] && freeLayerSelectMode[canvasId];
+    const active = touch => freeDrawMode && isFreeCurrentScreen() && !!freeLayerView[canvasId]
+      && (touch ? freeLayerSelectMode[canvasId] : (canvasId !== 'dataCanvas' || !freeDataPathDrawing()));
     let touchStart = null;
 
     canvas.addEventListener('mousedown', function(e) {
@@ -144,8 +152,8 @@ function setupFreeLayerInteractivity() {
     });
 
     canvas.addEventListener('touchstart', function(e) {
-      if(!active()) return;
       lastTouchInteraction = Date.now();
+      if(!active(true)) return;
       if(e.touches.length !== 1) { touchStart = null; return; }
       const t = e.touches[0];
       touchStart = {x: t.clientX, y: t.clientY, hit: freeLayerPanelAt(canvasId, t.clientX, t.clientY)};

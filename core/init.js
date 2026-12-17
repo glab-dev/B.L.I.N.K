@@ -26,7 +26,12 @@ document.addEventListener('DOMContentLoaded', function() {
       // Escape to clear selection (skip when editing in an input)
       if(e.key === 'Escape' && !isInputFocused) {
         selectedPanels.clear();
-        if(currentCanvas) generateLayout('standard');
+        if(currentCanvas) {
+          generateLayout('standard');
+          // The Power and Data layouts show the same selection (interact/standard-canvas.js)
+          generateLayout('power');
+          generateLayout('data');
+        }
       }
 
       // Ctrl+Z for Undo (skip when editing in an input — browser handles text undo)
@@ -61,6 +66,9 @@ document.addEventListener('DOMContentLoaded', function() {
         const standardCanvas = document.getElementById('standardCanvas');
         if(standardCanvas && standardCanvas.width > 0) {
           generateLayout('standard');
+          // The Power and Data layouts show the same selection (interact/standard-canvas.js)
+          generateLayout('power');
+          generateLayout('data');
         }
       }
     });

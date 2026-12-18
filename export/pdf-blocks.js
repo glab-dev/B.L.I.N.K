@@ -291,38 +291,36 @@ function buildBlocksPdf(opts, cache) {
   };
 
   // opts.right: the columns that hold numbers, set flush right; opts.total: the last row adds up
-  // the others, set bold on a shaded band under a heavier rule. A row given as { group } is a
-  // heading across the table for the rows under it. opts.superHead: [[text, columns], ...], a
-  // heading row over the column names. The header is shaded and every other row striped, except
-  // in eco print. opts.divider: the column with a rule down its left side.
+  // the others, set bold on a shaded band under a heavier rule. A row marked .sep starts a new
+  // screen, under a heavier rule. opts.superHead: [[text, columns, alignment], ...], a
+  // heading row over the column names (centred unless given). The header is shaded and every other row striped, except
+  // in eco print. opts.divider: the column with a rule down its left side; opts.nameGap: the room
+  // after the first column.
   const fills = !ecoPrintMode;
   const HEAD_BG = '#e9ece9', STRIPE_BG = '#f6f7f5', TOTAL_BG = '#e9ece9';
   const simpleTable = (head, rows, widths, opts) => {
-    const right = (opts && opts.right) || [], total = opts && opts.total, superHead = opts && opts.superHead, divider = opts && opts.divider;
+    const right = (opts && opts.right) || [], total = opts && opts.total, superHead = opts && opts.superHead, divider = opts && opts.divider, nameGap = opts && opts.nameGap;
     const size = (opts && opts.fontSize) || 8.5, headSize = Math.round(size * 0.82 * 10) / 10;
     const last = rows.length;
     const headCell = (text, i) => ({ text, fontSize: headSize, bold: true, color: tc.textMuted, fillColor: fills ? HEAD_BG : undefined,
       alignment: right.includes(i) ? 'right' : 'left', noWrap: right.includes(i) });
-    const top = superHead ? [superHead.flatMap(([text, span]) => [Object.assign(headCell(text, -1), { colSpan: span, alignment: 'center', color: tc.textSecondary })]
+    const top = superHead ? [superHead.flatMap(([text, span, align]) => [Object.assign(headCell(text, -1), { colSpan: span, alignment: align || 'center', color: tc.textSecondary })]
       .concat(Array.from({ length: span - 1 }, () => ({}))))] : [];
-    let stripe = 0;
     const body = rows.map((row, r) => {
-      if(row.group !== undefined) {
-        stripe = 0;
-        return [{ text: row.group, colSpan: head.length, fontSize: size, bold: true, margin: [0, 3, 0, 0] }].concat(Array.from({ length: head.length - 1 }, () => ({})));
-      }
       const isTotal = total && r === last - 1;
-      const fill = !fills ? undefined : isTotal ? TOTAL_BG : (stripe++ % 2 ? STRIPE_BG : undefined);
+      const fill = !fills ? undefined : isTotal ? TOTAL_BG : (r % 2 ? STRIPE_BG : undefined);
       return row.map((cell, i) => ({ text: String(cell), fontSize: size, bold: i === 0 || isTotal, fillColor: fill,
         alignment: right.includes(i) ? 'right' : 'left', noWrap: right.includes(i) }));
     });
     const headerRows = top.length + 1;
+    // The rules above the rows that start a new screen
+    const sepAt = new Set(rows.map((row, r) => row.sep ? headerRows + r : -1));
     return {
       table: { headerRows, widths, body: top.concat([head.map(headCell)], body) },
-      layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i < headerRows) ? 0 : (total && i === node.table.body.length - 1) ? 1.2 : 0.4,
+      layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i < headerRows) ? 0 : (total && i === node.table.body.length - 1) ? 1.2 : sepAt.has(i) ? 0.9 : 0.4,
                 vLineWidth: i => i === divider ? 0.8 : 0, vLineColor: () => tc.textMuted,
-                hLineColor: (i, node) => (total && i === node.table.body.length - 1) ? tc.textPrimary : tc.sectionBorder,
-                paddingLeft: i => (i === 0 && fills) || i === divider ? (i === divider ? 10 : 4) : 0, paddingRight: (i, node) => i === node.table.widths.length - 1 ? (fills ? 4 : 0) : 10,
+                hLineColor: (i, node) => (total && i === node.table.body.length - 1) ? tc.textPrimary : sepAt.has(i) ? tc.textMuted : tc.sectionBorder,
+                paddingLeft: i => (i === 0 && fills) || i === divider ? (i === divider ? 10 : 4) : 0, paddingRight: (i, node) => i === node.table.widths.length - 1 ? (fills ? 4 : 0) : (i === 0 && nameGap ? nameGap : 10),
                 paddingTop: () => 2.5, paddingBottom: () => 2.5 }
     };
   };
@@ -332,20 +330,16 @@ function buildBlocksPdf(opts, cache) {
   // total row on the last. rowH gives a row's height when some rows wrap.
   const tableRows = (head, rows, widths, opts, rowH) => {
     const out = [];
-    const heightOf = rowH || (row => row.group !== undefined ? TABLE_ROW_H + 3 : TABLE_ROW_H);
+    const heightOf = rowH || (() => TABLE_ROW_H);
     const headH = TABLE_ROW_H * (opts && opts.superHead ? 2 : 1);
-    let piece = [], h = headH, group = null;
+    let piece = [], h = headH;
     rows.forEach((row, i) => {
       const rh = heightOf(row, i);
       if(piece.length && h + rh > pageRoom - 30) {
-        // A group heading goes over with its rows, and a group cut in two is headed again
-        const carried = piece[piece.length - 1].group !== undefined ? [piece.pop()]
-          : (group !== null && row.group === undefined ? [{ group: group + ' (continued)' }] : []);
         out.push({ h, node: simpleTable(head, piece, widths, Object.assign({}, opts, { total: false })) });
-        piece = carried;
-        h = headH + carried.reduce((sum, r) => sum + heightOf(r), 0);
+        piece = [];
+        h = headH;
       }
-      if(row.group !== undefined) group = row.group;
       piece.push(row);
       h += rh;
     });
@@ -427,6 +421,82 @@ function buildBlocksPdf(opts, cache) {
   // A small heading over a table on the block's Tables page
   const tableHeading = (title, color) => ({ text: title.toUpperCase(), fontSize: 9, bold: true, color: muted ? '#555555' : color, margin: [0, 8, 0, 4] });
 
+  // ---- The Tables page: sections that fill the room left on a page ----
+  // A section is a table ({ kind: 'table', title, color, head, rows, widths, opts, rowH }), rows of
+  // cards ({ kind: 'cards', title, color, rows: [{ h, node }] }) or two columns side by side
+  // ({ kind: 'pair', left: [sections], right: [sections] }). What doesn't fit on a page carries on
+  // at the top of the next one, a table with its header and its heading marked "continued".
+  const HEADING_H = 22;
+  const rowHeightOf = t => t.rowH || (() => TABLE_ROW_H);
+  // What of a section fits in `room`: { nodes, used, rest } (rest: what is left of it, or null), or
+  // null when nothing does. force: take at least its first row, for a page it can't fit on at all.
+  const takeSection = (sec, room, force) => {
+    const title = sec.title + (sec.cont ? ' (continued)' : '');
+    if(sec.kind === 'pair') {
+      const column = items => {
+        const out = { nodes: [], used: 0, rest: [] };
+        items.forEach((item, i) => {
+          if(out.rest.length) { out.rest.push(item); return; }
+          const r = takeSection(item, room - out.used, force && i === 0);
+          if(!r) { out.rest.push(item); return; }
+          out.nodes.push(...r.nodes);
+          out.used += r.used;
+          if(r.rest) out.rest.push(r.rest);
+        });
+        return out;
+      };
+      const l = column(sec.left), r = column(sec.right);
+      if(!l.nodes.length && !r.nodes.length) return null;
+      // One column carried on alone takes the page's width
+      return { used: Math.max(l.used, r.used),
+               nodes: !l.nodes.length ? r.nodes : !r.nodes.length ? l.nodes
+                 : [{ columnGap: 20, columns: [{ width: 'auto', stack: l.nodes }, { width: '*', stack: r.nodes }] }],
+               rest: (l.rest.length || r.rest.length) ? Object.assign({}, sec, { left: l.rest, right: r.rest }) : null };
+    }
+    if(sec.kind === 'cards') {
+      let used = HEADING_H, n = 0;
+      while(n < sec.rows.length && used + sec.rows[n].h <= room) used += sec.rows[n++].h;
+      if(!n && force) used += sec.rows[n++].h;
+      if(!n) return null;
+      return { used, nodes: [{ stack: [tableHeading(title, sec.color)].concat(sec.rows.slice(0, n).map(row => row.node)) }],
+               rest: n < sec.rows.length ? Object.assign({}, sec, { rows: sec.rows.slice(n), cont: true }) : null };
+    }
+    const heightOf = rowHeightOf(sec);
+    let used = HEADING_H + TABLE_ROW_H * (sec.opts.superHead ? 2 : 1), n = 0;
+    while(n < sec.rows.length && used + heightOf(sec.rows[n]) <= room) used += heightOf(sec.rows[n++]);
+    // A table doesn't start with a row or two at the foot of a page, or leave only a row or two to
+    // the next one: it starts on the next page, or takes fewer rows here
+    const FEW = 3;
+    if(n < sec.rows.length) {
+      if(n < FEW) n = 0;
+      else if(sec.rows.length - n < FEW) while(n > FEW && sec.rows.length - n < FEW) used -= heightOf(sec.rows[--n]);
+      if(!n) used = HEADING_H + TABLE_ROW_H * (sec.opts.superHead ? 2 : 1);
+    }
+    if(!n && force) used += heightOf(sec.rows[n++]);
+    if(!n) return null;
+    const piece = sec.rows.slice(0, n), rest = sec.rows.slice(n);
+    // A screen cut in two is named again on the next page
+    if(rest.length && rest[0].screen && !rest[0][0]) rest[0] = Object.assign(rest[0].slice(), { screen: rest[0].screen }, { 0: rest[0].screen });
+    return { used, nodes: [{ stack: [tableHeading(title, sec.color), simpleTable(sec.head, piece, sec.widths, Object.assign({}, sec.opts, { total: !rest.length && sec.opts.total }))] }],
+             rest: rest.length ? Object.assign({}, sec, { rows: rest, cont: true }) : null };
+  };
+  const pushSections = (pages, sections, name, label, color, note) => {
+    let page = null, left = 0;
+    // A little short of the page: the heights are estimates, and a few points short on each card add up
+    const room = pageRoom - 16;
+    const open = () => { page = newPage(pages, name, label, color, page ? 'Continued' : note); left = room; };
+    const queue = sections.slice();
+    while(queue.length) {
+      if(!page) open();
+      const sec = queue.shift();
+      const r = takeSection(sec, left, left === room);
+      if(!r) { open(); queue.unshift(sec); continue; }
+      page.push(...r.nodes);
+      left -= r.used;
+      if(r.rest) { open(); queue.unshift(r.rest); }
+    }
+  };
+
   // ---- Each block ----
   const blockPages = [];
   const firstPageOf = new Map();
@@ -452,7 +522,8 @@ function buildBlocksPdf(opts, cache) {
         [ids.length, 'Screens'], [countedOn(ids, 'activePanels').toLocaleString(), 'Panels'], [Math.ceil(displayWeightUnit === 'lbs' ? weightOf(ids) * 2.20462 : weightOf(ids)).toLocaleString(), `Weight (${displayWeightUnit === 'lbs' ? 'lbs' : 'kg'})`],
         [power.circuits, 'Circuits'], [power.socas, 'SOCAs'], [linesNeeded(lines), 'Data lines']
       ]) }].concat(tableRows(['SCREEN', 'SIZE', 'DIMENSIONS', 'PIXELS', 'PANELS', 'WEIGHT'], rows,
-        ['*', 'auto', 'auto', 'auto', 'auto', 'auto'], { right: [1, 2, 3, 4, 5], total: true })), block.name, 'Overview', '#1a3a2a', notes.standard);
+        // Only as wide as its contents, the numbers beside the names
+        ['auto', 'auto', 'auto', 'auto', 'auto', 'auto'], { right: [1, 2, 3, 4, 5], total: true, nameGap: 24 })), block.name, 'Overview', '#1a3a2a', notes.standard);
     }
     if(opts.gearList) {
       pushGear(blockPages, blockGearSections(ids), block.name, 'Gear List', notes.standard, overview);
@@ -466,22 +537,24 @@ function buildBlocksPdf(opts, cache) {
       page.push({ image: img.dataUrl, width: Math.floor(img.width * scale), height: Math.floor(img.height * scale), alignment: 'center' });
     });
 
-    // Tables: the block's SOCA loads, data ports and weights, one after another
+    // Tables: the block's SOCA loads, data ports and weights. On a landscape page the data ports sit
+    // on the left with the SOCA and pickup cards beside them, three to a row.
     if(!opts.tables) return;
-    const sections = [];
-    const perRow = pdfCurrentCardsPerRow();
-    if(opts.power) {
-      const color = PDF_BLOCK_LAYOUTS.find(l => l.key === 'power').color;
-      if(!power.breakdown) sections.push({ title: 'SOCA Loads', color, rows: pdfCombinedInfoRows('power', ids, cache, perRow) });
-      else {
-        const rows = [];
-        for(let i = 0; i < power.breakdown.length; i += perRow) {
-          const list = power.breakdown.slice(i, i + perRow);
-          rows.push({ node: buildSocaCards(list, null, perRow), h: estCardHeight(Math.max(...list.map(s => s.circuits.length)) + 1) + 2 + EST_ROW_CHROME });
-        }
-        sections.push({ title: 'SOCA Loads', color, rows });
+    const fullRow = pdfCurrentCardsPerRow();
+    const powerColor = PDF_BLOCK_LAYOUTS.find(l => l.key === 'power').color;
+    const structureColor = PDF_BLOCK_LAYOUTS.find(l => l.key === 'structure').color;
+    const socaCards = perRow => {
+      if(!opts.power) return null;
+      if(!power.breakdown) return { kind: 'cards', title: 'SOCA Loads', color: powerColor, rows: pdfCombinedInfoRows('power', ids, cache, perRow) };
+      const rows = [];
+      for(let i = 0; i < power.breakdown.length; i += perRow) {
+        const list = power.breakdown.slice(i, i + perRow);
+        rows.push({ node: buildSocaCards(list, null, perRow), h: estCardHeight(Math.max(...list.map(s => s.circuits.length)) + 1) + 2 + EST_ROW_CHROME });
       }
-    }
+      return { kind: 'cards', title: 'SOCA Loads', color: powerColor, rows };
+    };
+
+    let dataPorts = null;
     if(opts.data && lines.length) {
       // Lines count across the block when one is drawn through its screens, per screen otherwise.
       // Each screen's lines under its name, in line order. A line drawn on from another screen
@@ -491,20 +564,21 @@ function buildBlocksPdf(opts, cache) {
       const sorted = lines.slice().sort((a, b) => (order.get(a.screenName) - order.get(b.screenName))
         || (parseFloat(a.number) - parseFloat(b.number)) || String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
       const backups = lines.some(l => l.backup);
-      const rows = [];
-      sorted.forEach((l, i) => {
-        if(!i || l.screenName !== sorted[i - 1].screenName) rows.push({ group: l.screenName });
-        // Each port sits beside its unit, the room left over after them
-        rows.push([l.number, at(l.startScreen, l.startPanel, l), l.unit, l.port, '']
-          .concat(backups ? [at(l.endScreen, l.endPanel, l), l.backupUnit, l.backupPort, ''] : [], l.panels));
+      // The screen named on its first line, a heavier rule between screens. Each port sits beside its
+      // unit, a short gap between the main, the backup and the panels; the table only as wide as that.
+      const rows = sorted.map((l, i) => {
+        const first = !i || l.screenName !== sorted[i - 1].screenName;
+        return Object.assign([first ? l.screenName : '', l.number, at(l.startScreen, l.startPanel, l), l.unit, l.port, '']
+          .concat(backups ? [at(l.endScreen, l.endPanel, l), l.backupUnit, l.backupPort, ''] : [], l.panels), { screen: l.screenName, sep: first && i > 0 });
       });
-      sections.push({ title: 'Data Ports', color: PDF_BLOCK_LAYOUTS.find(l => l.key === 'data').color, rows: backups
-        ? tableRows(['LINE', 'PANEL', 'UNIT', 'PORT', '', 'PANEL', 'UNIT', 'PORT', '', 'PANELS'], rows,
-            ['auto', 'auto', 'auto', 'auto', '*', 'auto', 'auto', 'auto', '*', 'auto'], { right: [3, 7, 9], superHead: [['', 1], ['MAIN', 3], ['', 1], ['BACKUP', 3], ['', 1], ['', 1]] })
-        : tableRows(['LINE', 'STARTS AT', 'UNIT', 'PORT', '', 'PANELS'], rows, ['auto', 'auto', 'auto', 'auto', '*', 'auto'], { right: [3, 5] }) });
+      dataPorts = Object.assign({ kind: 'table', title: 'Data Ports', color: PDF_BLOCK_LAYOUTS.find(l => l.key === 'data').color, rows }, backups
+        ? { head: ['SCREEN', 'LINE', 'PANEL', 'UNIT', 'PORT', '', 'PANEL', 'UNIT', 'PORT', '', 'PANELS'], widths: ['auto', 'auto', 'auto', 'auto', 'auto', 24, 'auto', 'auto', 'auto', 24, 'auto'],
+            opts: { right: [4, 8, 10], superHead: [['', 2], ['MAIN', 3], ['', 1], ['BACKUP', 3], ['', 1], ['', 1]] } }
+        : { head: ['SCREEN', 'LINE', 'STARTS AT', 'UNIT', 'PORT', '', 'PANELS'], widths: ['auto', 'auto', 'auto', 'auto', 'auto', 24, 'auto'], opts: { right: [4, 6] } });
     }
+
+    let weights = null, pickupCards = null;
     if(opts.structure) {
-      const color = PDF_BLOCK_LAYOUTS.find(l => l.key === 'structure').color;
       // Each screen's hardware and what it weighs, part by part
       const parts = WEIGHT_PARTS.filter((part, i) => i === 0 || partOf(ids, part) > 0);
       const gear = new Map(buildGearListData(ids).screens.map(sd => [sd.screenId, gearScreenItems(sd)]));
@@ -517,9 +591,11 @@ function buildBlocksPdf(opts, cache) {
       const rows = ids.map(id => [screens[id].name].concat(parts.map(part => weightCell(partOf([id], part))), weightLabel(weightOf([id])), hardware(id) || '—'));
       rows.push(['Total'].concat(parts.map(part => weightCell(partOf(ids, part))), weightLabel(weightOf(ids)), ''));
       const hardwareW = cw - 70 - 62 * (parts.length + 1);
-      sections.push({ title: 'Weights', color, rows: tableRows(['SCREEN'].concat(parts.map(part => part.title), 'TOTAL', 'HARDWARE'), rows,
-        ['auto'].concat(parts.map(() => 'auto'), 'auto', '*'), { right: parts.map((part, i) => i + 1).concat(parts.length + 1), total: true, divider: parts.length + 2 },
-        row => TABLE_ROW_H + 10.5 * (Math.ceil(row[row.length - 1].length * 4.4 / hardwareW) - 1)) });
+      // Headed WEIGHT over the weights and HARDWARE over the hardware, as the data ports are MAIN and BACKUP
+      weights = { kind: 'table', title: 'Weights', color: structureColor, rows, head: ['SCREEN'].concat(parts.map(part => part.title), 'TOTAL', ''),
+        widths: ['auto'].concat(parts.map(() => 'auto'), 'auto', '*'), opts: { right: parts.map((part, i) => i + 1).concat(parts.length + 1), total: true, divider: parts.length + 2,
+          superHead: [['', 1], ['WEIGHT', parts.length + 1], ['HARDWARE', 1, 'left']] },
+        rowH: row => TABLE_ROW_H + 10.5 * (Math.ceil(row[row.length - 1].length * 4.4 / hardwareW) - 1) };
 
       // Each bumper's load, for the riggers: a card per screen, as the SOCA loads are
       const pickups = ids.map(id => {
@@ -536,21 +612,27 @@ function buildBlocksPdf(opts, cache) {
         const card = p => ({ margin: [6, 6, 6, 6], stack: [
           { text: p.name, fontSize: 9, bold: true, decoration: 'underline', margin: [0, 0, 0, 4] }]
           .concat(p.loads.map(([bumper, load]) => ({ text: [{ text: bumper, bold: true }, { text: '   ' + load, color: tc.textSecondary }], fontSize: 8, lineHeight: 1.3 }))) });
-        const cardRows = [];
-        for(let i = 0; i < pickups.length; i += perRow) {
-          const list = pickups.slice(i, i + perRow);
-          cardRows.push({ h: estCardHeight(Math.max(...list.map(p => p.loads.length))) + EST_ROW_CHROME, node: {
-            columnGap: 12, margin: [0, 6, 0, 4],
-            columns: Array.from({ length: perRow }, (_, k) => list[k] ? { width: '*', table: { widths: ['*'], body: [[{ stack: [card(list[k])], fillColor: tc.summaryBg }]] },
-              layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => tc.sectionBorder, vLineColor: () => tc.sectionBorder,
-                        paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } } : { width: '*', text: '' }) } });
-        }
-        sections.push({ title: 'Pickup Weights', color, rows: cardRows });
+        pickupCards = perRow => {
+          const cardRows = [];
+          for(let i = 0; i < pickups.length; i += perRow) {
+            const list = pickups.slice(i, i + perRow);
+            cardRows.push({ h: estCardHeight(Math.max(...list.map(p => p.loads.length))) + EST_ROW_CHROME, node: {
+              columnGap: 12, margin: [0, 6, 0, 4],
+              columns: Array.from({ length: perRow }, (_, k) => list[k] ? { width: '*', table: { widths: ['*'], body: [[{ stack: [card(list[k])], fillColor: tc.summaryBg }]] },
+                layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => tc.sectionBorder, vLineColor: () => tc.sectionBorder,
+                          paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } } : { width: '*', text: '' }) } });
+          }
+          return { kind: 'cards', title: 'Pickup Weights', color: structureColor, rows: cardRows };
+        };
       }
     }
-    // A heading stays on the page with the start of its table
-    const rows = sections.flatMap(s => s.rows.map((row, i) => i ? row : { h: row.h + 22, node: { stack: [tableHeading(s.title, s.color), row.node] } }));
-    if(rows.length) pushRows(blockPages, rows, block.name, 'Tables', '#1a3a2a', notes.standard);
+
+    const beside = orientation === 'l' && dataPorts && (opts.power || pickupCards);
+    const sections = beside
+      ? [{ kind: 'pair', left: [dataPorts], right: [socaCards(3), pickupCards && pickupCards(3)].filter(Boolean) }, weights]
+      : [socaCards(fullRow), dataPorts, weights, pickupCards && pickupCards(fullRow)];
+    const list = sections.filter(sec => sec && (sec.kind === 'pair' || sec.rows.length));
+    if(list.length) pushSections(blockPages, list, block.name, 'Tables', '#1a3a2a', notes.standard);
   });
 
   // ---- The whole show ----

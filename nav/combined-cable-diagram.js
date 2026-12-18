@@ -1186,6 +1186,22 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
     });
     return onOther ? top + combinedNameDropShare(sp.data) * h + labelH + 2 : y;
   };
+  // Sets the font for the screens' names: one size for all, shrunk (to half size at most) until every
+  // name fits over its screen, so the names of narrow screens side by side don't run together.
+  // Returns the size.
+  var ccNameSize = null;
+  var ccNameFont = function() {
+    if (ccNameSize === null) {
+      var base = isPdf ? (isSmall ? 15 : 17) : (isSmall ? 9 : 11);
+      ctx.font = 'bold ' + base + 'px Arial';
+      ccNameSize = screenPos.reduce(function(size, sp) {
+        var fit = Math.floor(base * (sp.width * pxToCanvas + 4) / ctx.measureText(sp.screen.name || sp.screenId).width);
+        return Math.min(size, Math.max(Math.round(base / 2), fit));
+      }, base);
+    }
+    ctx.font = 'bold ' + ccNameSize + 'px Arial';
+    return ccNameSize;
+  };
 
   // ---- Per-screen geometry: each screen drops its own cables ----
   // Cables come down the back or the side of the screen they serve and only converge on
@@ -1331,9 +1347,9 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
 
     // Screen label (name only, no per-screen dimensions)
     ctx.fillStyle = ccNameColor || screenColor;
-    ctx.font = 'bold ' + (isPdf ? (isSmall ? '15' : '17') : (isSmall ? '9' : '11')) + 'px Arial';
+    var nameSize = ccNameFont();
     ctx.textAlign = 'center';
-    ctx.fillText(sp.screen.name || sp.screenId, screenLeft + screenW / 2, ccNameY(sp, ctx.measureText(sp.screen.name || sp.screenId).width + 6, isSmall ? 15 : 17));
+    ctx.fillText(sp.screen.name || sp.screenId, screenLeft + screenW / 2, ccNameY(sp, ctx.measureText(sp.screen.name || sp.screenId).width + 6, nameSize));
   });
 
   // ---- Equipment on Floor (ONE set for unified wall) ----
@@ -1988,6 +2004,7 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
   });
 
   // ---- Redraw screen labels + borders on top of cables ----
+  var ccNamesTop = Infinity; // the top of the highest name, so the wall's width line goes above them
   screenPos.forEach(function(sp) {
     var screenLeft = toX(sp.x);
     var screenTop = toY(sp.y);
@@ -2002,14 +2019,14 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
 
     // Screen label with background for readability
     var labelText = sp.screen.name || sp.screenId;
-    ctx.font = 'bold ' + (isPdf ? (isSmall ? '15' : '17') : (isSmall ? '9' : '11')) + 'px Arial';
+    var labelH = ccNameFont();
     ctx.textAlign = 'center';
     var labelW = ctx.measureText(labelText).width + 6;
-    var labelH = isSmall ? 15 : 17;
     var labelX = screenLeft + screenW / 2;
     var labelY = ccNameY(sp, labelW, labelH);
     ctx.fillStyle = CC_BG_COLOR;
     ctx.fillRect(labelX - labelW / 2, labelY - labelH, labelW, labelH + 2);
+    ccNamesTop = Math.min(ccNamesTop, labelY - labelH);
     ctx.fillStyle = ccNameColor || screenColor;
     ctx.fillText(labelText, labelX, labelY);
   });
@@ -2019,7 +2036,8 @@ function renderCombinedCableDiagram(selectedScreenIds, screenDimensions, target)
     // Combined wall width — above bounding box (tighter on mobile to avoid label overlap)
     var totalWidthFt = bbW / ftToPx;
     var dimAboveWall = isSmall ? 16 : 32;
-    drawCableDimensionLine(ctx, bbCanvasL, bbCanvasT - dimAboveWall, bbCanvasR, bbCanvasT - dimAboveWall,
+    var dimY = Math.min(bbCanvasT - dimAboveWall, ccNamesTop - 6);
+    drawCableDimensionLine(ctx, bbCanvasL, dimY, bbCanvasR, dimY,
       cableLabel(totalWidthFt), ccDimColor, CC_BG_COLOR);
 
     // Combined wall height — SL: left side to avoid drop/pick overlap; otherwise right side

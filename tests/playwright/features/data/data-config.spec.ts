@@ -184,4 +184,25 @@ test.describe('Data Configuration', () => {
     // Higher bit depth uses more bandwidth — results should differ
     expect(results8bit).not.toBe(results10bit);
   });
+
+  test('should draw a data line across a dead column to the next columns on the same line', async ({ page }) => {
+    // Columns 3 and 6 dead, 24 panels a line: line 1 runs down and up columns 1-2, then 4-5
+    const ink = await page.evaluate(() => {
+      const w = window as any;
+      for (const c of [2, 5]) for (let r = 0; r < 6; r++) w.eval('deletedPanels').add(`${c},${r}`);
+      (document.getElementById('maxPanelsPerData') as HTMLInputElement).value = '24';
+      w.calculate();
+      w.showMobileLayout('data');
+      const canvas = document.getElementById('dataCanvas') as HTMLCanvasElement;
+      const ctx = canvas.getContext('2d')!;
+      // The middle of the dead column: level with the top row's centres, and lower down
+      const at = (key: string) => {
+        const r = w.gridDataPathRect(w.eval('gridDataLayoutView'), key);
+        const px = ctx.getImageData(Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2), 1, 1).data;
+        return px[0] + px[1] + px[2];
+      };
+      return { top: at('2,0'), below: at('2,3') };
+    });
+    expect(ink.top).toBeLessThan(ink.below);
+  });
 });

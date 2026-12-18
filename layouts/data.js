@@ -704,6 +704,8 @@ function drawDataOverlay(ctx, o) {
           colBottom[c] = r;
         }
       }
+      // Where a line crosses dead columns: [from, to, columns crossed], drawn again over the gap below
+      const gapCrossings = [];
       for(let gi=0; gi<groupPoints.length; gi++){
         const pts = groupPoints[gi];
         const grp = groups[gi];
@@ -725,10 +727,17 @@ function drawDataOverlay(ctx, o) {
           // turn. A turn is a same-row horizontal step (rowDiff===0) — this catches turns
           // at a column's effective bottom (e.g. a 2-row strip turning at row 1, where the
           // rows below are deleted), not just the full-grid top/bottom boundary.
+          // A turn over whole dead columns carries on across the gap: the line is the same one
+          const atTurn = rowDiff === 0 || (prev.r === colTop[prev.c] && curr.r === colTop[curr.c]) ||
+                         (prev.r === colBottom[prev.c] && curr.r === colBottom[curr.c]);
+          let deadBetween = colDiff > 1;
+          for(let c = Math.min(prev.c, curr.c) + 1; deadBetween && c < Math.max(prev.c, curr.c); c++) deadBetween = colTop[c] === undefined;
           const isAdjacent = (colDiff === 0) || // same column
                              (colDiff === 1 && (rowDiff === 0 || prev.r === 0 || prev.r === H-1 || curr.r === 0 || curr.r === H-1 ||
                                (prev.r === colTop[prev.c] && curr.r === colTop[curr.c]) ||
-                               (prev.r === colBottom[prev.c] && curr.r === colBottom[curr.c]))); // adjacent column at turn
+                               (prev.r === colBottom[prev.c] && curr.r === colBottom[curr.c]))) || // adjacent column at turn
+                             (deadBetween && atTurn);
+          if(deadBetween && atTurn) gapCrossings.push(flip ? [pts[i], pts[i-1], colDiff] : [pts[i-1], pts[i], colDiff]);
 
           if(isAdjacent) {
             currentSegment.push(pts[i]);
@@ -752,6 +761,13 @@ function drawDataOverlay(ctx, o) {
           drawArrowPath(ctx, arrowPts, '#000000', arrowOpts);
         });
       }
+      // On the Combined layout the dead columns are left black, so the line goes white across them,
+      // from panel edge to panel edge, with its arrow as between screens
+      if(o.skipDeletedPanels && !_print) gapCrossings.forEach(([a, b, cols]) => {
+        const edge = 1 / (2 * cols);
+        drawArrowPath(ctx, [{ x: a.x + (b.x - a.x) * edge, y: a.y + (b.y - a.y) * edge },
+                            { x: b.x - (b.x - a.x) * edge, y: b.y - (b.y - a.y) * edge }], '#ffffff', Object.assign({}, arrowOpts, { hideArrowhead: false }));
+      });
     }
   }
 

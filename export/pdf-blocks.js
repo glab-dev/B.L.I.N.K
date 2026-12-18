@@ -507,7 +507,8 @@ function buildBlocksPdf(opts, cache) {
     const screenRows = blocks.flatMap(b => b.screenIds.map(id => [screens[id].name, b.name].concat(screenCells(id))));
     const wide = orientation === 'l' ? 2 : 1;
     const perColumn = Math.floor(pageRoom / TABLE_ROW_H) - 1;
-    const screenPageCount = Math.ceil(screenRows.length / (perColumn * wide));
+    // A single block's overview already lists its screens, so the list of every screen is for several
+    const screenPageCount = blocks.length > 1 ? Math.ceil(screenRows.length / (perColumn * wide)) : 0;
     const offset = 1 + screenPageCount;
 
     const blockRows = blocks.map(b => {

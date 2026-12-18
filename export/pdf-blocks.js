@@ -137,12 +137,14 @@ function blockGearSections(screenIds) {
     }
     return items;
   });
-  const section = (title, key) => ({ title, items: mergeGearItems(perScreen.map(i => i[key])) });
+  // The cables from one screen to the next go in with the block's power or data cables, added to
+  // the same cable where there is one
+  const links = kind => (gearData.betweenScreens ? gearData.betweenScreens.items : []).filter(l => l.kind === kind).map(l => ({ qty: l.qty, item: l.label }));
+  const section = (title, key, extra) => ({ title, items: mergeGearItems(perScreen.map(i => i[key]).concat([extra || []])) });
   return [
     section('Panels', 'eqItems'), section('Rigging Hardware', 'rigItems'),
     section('Ground Support', 'gsItems'), section('Floor Hardware', 'fhItems'),
-    section('Data Cables', 'dcItems'), section('Power Cables', 'pcItems'),
-    { title: 'Between Screens', items: gearSharedItems(gearData).linkItems }
+    section('Data Cables', 'dcItems', links('data')), section('Power Cables', 'pcItems', links('power'))
   ].filter(s => s.items.length);
 }
 
@@ -246,47 +248,90 @@ function buildBlocksPdf(opts, cache) {
     return { page, left };
   };
 
-  // Gear sections flowed into columns, each going to the shortest one so far. start ({ page, left })
-  // puts them under what is already on that page, when they all fit there.
+  // Gear sections in columns, each column one kind of gear (rigging, ground support and floor
+  // hardware together, as structure), a row of columns at a time; more kinds than columns start a
+  // second row under the first. A column longer than the page carries on in its place on the next
+  // one, headed "(continued)". start ({ page, left }) puts them under what is already on that page,
+  // when they all fit there.
   const pushGear = (pages, sections, name, label, note, start) => {
-    const perPage = orientation === 'l' ? 4 : 3;
-    const colW = Math.floor((cw - 12 * (perPage - 1)) / perPage);
-    // A section longer than a page goes over several
-    const perSection = Math.floor((pageRoom - 24) / 15);
-    const pieces = sections.flatMap(section => {
-      const out = [];
-      for(let i = 0; i < section.items.length; i += perSection) {
-        const items = section.items.slice(i, i + perSection);
-        out.push({ title: section.title + (i ? ' (continued)' : ''), items,
-                   h: 24 + items.reduce((sum, it) => sum + (it.item.length * 4.3 > colW - 40 ? 25 : 15), 0) });
-      }
-      return out;
+    // One column for each kind, in the order they come
+    const family = title => ['Rigging Hardware', 'Ground Support', 'Floor Hardware'].includes(title) ? 'Structure' : title;
+    const kinds = [];
+    sections.filter(sec => sec.items.length).forEach(sec => {
+      let kind = kinds.find(k => k.family === family(sec.title));
+      if(!kind) kinds.push(kind = { family: family(sec.title), secs: [] });
+      kind.secs.push(sec);
     });
-    // Under the overview the gear is headed "Gear List" (22pt, as the Tables page's headings)
-    const room = start ? start.left - 10 - 22 : 0;
-    const fitsUnder = () => {
-      const heights = new Array(perPage).fill(0);
-      return pieces.every(piece => {
-        const col = heights.indexOf(Math.min(...heights));
-        heights[col] += piece.h;
-        return heights[col] <= room;
-      });
+    if(!kinds.length) return;
+    // A landscape page takes a fifth column rather than start a second row
+    const perPage = orientation === 'l' ? (kinds.length === 5 ? 5 : 4) : 3;
+    const colW = Math.floor((cw - 12 * (perPage - 1)) / perPage);
+    const HEAD = 24;
+    const rowH = it => it.item.length * 4.3 > colW - 40 ? 25 : 15;
+    const sectionH = sec => HEAD + sec.items.reduce((sum, it) => sum + rowH(it), 0);
+    // A section: its heading on the report's dark green bar, then each item's quantity and name,
+    // every other row striped
+    const headerBg = greyscalePrintMode ? '#555' : ecoPrintMode ? '#6b7280' : tc.sectionHeaderBg;
+    const section = sec => {
+      return { margin: [0, 0, 0, 8], stack: [
+        { table: { widths: ['*'], body: [[{ text: sec.title.toUpperCase(), fontSize: 9, bold: true, color: tc.headerText, fillColor: headerBg, margin: [5, 3, 5, 3] }]] },
+          layout: 'noBorders', margin: [0, 0, 0, 1] },
+        { table: { widths: [24, '*'], body: sec.items.map((it, r) => {
+            const fill = fills && r % 2 ? STRIPE_BG : undefined;
+            return [{ text: String(it.qty), bold: true, alignment: 'right', fontSize: 8.5, fillColor: fill },
+                    { text: [{ text: '× ', color: tc.textMuted }, it.item], fontSize: 8.5, fillColor: fill }];
+          }) },
+          layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: i => i ? 4 : 2, paddingRight: () => 2, paddingTop: () => 2, paddingBottom: () => 2 } }
+      ] };
     };
-    let page = null, heights = [], stacks = [], left = pageRoom;
-    const open = under => {
-      page = under ? start.page : newPage(pages, name, label, '#1a3a2a', page ? 'Continued' : note);
-      left = under ? room : pageRoom;
-      heights = new Array(perPage).fill(0);
-      stacks = heights.map(() => []);
-      if(under) page.push(tableHeading('Gear List', '#1a3a2a'));
-      page.push({ columns: stacks.map(stack => ({ width: colW, stack })), columnGap: 12 });
+    // What of one column's sections fits in `room`: { stack, h, rest }
+    const fitColumn = (secs, room) => {
+      const stack = [];
+      let h = 0, rest = secs.slice();
+      while(rest.length) {
+        const sec = rest[0];
+        let n = 0, used = h + HEAD;
+        while(n < sec.items.length && used + rowH(sec.items[n]) <= room) used += rowH(sec.items[n++]);
+        // Not one item alone at either end of a split
+        if(n < sec.items.length && sec.items.length - n === 1 && n > 1) used -= rowH(sec.items[--n]);
+        if(n < sec.items.length && n < 2) {
+          if(stack.length) break;
+          n = Math.min(sec.items.length, Math.max(n, 1));
+        }
+        stack.push(section({ title: sec.title, items: sec.items.slice(0, n) }));
+        h = used;
+        if(n < sec.items.length) {
+          rest[0] = { title: sec.title.replace(/ \(continued\)$/, '') + ' (continued)', items: sec.items.slice(n) };
+          break;
+        }
+        rest.shift();
+      }
+      return { stack, h, rest };
     };
-    if(start && fitsUnder()) open(true);
-    pieces.forEach(piece => {
-      let col = heights.indexOf(Math.min(...(heights.length ? heights : [0])));
-      if(!page || heights[col] + piece.h > left) { open(false); col = 0; }
-      stacks[col].push(buildGearSection(piece.title, piece.items));
-      heights[col] += piece.h;
+    const rowNode = stacks => ({ columnGap: 12, columns: Array.from({ length: perPage }, (_, c) => ({ width: colW, stack: stacks[c] && stacks[c].length ? stacks[c] : [{ text: '' }] })) });
+    const fullH = row => Math.max(...row.map(secs => secs.reduce((sum, sec) => sum + sectionH(sec), 0)));
+
+    const rows = [];
+    for(let i = 0; i < kinds.length; i += perPage) rows.push(kinds.slice(i, i + perPage).map(kind => kind.secs));
+
+    // Under the overview the gear is headed "Gear List", a little apart from the table above it
+    if(start && rows.reduce((sum, row) => sum + fullH(row), 0) <= start.left - 10 - 32) {
+      start.page.push(Object.assign(tableHeading('Gear List', '#1a3a2a'), { margin: [0, 18, 0, 4] }));
+      rows.forEach(row => start.page.push(rowNode(row.map(secs => fitColumn(secs, Infinity).stack))));
+      return;
+    }
+    let page = null, left = 0;
+    const open = () => { page = newPage(pages, name, label, '#1a3a2a', page ? 'Continued' : note); left = pageRoom; };
+    rows.forEach(row => {
+      if(!page || (fullH(row) > left && left < pageRoom)) open();
+      let cols = row;
+      while(cols.some(secs => secs.length)) {
+        const fit = cols.map(secs => fitColumn(secs, left));
+        page.push(rowNode(fit.map(f => f.stack)));
+        left -= Math.max(...fit.map(f => f.h));
+        cols = fit.map(f => f.rest);
+        if(cols.some(secs => secs.length)) open();
+      }
     });
   };
 
@@ -294,12 +339,11 @@ function buildBlocksPdf(opts, cache) {
   // the others, set bold on a shaded band under a heavier rule. A row marked .sep starts a new
   // screen, under a heavier rule. opts.superHead: [[text, columns, alignment], ...], a
   // heading row over the column names (centred unless given). The header is shaded and every other row striped, except
-  // in eco print. opts.divider: the column with a rule down its left side; opts.nameGap: the room
-  // after the first column.
+  // in eco print. opts.divider: the column with a rule down its left side.
   const fills = !ecoPrintMode;
   const HEAD_BG = '#e9ece9', STRIPE_BG = '#f6f7f5', TOTAL_BG = '#e9ece9';
   const simpleTable = (head, rows, widths, opts) => {
-    const right = (opts && opts.right) || [], total = opts && opts.total, superHead = opts && opts.superHead, divider = opts && opts.divider, nameGap = opts && opts.nameGap;
+    const right = (opts && opts.right) || [], total = opts && opts.total, superHead = opts && opts.superHead, divider = opts && opts.divider;
     const size = (opts && opts.fontSize) || 8.5, headSize = Math.round(size * 0.82 * 10) / 10;
     const last = rows.length;
     const headCell = (text, i) => ({ text, fontSize: headSize, bold: true, color: tc.textMuted, fillColor: fills ? HEAD_BG : undefined,
@@ -309,8 +353,9 @@ function buildBlocksPdf(opts, cache) {
     const body = rows.map((row, r) => {
       const isTotal = total && r === last - 1;
       const fill = !fills ? undefined : isTotal ? TOTAL_BG : (r % 2 ? STRIPE_BG : undefined);
-      return row.map((cell, i) => ({ text: String(cell), fontSize: size, bold: i === 0 || isTotal, fillColor: fill,
-        alignment: right.includes(i) ? 'right' : 'left', noWrap: right.includes(i) }));
+      // A cell given as an object is drawn as it is (the SOCA's name with its colour bands)
+      return row.map((cell, i) => (cell && typeof cell === 'object') ? Object.assign({ fontSize: size, fillColor: fill }, cell)
+        : { text: String(cell), fontSize: size, bold: i === 0 || isTotal, fillColor: fill, alignment: right.includes(i) ? 'right' : 'left', noWrap: right.includes(i) });
     });
     const headerRows = top.length + 1;
     // The rules above the rows that start a new screen
@@ -320,7 +365,7 @@ function buildBlocksPdf(opts, cache) {
       layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i < headerRows) ? 0 : (total && i === node.table.body.length - 1) ? 1.2 : sepAt.has(i) ? 0.9 : 0.4,
                 vLineWidth: i => i === divider ? 0.8 : 0, vLineColor: () => tc.textMuted,
                 hLineColor: (i, node) => (total && i === node.table.body.length - 1) ? tc.textPrimary : sepAt.has(i) ? tc.textMuted : tc.sectionBorder,
-                paddingLeft: i => (i === 0 && fills) || i === divider ? (i === divider ? 10 : 4) : 0, paddingRight: (i, node) => i === node.table.widths.length - 1 ? (fills ? 4 : 0) : (i === 0 && nameGap ? nameGap : 10),
+                paddingLeft: i => (i === 0 && fills) || i === divider ? (i === divider ? 10 : 4) : 0, paddingRight: (i, node) => i === node.table.widths.length - 1 ? (fills ? 4 : 0) : 10,
                 paddingTop: () => 2.5, paddingBottom: () => 2.5 }
     };
   };
@@ -422,9 +467,8 @@ function buildBlocksPdf(opts, cache) {
   const tableHeading = (title, color) => ({ text: title.toUpperCase(), fontSize: 9, bold: true, color: muted ? '#555555' : color, margin: [0, 8, 0, 4] });
 
   // ---- The Tables page: sections that fill the room left on a page ----
-  // A section is a table ({ kind: 'table', title, color, head, rows, widths, opts, rowH }), rows of
-  // cards ({ kind: 'cards', title, color, rows: [{ h, node }] }) or two columns side by side
-  // ({ kind: 'pair', left: [sections], right: [sections] }). What doesn't fit on a page carries on
+  // A section is a table ({ kind: 'table', title, color, head, rows, widths, opts, rowH }) or two
+  // columns of them side by side ({ kind: 'pair', left: [sections], right: [sections] }). What doesn't fit on a page carries on
   // at the top of the next one, a table with its header and its heading marked "continued".
   const HEADING_H = 22;
   const rowHeightOf = t => t.rowH || (() => TABLE_ROW_H);
@@ -453,14 +497,6 @@ function buildBlocksPdf(opts, cache) {
                  : [{ columnGap: 20, columns: [{ width: 'auto', stack: l.nodes }, { width: '*', stack: r.nodes }] }],
                rest: (l.rest.length || r.rest.length) ? Object.assign({}, sec, { left: l.rest, right: r.rest }) : null };
     }
-    if(sec.kind === 'cards') {
-      let used = HEADING_H, n = 0;
-      while(n < sec.rows.length && used + sec.rows[n].h <= room) used += sec.rows[n++].h;
-      if(!n && force) used += sec.rows[n++].h;
-      if(!n) return null;
-      return { used, nodes: [{ stack: [tableHeading(title, sec.color)].concat(sec.rows.slice(0, n).map(row => row.node)) }],
-               rest: n < sec.rows.length ? Object.assign({}, sec, { rows: sec.rows.slice(n), cont: true }) : null };
-    }
     const heightOf = rowHeightOf(sec);
     let used = HEADING_H + TABLE_ROW_H * (sec.opts.superHead ? 2 : 1), n = 0;
     while(n < sec.rows.length && used + heightOf(sec.rows[n]) <= room) used += heightOf(sec.rows[n++]);
@@ -482,13 +518,15 @@ function buildBlocksPdf(opts, cache) {
   };
   const pushSections = (pages, sections, name, label, color, note) => {
     let page = null, left = 0;
-    // A little short of the page: the heights are estimates, and a few points short on each card add up
+    // A little short of the page: the heights are estimates, and a few points short on each row add up
     const room = pageRoom - 16;
     const open = () => { page = newPage(pages, name, label, color, page ? 'Continued' : note); left = room; };
     const queue = sections.slice();
     while(queue.length) {
       if(!page) open();
       const sec = queue.shift();
+      // Two columns with one left are that one's sections, at the page's width
+      if(sec.kind === 'pair' && (!sec.left.length || !sec.right.length)) { queue.unshift(...sec.left, ...sec.right); continue; }
       const r = takeSection(sec, left, left === room);
       if(!r) { open(); queue.unshift(sec); continue; }
       page.push(...r.nodes);
@@ -522,8 +560,8 @@ function buildBlocksPdf(opts, cache) {
         [ids.length, 'Screens'], [countedOn(ids, 'activePanels').toLocaleString(), 'Panels'], [Math.ceil(displayWeightUnit === 'lbs' ? weightOf(ids) * 2.20462 : weightOf(ids)).toLocaleString(), `Weight (${displayWeightUnit === 'lbs' ? 'lbs' : 'kg'})`],
         [power.circuits, 'Circuits'], [power.socas, 'SOCAs'], [linesNeeded(lines), 'Data lines']
       ]) }].concat(tableRows(['SCREEN', 'SIZE', 'DIMENSIONS', 'PIXELS', 'PANELS', 'WEIGHT'], rows,
-        // Only as wide as its contents, the numbers beside the names
-        ['auto', 'auto', 'auto', 'auto', 'auto', 'auto'], { right: [1, 2, 3, 4, 5], total: true, nameGap: 24 })), block.name, 'Overview', '#1a3a2a', notes.standard);
+        // Spread evenly over the page, as the summary's block table is
+        ['20%', '12%', '20%', '18%', '13%', '17%'], { right: [1, 2, 3, 4, 5], total: true })), block.name, 'Overview', '#1a3a2a', notes.standard);
     }
     if(opts.gearList) {
       pushGear(blockPages, blockGearSections(ids), block.name, 'Gear List', notes.standard, overview);
@@ -537,22 +575,37 @@ function buildBlocksPdf(opts, cache) {
       page.push({ image: img.dataUrl, width: Math.floor(img.width * scale), height: Math.floor(img.height * scale), alignment: 'center' });
     });
 
-    // Tables: the block's SOCA loads, data ports and weights. On a landscape page the data ports sit
-    // on the left with the SOCA and pickup cards beside them, three to a row.
+    // Tables: the block's data ports, SOCA loads and weights, each screen in the same order. The data
+    // ports and SOCA loads sit side by side when the page is wide enough for both.
     if(!opts.tables) return;
-    const fullRow = pdfCurrentCardsPerRow();
     const powerColor = PDF_BLOCK_LAYOUTS.find(l => l.key === 'power').color;
     const structureColor = PDF_BLOCK_LAYOUTS.find(l => l.key === 'structure').color;
-    const socaCards = perRow => {
-      if(!opts.power) return null;
-      if(!power.breakdown) return { kind: 'cards', title: 'SOCA Loads', color: powerColor, rows: pdfCombinedInfoRows('power', ids, cache, perRow) };
-      const rows = [];
-      for(let i = 0; i < power.breakdown.length; i += perRow) {
-        const list = power.breakdown.slice(i, i + perRow);
-        rows.push({ node: buildSocaCards(list, null, perRow), h: estCardHeight(Math.max(...list.map(s => s.circuits.length)) + 1) + 2 + EST_ROW_CHROME });
-      }
-      return { kind: 'cards', title: 'SOCA Loads', color: powerColor, rows };
-    };
+
+    // A row for each SOCA: its screen (named on the screen's first SOCA), its name with its colour
+    // bands, each circuit's load and the total. A SOCA joined across screens is under the screen it
+    // lands on.
+    let socaLoads = null;
+    if(opts.power) {
+      const socas = power.breakdown
+        ? ids.flatMap(id => power.breakdown.filter(soca => plan.socaHome.get(soca.socaIdx) === id).map(soca => ({ id, soca, labelIdx: soca.socaIdx })))
+        : ids.flatMap(id => {
+            const cd = screens[id].calculatedData || {};
+            const labelMap = Array.isArray(cd.socaLabelMap) ? new Map(cd.socaLabelMap) : null;
+            return (cd.socaBreakdown || []).map(soca => ({ id, soca, labelIdx: labelMap && labelMap.has(soca.socaIdx) ? labelMap.get(soca.socaIdx) : soca.socaIdx }));
+          });
+      const rows = socas.map(({ id, soca, labelIdx }, i) => {
+        const first = !i || socas[i - 1].id !== id;
+        const amps = new Array(6).fill('');
+        soca.circuits.forEach(c => { amps[c.circuit % 6] = c.amps.toFixed(1); });
+        const bands = socaCardBands(labelIdx);
+        const name = { columnGap: 4, columns: [{ text: formatSocaLabel(labelIdx), width: 'auto', bold: true },
+          { width: bands.length * 8, margin: [0, 2.5, 0, 0], canvas: bands.map((color, k) => ({ type: 'rect', x: k * 8, y: 0, w: 6, h: 6, color, lineWidth: 0.4, lineColor: '#000000' })) }] };
+        return Object.assign([first ? screens[id].name : '', name].concat(amps, `${soca.totalAmps.toFixed(1)} A`), { screen: screens[id].name, sep: first && i > 0 });
+      });
+      if(rows.length) socaLoads = { kind: 'table', title: 'SOCA Loads', color: powerColor, rows,
+        head: ['SCREEN', 'SOCA', '.1', '.2', '.3', '.4', '.5', '.6', 'TOTAL'], widths: new Array(9).fill('auto'),
+        opts: { right: [2, 3, 4, 5, 6, 7, 8], superHead: [['', 2], ['CIRCUITS (A)', 6], ['', 1]] } };
+    }
 
     let dataPorts = null;
     if(opts.data && lines.length) {
@@ -577,7 +630,7 @@ function buildBlocksPdf(opts, cache) {
         : { head: ['SCREEN', 'LINE', 'STARTS AT', 'UNIT', 'PORT', '', 'PANELS'], widths: ['auto', 'auto', 'auto', 'auto', 'auto', 24, 'auto'], opts: { right: [4, 6] } });
     }
 
-    let weights = null, pickupCards = null;
+    let weights = null;
     if(opts.structure) {
       // Each screen's hardware and what it weighs, part by part
       const parts = WEIGHT_PARTS.filter((part, i) => i === 0 || partOf(ids, part) > 0);
@@ -587,51 +640,40 @@ function buildBlocksPdf(opts, cache) {
         return items ? items.rigItems.concat(items.gsItems, items.fhItems).map(i => `${i.qty} × ${i.item}`).join(', ') : '';
       };
       const weightCell = kg => kg > 0 ? weightLabel(kg) : '—';
-      // The weights beside the screen's name, its hardware after them
-      const rows = ids.map(id => [screens[id].name].concat(parts.map(part => weightCell(partOf([id], part))), weightLabel(weightOf([id])), hardware(id) || '—'));
-      rows.push(['Total'].concat(parts.map(part => weightCell(partOf(ids, part))), weightLabel(weightOf(ids)), ''));
-      const hardwareW = cw - 70 - 62 * (parts.length + 1);
-      // Headed WEIGHT over the weights and HARDWARE over the hardware, as the data ports are MAIN and BACKUP
-      weights = { kind: 'table', title: 'Weights', color: structureColor, rows, head: ['SCREEN'].concat(parts.map(part => part.title), 'TOTAL', ''),
-        widths: ['auto'].concat(parts.map(() => 'auto'), 'auto', '*'), opts: { right: parts.map((part, i) => i + 1).concat(parts.length + 1), total: true, divider: parts.length + 2,
-          superHead: [['', 1], ['WEIGHT', parts.length + 1], ['HARDWARE', 1, 'left']] },
-        rowH: row => TABLE_ROW_H + 10.5 * (Math.ceil(row[row.length - 1].length * 4.4 / hardwareW) - 1) };
-
-      // Each bumper's load, for the riggers: a card per screen, as the SOCA loads are
-      const pickups = ids.map(id => {
+      // What each bumper carries, for the riggers: "4 × 512 lbs" when they're the same, each kind
+      // on its own ("2W 306 · 1W 152 lbs"), and the loads in bumper order when they differ
+      const pickups = id => {
         const info = _structureInfoLinesFor(id, cache) || [];
         const start = info.findIndex(l => l.header && l.text === 'Pickup Weights');
         const loads = [];
         for(let i = start + 1; start !== -1 && i < info.length && !info[i].header; i++) {
-          const match = info[i].text.trim().match(/^(\d+W #\d+): (.+)$/);
-          if(match) loads.push([match[1], match[2]]);
+          const match = info[i].text.trim().match(/^(\d+W) #\d+: ([\d,.]+) ?(\S*)$/);
+          if(match) loads.push({ kind: match[1], load: match[2], unit: match[3] });
         }
-        return { name: screens[id].name, loads };
-      }).filter(p => p.loads.length);
-      if(pickups.length) {
-        const card = p => ({ margin: [6, 6, 6, 6], stack: [
-          { text: p.name, fontSize: 9, bold: true, decoration: 'underline', margin: [0, 0, 0, 4] }]
-          .concat(p.loads.map(([bumper, load]) => ({ text: [{ text: bumper, bold: true }, { text: '   ' + load, color: tc.textSecondary }], fontSize: 8, lineHeight: 1.3 }))) });
-        pickupCards = perRow => {
-          const cardRows = [];
-          for(let i = 0; i < pickups.length; i += perRow) {
-            const list = pickups.slice(i, i + perRow);
-            cardRows.push({ h: estCardHeight(Math.max(...list.map(p => p.loads.length))) + EST_ROW_CHROME, node: {
-              columnGap: 12, margin: [0, 6, 0, 4],
-              columns: Array.from({ length: perRow }, (_, k) => list[k] ? { width: '*', table: { widths: ['*'], body: [[{ stack: [card(list[k])], fillColor: tc.summaryBg }]] },
-                layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => tc.sectionBorder, vLineColor: () => tc.sectionBorder,
-                          paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } } : { width: '*', text: '' }) } });
-          }
-          return { kind: 'cards', title: 'Pickup Weights', color: structureColor, rows: cardRows };
-        };
-      }
+        if(!loads.length) return '—';
+        const kinds = [...new Set(loads.map(l => l.kind))];
+        return kinds.map(kind => {
+          const list = loads.filter(l => l.kind === kind).map(l => l.load);
+          const same = list.every(load => load === list[0]);
+          return (kinds.length > 1 ? kind + ' ' : '') + (same ? (list.length > 1 ? `${list.length} × ` : '') + list[0] : list.join(' · '));
+        }).join(' · ') + (loads[0].unit ? ' ' + loads[0].unit : '');
+      };
+      // The weights beside the screen's name with what each pickup carries, its hardware after them
+      const rows = ids.map(id => [screens[id].name].concat(parts.map(part => weightCell(partOf([id], part))), weightLabel(weightOf([id])), pickups(id), hardware(id) || '—'));
+      rows.push(['Total'].concat(parts.map(part => weightCell(partOf(ids, part))), weightLabel(weightOf(ids)), '', ''));
+      const hardwareW = cw - 160 - 62 * (parts.length + 1);
+      // Headed WEIGHT over the weights and HARDWARE over the hardware, as the data ports are MAIN and BACKUP
+      weights = { kind: 'table', title: 'Weights', color: structureColor, rows, head: ['SCREEN'].concat(parts.map(part => part.title), 'TOTAL', 'PICKUPS', ''),
+        widths: ['auto'].concat(parts.map(() => 'auto'), 'auto', 'auto', '*'), opts: { right: parts.map((part, i) => i + 1).concat(parts.length + 1), total: true, divider: parts.length + 3,
+          superHead: [['', 1], ['WEIGHT', parts.length + 2], ['HARDWARE', 1, 'left']] },
+        rowH: row => TABLE_ROW_H + 10.5 * (Math.ceil(row[row.length - 1].length * 4.4 / hardwareW) - 1) };
     }
 
-    const beside = orientation === 'l' && dataPorts && (opts.power || pickupCards);
-    const sections = beside
-      ? [{ kind: 'pair', left: [dataPorts], right: [socaCards(3), pickupCards && pickupCards(3)].filter(Boolean) }, weights]
-      : [socaCards(fullRow), dataPorts, weights, pickupCards && pickupCards(fullRow)];
-    const list = sections.filter(sec => sec && (sec.kind === 'pair' || sec.rows.length));
+    // A table's width, from its longest entries (about 4.8pt a letter, 40pt for a SOCA's name)
+    const widthOf = sec => sec.head.reduce((sum, head, i) => sum + 10 + (typeof sec.widths[i] === 'number' ? sec.widths[i]
+      : Math.max(head.length * 4, ...sec.rows.map(row => typeof row[i] === 'object' ? 40 : String(row[i]).length * 4.8))), 0);
+    const beside = dataPorts && socaLoads && widthOf(dataPorts) + widthOf(socaLoads) + 20 <= cw;
+    const list = (beside ? [{ kind: 'pair', left: [dataPorts], right: [socaLoads] }, weights] : [dataPorts, socaLoads, weights]).filter(Boolean);
     if(list.length) pushSections(blockPages, list, block.name, 'Tables', '#1a3a2a', notes.standard);
   });
 

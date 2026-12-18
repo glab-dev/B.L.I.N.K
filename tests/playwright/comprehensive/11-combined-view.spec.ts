@@ -491,11 +491,13 @@ test.describe('Combined View @comprehensive @desktop', () => {
       return { x: rect.left + (e.screenX + (Number(c) + 0.5) * e.panelWidth) * scale,
                y: rect.top + (e.screenY + e.geo.rowY(r) + e.geo.rowH(r) / 2) * scale };
     }, [screenId, col, row] as [string, number, number]);
+    // Drawn lines run on screens set to Manual on the Combined data layout
+    const manual = (page) => evalIn(page, `['screen_1', 'screen_2'].forEach(id => { screens[id].data.combinedDataManual = true; }); invalidateJoinedRuns()`);
 
     test('should draw one line through two screens on one port', async ({ page, isMobile }) => {
       test.skip(!!isMobile, 'mouse drawing');
       await openCombinedTab(page, 'data');
-      await page.locator('#combinedDataDrawBtn').click();
+      await page.locator('#combinedDataManualBtn').click();
       const down = await panelAt(page, 'screen_1', 0, 0);
       const to = await panelAt(page, 'screen_1', 0, 2);
       await page.mouse.move(down.x, down.y);
@@ -509,7 +511,8 @@ test.describe('Combined View @comprehensive @desktop', () => {
       expect(await evalIn(page, `dataRuns.map(r => r.panels.join(' '))`)).toEqual(['screen_1:0,0 screen_1:0,1 screen_1:0,2 screen_2:0,0']);
       await expect(page.locator('#combinedDrawInfo')).toContainText('4 of');
 
-      // Both screens are on the same port, and only the first counts the line
+      // Both screens are on the same port, and only the first counts the line. The panels not
+      // drawn through keep each screen's own lines from its Data layout
       const state = await evalIn(page, `(() => {
         const plan = buildDataPortPlan();
         const dest = id => { const d = plan.perScreen.get(id).get([...drawnLineNumbers(id).keys()][0]); return [d.proc, d.box, d.port].join(); };
@@ -524,7 +527,53 @@ test.describe('Combined View @comprehensive @desktop', () => {
       expect(await evalIn(page, 'dataRuns[0].panels.length')).toBe(3);
     });
 
+    test('should draw each line on the picked port, and start the next on another port', async ({ page, isMobile }) => {
+      test.skip(!!isMobile, 'mouse drawing');
+      await openCombinedTab(page, 'data');
+      await page.locator('#combinedDataManualBtn').click();
+      await expect(page.locator('#combinedDataLinePicker')).toBeVisible();
+      await expect(page.locator('#combinedDataLineChips button.active')).toHaveText('1');
+
+      let p = await panelAt(page, 'screen_1', 0, 0);
+      await page.mouse.click(p.x, p.y);
+      p = await panelAt(page, 'screen_1', 0, 1);
+      await page.mouse.click(p.x, p.y);
+      await page.waitForTimeout(300);
+      await page.locator('#combinedDataLineChips button', { hasText: '2' }).click();
+      p = await panelAt(page, 'screen_2', 0, 0);
+      await page.mouse.click(p.x, p.y);
+      await page.waitForTimeout(300);
+
+      expect(await evalIn(page, `dataRuns.map(r => [r.panels.join(' '), r.dest && r.dest.port])`)).toEqual([
+        ['screen_1:0,0 screen_1:0,1', 1], ['screen_2:0,0', 2]
+      ]);
+      // Each port shows its count, and each screen's own lines cover the rest
+      await expect(page.locator('#combinedDataLineChips .free-data-port-count').first()).toHaveText(/^2\//);
+      expect(await evalIn(page, `['screen_1', 'screen_2'].map(id => screens[id].calculatedData.dataLines)`)).toEqual([2, 2]);
+
+      // Clear Line takes the picked port's line off
+      await page.locator('#combinedDataPathClearBtn').click();
+      expect(await evalIn(page, `dataRuns.length`)).toBe(1);
+    });
+
+    test('should keep drawn lines but not use them on Automatic', async ({ page }) => {
+      await manual(page);
+      await evalIn(page, `startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0'], null); recalculateCombinedScreens(Object.keys(screens))`);
+      const drawn = `[[...drawnLineNumbers('screen_1').keys()].length, dataRuns.length]`;
+      expect(await evalIn(page, drawn)).toEqual([1, 1]);
+
+      await openCombinedTab(page, 'data');
+      await page.locator('#combinedDataAutoBtn').click();
+      expect(await evalIn(page, drawn)).toEqual([0, 1]);
+      expect(await evalIn(page, `screens.screen_1.calculatedData.dataLines`)).toBeGreaterThan(0); // the app's lines
+      await expect(page.locator('#combinedDataLinePicker')).toBeHidden();
+
+      await page.locator('#combinedDataManualBtn').click();
+      expect(await evalIn(page, drawn)).toEqual([1, 1]);
+    });
+
     test('should cable a whole line once and keep it through save and load', async ({ page }) => {
+      await manual(page);
       const everything = `(() => { const keys = id => { const d = screens[id].data; const out = [];
         for(let c = 0; c < d.panelsWide; c++) for(let r = 0; r < d.panelsHigh; r++) out.push(id + ':' + c + ',' + (c % 2 ? d.panelsHigh - 1 - r : r)); return out; };
         startDataRun(keys('screen_1').concat(keys('screen_2')), null); recalculateCombinedScreens(Object.keys(screens)); })()`;
@@ -550,6 +599,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
     });
 
     test('should turn a drawn line round with Flip, keeping its number and port', async ({ page }) => {
+      await manual(page);
       await evalIn(page, `Object.values(screens).forEach(s => { s.data.redundancy = true; }); redundancyEnabled = true;
         startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0', 'screen_2:0,1'], null); recalculateCombinedScreens(Object.keys(screens))`);
       const state = `['screen_1', 'screen_2'].map(id => {
@@ -576,6 +626,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
     });
 
     test('should label the panels with ports, in one size on every screen and with redundancy on or off', async ({ page }) => {
+      await manual(page);
       const labels = (redundancy: boolean) => evalIn(page, `(() => {
         Object.values(screens).forEach(s => Object.assign(s.data, { processor: 'Brompton_S8', redundancy: ${redundancy}, dataLineLabels: true }));
         document.getElementById('processor').value = 'Brompton_S8';
@@ -603,6 +654,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
     });
 
     test('should let each block follow its own redundancy setting', async ({ page }) => {
+      await manual(page);
       // Two lines on each screen, on S8s: four mains with backups fit on one
       await evalIn(page, `Object.values(screens).forEach(s => Object.assign(s.data, { processor: 'Brompton_S8', redundancy: true }));
         document.getElementById('processor').value = 'Brompton_S8'; redundancyEnabled = true;
@@ -627,6 +679,7 @@ test.describe('Combined View @comprehensive @desktop', () => {
     });
 
     test('should turn redundancy off for a whole drawn line from one of its screens', async ({ page }) => {
+      await manual(page);
       await evalIn(page, `Object.values(screens).forEach(s => { s.data.redundancy = true; }); redundancyEnabled = true;
         startDataRun(['screen_1:0,0', 'screen_1:0,1', 'screen_2:0,0', 'screen_2:0,1'], null); recalculateCombinedScreens(Object.keys(screens));
         switchAppMode('complex'); switchToScreen('screen_2'); toggleRedundancy()`);
@@ -767,9 +820,10 @@ test.describe('Combined View @comprehensive @desktop', () => {
     await expect(units.nth(1)).toHaveValue('2');
     expect(await picked()).toEqual([0, 2]);
 
-    // Auto lets it go again, and it shows where it lands
+    // Auto lets it go again, and it shows where it lands: #2 took it to processor 2's canvas,
+    // so that is where its canvas puts it
     await units.nth(1).selectOption('0');
-    await expect(units.nth(1)).toHaveValue('1');
+    await expect(units.nth(1)).toHaveValue('2');
     expect(await picked()).toEqual([0, 0]);
   });
 
@@ -786,10 +840,56 @@ test.describe('Combined View @comprehensive @desktop', () => {
     await expect(dest).toContainText('SX40 2');
     expect(await evalIn(`[...screens.screen_1.data.customDataDestinations.values()]`)).toEqual([{ proc: 2, box: 1, port: 3 }]);
 
-    // Auto lets the port follow the screen again, keeping its box and port
+    // Auto lets the port follow the screen again, keeping its box and port: it stays on processor 2,
+    // whose canvas #2 moved the screen to
     await page.locator('#combinedDataProcessorList .cdp-unit').first().selectOption('0');
     expect(await evalIn(`[...screens.screen_1.data.customDataDestinations.values()]`)).toEqual([{ proc: null, box: 1, port: 3 }]);
-    await expect(dest).toContainText('SX40 1');
+    await expect(dest).toContainText('SX40 2');
+  });
+
+  test('should put a screen on the canvas of the processor # picked for it', async ({ page }) => {
+    const evalIn = (code: string) => page.evaluate(c => (window as any).eval(c), code);
+    const where = `[getCanvasIdsInOrder().length, screenCanvasId('screen_1'), screenCanvasId('screen_2')]`;
+    const [count, first] = await evalIn(where);
+    expect(count).toBe(1);
+    await openCombinedTab(page, 'data');
+    await page.locator('#combinedDataPerScreenBtn').click();
+
+    // Processor 2 has no canvas yet: screen 2 gets a new one, and its lines land there
+    await page.locator('#combinedDataProcessorList .cdp-unit').nth(1).selectOption('2');
+    const [twoCanvases, s1, s2] = await evalIn(where);
+    expect(twoCanvases).toBe(2);
+    expect(s1).toBe(first);
+    expect(s2).not.toBe(first);
+    await expect(page.locator('#combinedDataProcessorList .cdp-dest').nth(1)).toContainText('SX40 2');
+
+    // Back on processor 1, it goes back to the first canvas
+    await page.locator('#combinedDataProcessorList .cdp-unit').nth(1).selectOption('1');
+    expect((await evalIn(where))[2]).toBe(first);
+  });
+
+  test('should put a block that lands on processor 2 on its own canvas', async ({ page }) => {
+    const evalIn = (code: string) => page.evaluate(c => (window as any).eval(c), code);
+    // Screen 1 fills processor 1, so a second block's screen goes on processor 2
+    await evalIn(`screens.screen_1.data.maxPanelsPerData = 1; invalidateDataPortPlan()`);
+    await evalIn(`addCombinedBlock(); toggleCombinedScreen('screen_2')`);
+    const state = await evalIn(`(() => {
+      const plan = buildDataPortPlan();
+      return { procs: [...new Set([...plan.perScreen.get('screen_2').values()].map(d => d.proc))],
+               canvases: getCanvasIdsInOrder().length,
+               apart: screenCanvasId('screen_1') !== screenCanvasId('screen_2') };
+    })()`);
+    expect(state).toEqual({ procs: [2], canvases: 2, apart: true });
+  });
+
+  test('should keep the lines drawn on a screen\'s Data layout on Automatic and Manual', async ({ page }) => {
+    const evalIn = (code: string) => page.evaluate(c => (window as any).eval(c), code);
+    await evalIn(`Object.assign(screens.screen_1.data, { freeDataMode: 'manual', freeDataPaths: [{ line: 1, panels: ['0,0', '0,1'] }] }); invalidateDataPortPlan()`);
+    const lines = `[...buildDataPortPlan().perScreen.get('screen_1').keys()]`;
+    await openCombinedTab(page, 'data');
+    expect(await evalIn(lines)).toEqual([1]);
+    await page.locator('#combinedDataManualBtn').click();
+    expect(await evalIn(lines)).toEqual([1]);
   });
 
   test('should set cable distances for all screens, or per screen from the list', async ({ page }) => {

@@ -107,23 +107,25 @@ function setFreeDataMode(mode) {
 // The current screen's processor as the data port plan sees it: its plan group, each
 // processor's boxes and ports that carry mains (unit(proc): with redundancy on there, the
 // backup boxes or ports are left out), and whether a processor takes another canvas's signal
-function freeDataPortContext() {
-  const procType = document.getElementById('processor').value || 'Brompton_SX40';
+// screenId: the open screen unless given (the Combined data layout asks for one of its block's)
+function freeDataPortContext(screenId = currentScreenId) {
+  const live = liveScreenData(screenId) || {};
+  const procType = live.processor || 'Brompton_SX40';
   // The screen's own connection mode, live, as the port plan groups it (MX40 Pro: Direct
   // uses the processor's ports, Indirect its CVT boxes)
-  const indirect = (liveScreenData(currentScreenId) || {}).mx40ConnectionMode === 'indirect';
+  const indirect = live.mx40ConnectionMode === 'indirect';
   const topology = resolveProcessorTopology(procType, indirect ? 'indirect' : 'direct');
   const groupKey = procType + '|' + (indirect ? 'indirect' : 'direct');
   const plan = cachedDataPortPlan();
   const group = plan.groups.get(groupKey);
   // With several canvases, each processor takes one canvas's signal (layouts/data-ports.js)
   const canvasRule = getCanvasIdsInOrder().length > 1;
-  const myCanvas = screenCanvasId(currentScreenId);
+  const myCanvas = screenCanvasId(screenId);
   const otherCanvas = proc => canvasRule && !!myCanvas && !!group && group.procCanvas.has(proc) && group.procCanvas.get(proc) !== myCanvas;
   const units = new Map();
   const unit = proc => {
     if(units.has(proc)) return units.get(proc);
-    const redundant = isDataProcessorRedundant(plan, currentScreenId, proc);
+    const redundant = isDataProcessorRedundant(plan, screenId, proc);
     const pairedBoxes = redundant && topology.backupMode === 'paired_boxes';
     const pairedPorts = redundant && topology.backupMode === 'paired_ports';
     const u = {

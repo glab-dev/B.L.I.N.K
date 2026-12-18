@@ -55,7 +55,16 @@ function circuitRunAt(screenId, key) {
 
 function dataRunAt(screenId, key) {
   const ref = joinedPanelRef(screenId, key);
-  return dataRuns.find(run => run.panels.includes(ref)) || null;
+  return activeDataRuns().find(run => run.panels.includes(ref)) || null;
+}
+
+// The drawn data lines in use: those drawn from a screen set to Manual on the Combined data layout
+// (data.combinedDataManual). On Automatic they are kept, unused, for when it goes back to Manual.
+function isCombinedDataManual(screenId) {
+  return !!(screens[screenId] && screens[screenId].data.combinedDataManual);
+}
+function activeDataRuns() {
+  return dataRuns.filter(run => run.panels.length && isCombinedDataManual(splitJoinedPanelRef(run.panels[0]).screenId));
 }
 
 function screenHasJoinedRuns(screenId) {
@@ -680,9 +689,10 @@ function resolveScreenDataGrid(data) {
 
 function buildDrawnDataLines() {
   const byScreen = new Map();
-  dataRuns.forEach(run => {
+  activeDataRuns().forEach(run => {
     const path = liveDataRunPanels(run);
     path.forEach((p, i) => {
+      if(!isCombinedDataManual(p.screenId)) return;
       if(!byScreen.has(p.screenId)) byScreen.set(p.screenId, []);
       const pieces = byScreen.get(p.screenId);
       let piece = pieces.find(e => e.run === run);
@@ -750,7 +760,7 @@ function setDrawnLineEnds(entryPoints, exitPoints, ordering, drawn, flip) {
 
 // Each place a drawn data line goes from a screen to the next: [{ run, from, to, feet }]
 function joinedDataJumps() {
-  return dataRuns.flatMap(run => {
+  return activeDataRuns().flatMap(run => {
     const path = dataRunSignalPath(run);
     return path.slice(1).map((to, i) => ({ run, from: path[i], to })).filter(jump => jump.from.screenId !== jump.to.screenId)
       .map(jump => {

@@ -1070,6 +1070,58 @@ function applyDataPortAssignment(panelsByScreen, result) {
   moveScreenToCanvas(sid, toCanvas, panelsByScreen[sid]);
 }
 
+// A processor is one canvas: each screen whose lines all land on one processor goes on that
+// processor's canvas. A processor keeps a canvas its screens are on that no lower processor has
+// (one only its own screens are on first); otherwise it gets a new canvas. Screens split over
+// canvases, with lines drawn through them, or on no canvas stay where they are.
+// Returns whether a screen moved.
+function moveScreensToProcessorCanvases() {
+  invalidateDataPortPlan();
+  const plan = cachedDataPortPlan();
+  const byGroup = new Map(); // groupKey -> Map(proc -> [screenIds])
+  plan.perScreen.forEach((lineMap, sid) => {
+    if(!screens[sid] || screens[sid].data.split || drawnLineNumbers(sid).size || !screenCanvasId(sid)) return;
+    const dests = [...lineMap.values()].filter(dest => dest.proc);
+    const procs = new Set(dests.map(dest => dest.proc));
+    if(procs.size !== 1) return;
+    if(!byGroup.has(dests[0].groupKey)) byGroup.set(dests[0].groupKey, new Map());
+    const byProc = byGroup.get(dests[0].groupKey);
+    const proc = [...procs][0];
+    if(!byProc.has(proc)) byProc.set(proc, []);
+    byProc.get(proc).push(sid);
+  });
+  let moved = false;
+  byGroup.forEach(byProc => {
+    const procsOn = new Map(); // canvasId -> Set of procs with screens on it
+    byProc.forEach((ids, proc) => ids.forEach(sid => {
+      const cid = screenCanvasId(sid);
+      if(!procsOn.has(cid)) procsOn.set(cid, new Set());
+      procsOn.get(cid).add(proc);
+    }));
+    const owned = new Set();
+    [...byProc.keys()].sort((a, b) => a - b).forEach(proc => {
+      const ids = byProc.get(proc);
+      const free = getCanvasIdsInOrder().filter(cid => !owned.has(cid) && ids.some(sid => screenCanvasId(sid) === cid));
+      let toCanvas = free.find(cid => procsOn.get(cid).size === 1) || free[0];
+      if(!toCanvas) {
+        toCanvas = createSplitCanvas(screenCanvasId(ids[0]));
+        delete canvases[toCanvas].data.splitMade;
+      }
+      owned.add(toCanvas);
+      ids.forEach(sid => {
+        if(screenCanvasId(sid) === toCanvas) return;
+        moveScreenToCanvas(sid, toCanvas, [...dataDestMapFor(sid).keys()]);
+        moved = true;
+      });
+    });
+  });
+  if(moved) {
+    renderCanvasTabs();
+    invalidateDataPortPlan();
+  }
+  return moved;
+}
+
 // The canvas tabs were dragged into a new order. Processors are numbered by canvas, so the
 // processor numbers pinned on panels and drawn lines are renumbered to stay with their
 // canvas. before = the plan worked out with the old order.
@@ -1159,7 +1211,7 @@ function blockLineLabels(block) {
 // out once per plan
 function screenLineLabels(screenId) {
   const base = screenLineBase(screenId);
-  const block = dataRuns.length ? combinedBlockOf(screenId) : null;
+  const block = activeDataRuns().length ? combinedBlockOf(screenId) : null;
   const labels = block ? blockLineLabels(block) : null;
   return (labels && labels.has(screenId)) ? Object.assign({}, base, { labels: labels.get(screenId) }) : base;
 }

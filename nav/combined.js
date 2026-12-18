@@ -2375,6 +2375,8 @@ function toggleCombinedScreen(screenId) {
 
   reapplyCombinedPowerFlags();
   if(combinedBlocks.length > 1) renderScreenTabs(); // grouped by block
+  // A screen landing on another processor goes on that processor's canvas
+  if(moveScreensToProcessorCanvases()) calculate();
 
   // Re-initialize to update button states and render
   initCombinedView();
@@ -3023,7 +3025,7 @@ function drawCombinedCircuitJoins(ctx, screenDimensions, panelSize, topPadding) 
 // The drawn data lines as the data layout shows them: [{ path, boxes, joins, flipped }], joins being
 // the places the line goes on to another screen. Laid out as drawn; Flip only turns the arrows round.
 function combinedDataRunPaths(screenDimensions, panelSize, topPadding) {
-  return dataRuns.map(run => {
+  return activeDataRuns().map(run => {
     const path = liveDataRunPanels(run);
     const boxes = path.map(p => combinedPanelBox(screenDimensions, panelSize, topPadding, p, true));
     const shown = path.filter((p, i) => boxes[i]).map(p => screens[p.screenId].data);
@@ -3451,6 +3453,9 @@ function updateCombinedDataToggleButtons() {
     redundancyBtn.classList.toggle('active', redundancy === 'on');
     redundancyBtn.textContent = redundancy === 'on' ? 'On' : 'Off';
   }
+
+  // The block's Automatic | Manual and its port buttons (interact/combined-data-draw.js)
+  updateCombinedDataPathRow();
 }
 
 // ==================== COMBINED PER-SCREEN PROCESSOR PICKERS ====================
@@ -3505,6 +3510,9 @@ function setCombinedScreenMode(screenId, mode) {
 function setCombinedScreenUnit(screenId, unit) {
   const screen = screens[screenId];
   if(!screen || !screen.data) return;
+  // The processors' canvases as they are before the change (layouts/data-ports.js)
+  const group = cachedDataPortPlan().groups.get((screen.data.processor || 'Brompton_SX40') + '|'
+    + (screen.data.mx40ConnectionMode === 'indirect' ? 'indirect' : 'direct'));
   if(unit >= 1) screen.data.processorUnit = unit;
   else delete screen.data.processorUnit;
   // Ports assigned by hand on the screen's panels move with it: their box and port stay, their
@@ -3513,6 +3521,22 @@ function setCombinedScreenUnit(screenId, unit) {
   pins.forEach((dest, key) => pins.set(key, Object.assign({}, dest, { proc: unit >= 1 ? unit : null })));
   screen.data.customDataDestinations = pins;
   syncCombinedOverridesToGlobals(screenId);
+  // Each canvas feeds its own processor, as Assign Data Port has it (applyDataPortAssignment): a
+  // screen set to a processor another canvas feeds moves to that canvas, and one no canvas feeds
+  // yet gets a new canvas. Its ports go with it.
+  if(unit >= 1 && !screen.data.split && !drawnLineNumbers(screenId).size) {
+    const fromCanvas = screenCanvasId(screenId);
+    let toCanvas = group ? group.procCanvas.get(unit) : undefined;
+    if(toCanvas !== fromCanvas) {
+      if(!toCanvas) {
+        toCanvas = createSplitCanvas(fromCanvas || currentCanvasId);
+        delete canvases[toCanvas].data.splitMade;
+        renderCanvasTabs();
+      }
+      moveScreenToCanvas(screenId, toCanvas, [...pins.keys()]);
+    }
+  }
+  moveScreensToProcessorCanvases();
   calculate();
 }
 

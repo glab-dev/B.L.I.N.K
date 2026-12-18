@@ -3837,14 +3837,6 @@
             <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataSelectModeBtn" aria-pressed="false" onclick="toggleCombinedSelectMode('combinedDataCanvas')">Off</button>
           </div>
           <div class="flex-noshrink">
-            <span class="toggle-label toggle-label-block">Draw Line</span>
-            <button type="button" class="toggle-btn toggle-btn-standalone" id="combinedDataDrawBtn" aria-pressed="false" title="Draw a data line through the panels, across any screens" onclick="toggleCombinedDataDraw()">Off</button>
-          </div>
-          <div class="flex-noshrink" id="combinedDataNewLineGroup" style="display:none;">
-            <span class="toggle-label toggle-label-block">Next</span>
-            <button type="button" class="toggle-btn toggle-btn-standalone" title="Finish this data line and start another" onclick="newCombinedDataLine()">New Line</button>
-          </div>
-          <div class="flex-noshrink">
             <span class="toggle-label toggle-label-block">View</span>
             <div class="slider-toggle">
               <button type="button" class="slider-toggle-btn active" id="combinedDataFrontViewBtn" title="Applies to all selected screens" onclick="setCombinedDataView('front')">Front</button>
@@ -3883,6 +3875,38 @@
           </div>
         </div>
         <div id="combinedDataProcessorList" class="cdp-list"></div>
+        <!-- Automatic | Manual for the block's data lines (interact/combined-data-draw.js). Manual draws
+             them by hand across its screens, on the port picked below, as the Complex Data row does. -->
+        <div class="layout-toggle-row free-draw-row" id="combinedDataPathRow">
+          <div class="flex-noshrink" id="combinedDataModeCol">
+            <div class="flex-noshrink">
+              <span class="toggle-label toggle-label-block">Data</span>
+              <div class="slider-toggle" role="radiogroup" aria-label="How the block's data lines run">
+                <button type="button" class="slider-toggle-btn active" id="combinedDataAutoBtn" role="radio" aria-checked="true" onclick="setCombinedDataMode('auto')">Automatic</button>
+                <button type="button" class="slider-toggle-btn" id="combinedDataManualBtn" role="radio" aria-checked="false" onclick="setCombinedDataMode('manual')">Manual</button>
+              </div>
+            </div>
+            <div class="flex-noshrink" id="combinedDataPathClearGroup" style="display:none;">
+              <span class="toggle-label toggle-label-block">Drawn Lines</span>
+              <div class="grouped-btn-shadow">
+                <button type="button" class="toggle-btn toggle-btn-grouped-left" id="combinedDataPathClearBtn" onclick="clearCombinedDataLine()">Clear Line</button>
+                <button type="button" class="toggle-btn toggle-btn-grouped-right" id="combinedDataPathClearAllBtn" onclick="clearCombinedDataLines()">Clear All</button>
+              </div>
+            </div>
+          </div>
+          <div class="free-draw-picker" id="combinedDataLinePicker" style="display:none;">
+            <div id="combinedDataProcRow" style="display:none;">
+              <span class="toggle-label toggle-label-block">Processor</span>
+              <div class="free-draw-chips" id="combinedDataProcChips" role="radiogroup" aria-label="Processor"></div>
+            </div>
+            <div id="combinedDataBoxRow" style="display:none;">
+              <span class="toggle-label toggle-label-block">Processor Port</span>
+              <div class="free-draw-chips" id="combinedDataBoxChips" role="radiogroup" aria-label="Processor port"></div>
+            </div>
+            <span class="toggle-label toggle-label-block" id="combinedDataPortLabel">Port</span>
+            <div class="free-draw-chips" id="combinedDataLineChips" role="radiogroup" aria-label="Data port to draw"></div>
+          </div>
+        </div>
         <div id="combinedDrawInfo" class="combined-draw-info" aria-live="polite" style="display:none;"></div>
         <div id="combinedDataCanvasWrapper" class="overflow-x-auto">
           <canvas id="combinedDataCanvas"></canvas>

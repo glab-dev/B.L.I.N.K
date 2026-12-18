@@ -1192,11 +1192,14 @@ canvas {
 }
 /* Data row: space between the Processor / Processor Port buttons and the label below them */
 #freeDataProcRow,
-#freeDataBoxRow {
+#freeDataBoxRow,
+#combinedDataProcRow,
+#combinedDataBoxRow {
   margin-bottom: 10px;
 }
 /* Data row: Automatic | Manual at the top, with Clear Line / Clear All under it */
-#freeDataModeCol {
+#freeDataModeCol,
+#combinedDataModeCol {
   align-self: flex-start;
 }
 /* A port button with how full its line is ("7/16") under it */
@@ -1215,15 +1218,18 @@ canvas {
 }
 /* The port buttons start level with Automatic | Manual, so a processor with no box row
    (MX40 Direct, S8) has its ports on that row instead of halfway down the column */
-#freeDataLinePicker {
+#freeDataLinePicker,
+#combinedDataLinePicker {
   align-self: flex-start;
 }
 /* Automatic | Manual keeps its own width on phones, not the column's */
-#freeDataModeCol .slider-toggle {
+#freeDataModeCol .slider-toggle,
+#combinedDataModeCol .slider-toggle {
   width: fit-content;
 }
 /* Clear Line / Clear All, only as wide as the two buttons */
-#freeDataPathClearGroup {
+#freeDataPathClearGroup,
+#combinedDataPathClearGroup {
   margin-top: 10px;
   width: fit-content;
 }
@@ -4544,7 +4550,8 @@ body.tab-reordering {
   #powerContent .layout-toggle-row { flex-wrap: wrap; row-gap: 10px; }
   /* Draw row: toggle, panel chips and Delete wrap instead of overflowing on mobile */
   #standardContent .free-draw-row,
-  #dataContent .free-draw-row { flex-wrap: wrap; row-gap: 10px; }
+  #dataContent .free-draw-row,
+  #combinedDataContent .free-draw-row { flex-wrap: wrap; row-gap: 10px; }
   /* One screen per row on phones — two cards side by side already fills the width */
   #combinedDataLineMap { grid-template-columns: 1fr; }
 }

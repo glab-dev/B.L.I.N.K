@@ -112,6 +112,7 @@ function buildCurrentConfig() {
         freePanels: data.freePanels,
         freeDataPaths: data.freeDataPaths,
         freeDataMode: data.freeDataMode,
+        combinedDataManual: data.combinedDataManual,
         freeBumpers: data.freeBumpers,
         freeBumpersPosition: data.freeBumpersPosition,
         connectionMethod: data.connectionMethod,
@@ -565,6 +566,8 @@ function applyConfiguration(config, fileNameOverride, opts) {
           delete safeData.freeDataPaths;
         }
       }
+      // Manual on the Combined data layout is a flag, set or not
+      if(safeData.combinedDataManual !== true) delete safeData.combinedDataManual;
       // Any grid keeps its hand-drawn data lines (Automatic or Manual wall), checked as a drawn screen's are
       if(safeData.layoutMode !== 'free') {
         if(safeData.freeDataPaths !== undefined) safeData.freeDataPaths = sanitizeFreeDataPaths(safeData.freeDataPaths);

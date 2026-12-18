@@ -49,15 +49,18 @@ function setCombinedDataMode(mode) {
   vibrate(10);
 }
 
-// The block's ports: those the show's other screens use (port key -> screen name) and the ones
-// its drawn lines are on (port key -> run)
+// The block's ports: those every other line uses, the block's own screens' lines included, so a
+// line drawn here never moves them (port key -> screen name), and the ones its drawn lines are on
+// (port key -> run)
 function combinedDataPortUse(ctx) {
   const block = new Set(combinedSelectedScreens);
   const taken = new Map();
   cachedDataPortPlan().perScreen.forEach((lineMap, sid) => {
-    if(block.has(sid)) return;
-    lineMap.forEach(dest => {
+    const drawnHere = drawnLineNumbers(sid);
+    lineMap.forEach((dest, line) => {
       if(dest.unassigned || dest.continued || !dest.port || dest.groupKey !== ctx.groupKey) return;
+      const piece = drawnHere.get(line);
+      if(piece && block.has(splitJoinedPanelRef(piece.run.panels[0]).screenId)) return;
       taken.set(freeDataPortKey(dest), screens[sid].name);
     });
   });
@@ -289,46 +292,201 @@ function scheduleCombinedDrawRedraw() {
   });
 }
 
-// Put a panel on the end of the line, or take the last one off when it is clicked
-function reachCombinedDrawPanel(p, isClick) {
-  const ref = joinedPanelRef(p.screenId, p.key);
-  const run = combinedDrawRun();
-  const isLast = run && run.panels[run.panels.length - 1] === ref;
-  if(run && run.panels.includes(ref) && !(isClick && isLast)) return;
+// ---- Drawing, as on the Complex Data layout (interact/free-data-path.js) ----
+// A drag walks the line panel to panel towards the pointer, so a fast one skips nothing; turning
+// off a column into the next fills that column the other way, like a snake, jumping holes; it
+// stops when the port is full. Moving onto another of the block's screens carries the line on
+// there. Panels on another drawn line are left alone.
 
-  const blocked = isLast ? null : joinDataBlocker((run ? run.panels : []).concat(ref));
-  if(blocked) {
-    endCombinedDrawStroke();
-    showAlert(blocked);
-    return;
+// Each of the block's screens as cells, for freeDataPathNeighbours / freeDataPathCentre, with what
+// one line carries on it
+function combinedDrawGeometry() {
+  const out = new Map();
+  (combinedHitGeometry.combinedDataCanvas || []).forEach(e => {
+    if(!combinedSelectedScreens.has(e.screenId)) return;
+    const cols = e.geo.effectivePw, rows = e.geo.effectivePh;
+    const rects = new Map(), occ = new Map();
+    for(let c = 0; c < cols; c++) for(let r = 0; r < rows; r++) {
+      const key = `${c},${r}`;
+      if(isCombinedPanelDeleted(e.data, key)) continue;
+      rects.set(key, { x: c, y: r, w: 1, h: 1 });
+      occ.set(key, key);
+    }
+    out.set(e.screenId, { rects, occ, minX: 0, maxX: cols, minY: 0, maxY: rows,
+                          perLine: resolveScreenDataInputs(liveScreenData(e.screenId)).panelsPerDataLine });
+  });
+  return out;
+}
+
+// The end of the line on the picked port, { screenId, key }, or null
+function combinedDrawEnd() {
+  const run = combinedDrawRun();
+  return run && run.panels.length ? splitJoinedPanelRef(run.panels[run.panels.length - 1]) : null;
+}
+
+// How full a line is: each panel takes its share of what its own screen fits on a port
+function combinedDrawLoad(run, geo) {
+  return run ? run.panels.reduce((sum, ref) => {
+    const g = geo.get(splitJoinedPanelRef(ref).screenId);
+    return sum + (g ? 1 / g.perLine : 0);
+  }, 0) : 0;
+}
+
+// A panel can join the line: it's live on one of the block's screens, on no drawn line, and the
+// port has room for it
+function combinedDrawCanAdd(p) {
+  const s = combinedDrawStroke, g = s.geo.get(p.screenId);
+  return !!g && g.rects.has(p.key) && !s.onRuns.has(joinedPanelRef(p.screenId, p.key)) && s.load + 1 / g.perLine <= 1 + 1e-9;
+}
+
+// Puts a panel on the end of the line, starting the line on the picked port when it has none
+function combinedDrawAdd(p) {
+  const s = combinedDrawStroke, ref = joinedPanelRef(p.screenId, p.key);
+  const run = combinedDrawRun();
+  if(run && !run.panels.some(r => splitJoinedPanelRef(r).screenId === p.screenId)) {
+    const blocked = joinDataBlocker(run.panels.concat(ref));
+    if(blocked) {
+      s.blocked = blocked;
+      return false;
+    }
   }
-  if(!combinedDrawStroke.saved) {
+  if(!s.saved) {
     saveState();
-    combinedDrawStroke.saved = true;
+    s.saved = true;
   }
-  if(isLast) {
-    leaveDataRuns([ref]);
-  } else if(run) {
+  if(run) {
     clearPanelDataNumbers([ref]);
-    leaveDataRuns([ref]);
     dataRuns = dataRuns.map(r => r.id === run.id ? Object.assign({}, r, { panels: r.panels.concat(ref) }) : r);
   } else {
     combinedDrawRunId = startDataRun([ref], (combinedDrawPort && combinedDrawPort.port) ? Object.assign({}, combinedDrawPort) : null);
   }
-  invalidateJoinedRuns();
-  invalidateDataPortPlan();
-  scheduleCombinedDrawRedraw();
-  vibrate(5);
+  s.onRuns.add(ref);
+  s.touched.add(p.screenId);
+  s.load += 1 / s.geo.get(p.screenId).perLine;
+  s.added++;
+  return true;
 }
 
+// From a panel on along its column (dy ±1): each next panel joins the line, jumping holes, until
+// the screen's edge, a panel it can't take, or the port is full
+function combinedDrawFill(from, dy) {
+  const g = combinedDrawStroke.geo.get(from.screenId);
+  let cur = from;
+  for(;;) {
+    const r = g.rects.get(cur.key);
+    let next = null;
+    for(let y = dy > 0 ? r.y + 1 : r.y - 1; y >= g.minY && y < g.maxY && !next; y += dy) next = g.occ.get(`${r.x},${y}`) || null;
+    if(!next) return;
+    const p = { screenId: from.screenId, key: next };
+    if(!combinedDrawCanAdd(p) || !combinedDrawAdd(p)) return;
+    cur = p;
+  }
+}
+
+// The line steps onto a panel beside its end. Turning off a run down a column into the next
+// column fills that column the other way (and the same for rows).
+function combinedDrawStepOnto(p) {
+  if(!combinedDrawCanAdd(p)) return false;
+  const run = combinedDrawRun();
+  const tail = run ? run.panels.slice(-2).map(splitJoinedPanelRef) : [];
+  if(!combinedDrawAdd(p)) return false;
+  if(tail.length === 2 && tail.every(t => t.screenId === p.screenId)) {
+    const g = combinedDrawStroke.geo.get(p.screenId);
+    const a = freeDataPathCentre(g, tail[0].key), b = freeDataPathCentre(g, tail[1].key), c = freeDataPathCentre(g, p.key);
+    const ranDown = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+    const turnedAcross = Math.abs(c.x - b.x) > Math.abs(c.y - b.y);
+    if(ranDown && turnedAcross) combinedDrawFill(p, b.y > a.y ? -1 : 1);
+  }
+  return true;
+}
+
+// The pointer reached a panel while drawing: the line walks to it panel by panel, through the
+// panels beside its end nearest the pointer. On another screen the line carries on there.
+function combinedDrawReach(hit) {
+  const s = combinedDrawStroke;
+  if(s.onRuns.has(joinedPanelRef(hit.screenId, hit.key))) return;
+  for(let guard = 0; guard < 1000 && !s.blocked; guard++) {
+    const end = combinedDrawEnd();
+    if(!end || end.screenId !== hit.screenId) {
+      if(combinedDrawCanAdd(hit)) combinedDrawAdd(hit);
+      return;
+    }
+    const g = s.geo.get(end.screenId);
+    if(!g || !g.rects.has(end.key)) return;
+    const around = freeDataPathNeighbours(g, end.key);
+    if(around.has(hit.key)) {
+      combinedDrawStepOnto(hit);
+      return;
+    }
+    const to = freeDataPathCentre(g, hit.key);
+    const dist = k => { const c = freeDataPathCentre(g, k); return Math.hypot(c.x - to.x, c.y - to.y); };
+    let best = null, bestD = dist(end.key) - 1e-9;
+    around.forEach(k => {
+      if(!combinedDrawCanAdd({ screenId: end.screenId, key: k })) return;
+      const d = dist(k);
+      if(d < bestD) { best = k; bestD = d; }
+    });
+    if(!best || !combinedDrawStepOnto({ screenId: end.screenId, key: best })) return;
+    if(s.onRuns.has(joinedPanelRef(hit.screenId, hit.key))) return;
+  }
+}
+
+// A press on a panel starts a stroke. On a drawn line it picks that line's port, and on the line's
+// last panel carries the line on (a click there takes the panel off instead). Elsewhere the picked
+// port's line carries on when the panel is beside its end or on another screen, and it has room;
+// otherwise the next free port starts a new line.
 function startCombinedDrawStroke(clientX, clientY) {
-  combinedDrawStroke = { x: clientX, y: clientY, saved: false };
   const p = combinedDrawPanelAt(clientX, clientY, 0);
   combinedDrawHover = p;
-  if(p) reachCombinedDrawPanel(p, true);
+  if(!p) return;
+  const ref = joinedPanelRef(p.screenId, p.key);
+  const geo = combinedDrawGeometry();
+  if(!geo.has(p.screenId)) return;
+  const runs = activeDataRuns();
+  const onRun = runs.find(run => run.panels.includes(ref));
+  if(onRun) {
+    editCombinedDataRun(onRun.id);
+    if(onRun.panels[onRun.panels.length - 1] !== ref) return;
+  } else {
+    const end = combinedDrawEnd();
+    if(end) {
+      const g = geo.get(end.screenId);
+      const beside = end.screenId !== p.screenId || (g && g.rects.has(end.key) && freeDataPathNeighbours(g, end.key).has(p.key));
+      const room = combinedDrawLoad(combinedDrawRun(), geo) + 1 / geo.get(p.screenId).perLine <= 1 + 1e-9;
+      if(!beside || !room) {
+        const ctx = freeDataPortContext([...combinedSelectedScreens][0]);
+        const port = freeDataNextPort(ctx, combinedDataPortUse(ctx));
+        if(!port) return;
+        combinedDrawPort = port;
+        combinedDrawRunId = null;
+      }
+    }
+  }
+  combinedDrawStroke = { x: clientX, y: clientY, saved: false, clickPop: !!onRun, start: ref, geo,
+                         onRuns: new Set(runs.flatMap(run => run.panels)), load: combinedDrawLoad(combinedDrawRun(), geo), blocked: null, added: 0, touched: new Set() };
+  if(!onRun) combinedDrawReach(p);
+  combinedDrawChanged(0);
 }
 
-// Follow the drag in steps shorter than a panel, so a fast one doesn't skip any
+// After panels joined the line (`before`: how many had when this step began): the plan and the
+// drawing follow, and a refused screen is said once
+function combinedDrawChanged(before) {
+  const s = combinedDrawStroke;
+  if(s.blocked) {
+    const blocked = s.blocked;
+    endCombinedDrawStroke();
+    showAlert(blocked);
+    return;
+  }
+  if(s.added !== before) {
+    invalidateJoinedRuns();
+    invalidateDataPortPlan();
+    vibrate(5);
+  }
+  scheduleCombinedDrawRedraw();
+}
+
+// Follow the drag in steps shorter than a panel, so a fast one doesn't skip a screen
 function moveCombinedDrawStroke(clientX, clientY) {
   const from = combinedDrawStroke;
   const geometry = combinedHitGeometry.combinedDataCanvas || [];
@@ -336,26 +494,40 @@ function moveCombinedDrawStroke(clientX, clientY) {
   const panelPx = geometry.length ? geometry[0].panelWidth * canvas.getBoundingClientRect().width / canvas.width : 20;
   const steps = Math.max(1, Math.ceil(Math.hypot(clientX - from.x, clientY - from.y) / (panelPx / 5)));
   const x0 = from.x, y0 = from.y;
-  for(let i = 1; i <= steps && combinedDrawStroke; i++) {
+  const before = from.added;
+  for(let i = 1; i <= steps && !from.blocked; i++) {
     const p = combinedDrawPanelAt(x0 + (clientX - x0) * i / steps, y0 + (clientY - y0) * i / steps, 0.2);
-    if(p) reachCombinedDrawPanel(p, false);
+    if(!p) continue;
+    // Leaving the pressed panel makes it a drag, not a click
+    if(joinedPanelRef(p.screenId, p.key) !== from.start) from.clickPop = false;
+    combinedDrawReach(p);
   }
-  if(!combinedDrawStroke) return;
-  combinedDrawStroke.x = clientX;
-  combinedDrawStroke.y = clientY;
+  from.x = clientX;
+  from.y = clientY;
   combinedDrawHover = combinedDrawPanelAt(clientX, clientY, 0);
-  scheduleCombinedDrawRedraw();
+  combinedDrawChanged(before);
 }
 
-// Pointer up: work out the ports, cables and gear the line feeds
+// Pointer up: a click on a line's last panel takes it off; then the ports, cables and gear the
+// lines feed are worked out again
 function endCombinedDrawStroke() {
-  const stroke = combinedDrawStroke;
+  const s = combinedDrawStroke;
   combinedDrawStroke = null;
-  if(stroke && stroke.saved) finishCombinedDataRunEdit();
+  if(!s) return;
+  if(s.clickPop && !s.added) {
+    saveState();
+    leaveDataRuns([s.start]);
+    s.touched.add(splitJoinedPanelRef(s.start).screenId);
+    s.added++;
+  }
+  // Only the screens the line was drawn on change what they count, as drawing on the Complex Data
+  // layout recalculates only its screen
+  if(s.added) finishCombinedDataRunEdit([...s.touched]);
+  else updateCombinedDataPathRow();
 }
 
-function finishCombinedDataRunEdit() {
-  recalculateCombinedScreens(Object.keys(screens)); // ports and boxes are shared by the whole show
+function finishCombinedDataRunEdit(screenIds) {
+  recalculateCombinedScreens(screenIds || Object.keys(screens)); // ports and boxes are shared by the whole show
   updateCombinedDataPathRow();
 }
 

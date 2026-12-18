@@ -530,30 +530,62 @@ test.describe('Combined View @comprehensive @desktop', () => {
     test('should draw each line on the picked port, and start the next on another port', async ({ page, isMobile }) => {
       test.skip(!!isMobile, 'mouse drawing');
       await openCombinedTab(page, 'data');
+      const ports = `['screen_1', 'screen_2'].map(id => [...buildDataPortPlan().perScreen.get(id).values()].map(d => d.port).join())`;
+      const before = await evalIn(page, ports);
       await page.locator('#combinedDataManualBtn').click();
       await expect(page.locator('#combinedDataLinePicker')).toBeVisible();
-      await expect(page.locator('#combinedDataLineChips button.active')).toHaveText('1');
+      // Ports 1 and 2 carry the screens' own lines: they can't be picked, so drawing starts on 3
+      await expect(page.locator('#combinedDataLineChips button', { hasText: /^1$/ })).toBeDisabled();
+      await expect(page.locator('#combinedDataLineChips button', { hasText: /^2$/ })).toBeDisabled();
+      await expect(page.locator('#combinedDataLineChips button.active')).toHaveText('3');
 
       let p = await panelAt(page, 'screen_1', 0, 0);
       await page.mouse.click(p.x, p.y);
       p = await panelAt(page, 'screen_1', 0, 1);
       await page.mouse.click(p.x, p.y);
       await page.waitForTimeout(300);
-      await page.locator('#combinedDataLineChips button', { hasText: '2' }).click();
+      await page.locator('#combinedDataLineChips button', { hasText: /^4$/ }).click();
       p = await panelAt(page, 'screen_2', 0, 0);
       await page.mouse.click(p.x, p.y);
       await page.waitForTimeout(300);
 
       expect(await evalIn(page, `dataRuns.map(r => [r.panels.join(' '), r.dest && r.dest.port])`)).toEqual([
-        ['screen_1:0,0 screen_1:0,1', 1], ['screen_2:0,0', 2]
+        ['screen_1:0,0 screen_1:0,1', 3], ['screen_2:0,0', 4]
       ]);
+      // The screens' own lines stay on their ports
+      expect((await evalIn(page, ports)).map((list: string) => list.split(',')[0])).toEqual(before.map((list: string) => list.split(',')[0]));
       // Each port shows its count, and each screen's own lines cover the rest
-      await expect(page.locator('#combinedDataLineChips .free-data-port-count').first()).toHaveText(/^2\//);
+      await expect(page.locator('#combinedDataLineChips .free-data-port-count').nth(2)).toHaveText(/^2\//);
       expect(await evalIn(page, `['screen_1', 'screen_2'].map(id => screens[id].calculatedData.dataLines)`)).toEqual([2, 2]);
 
       // Clear Line takes the picked port's line off
       await page.locator('#combinedDataPathClearBtn').click();
       expect(await evalIn(page, `dataRuns.length`)).toBe(1);
+    });
+
+    test('should fill the panels a drag skips and snake up the next column', async ({ page, isMobile }) => {
+      test.skip(!!isMobile, 'mouse drawing');
+      await openCombinedTab(page, 'data');
+      await page.locator('#combinedDataManualBtn').click();
+      // One quick move down column 1 of screen 1, then across into column 2
+      let p = await panelAt(page, 'screen_1', 0, 0);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      p = await panelAt(page, 'screen_1', 0, 2);
+      await page.mouse.move(p.x, p.y);
+      p = await panelAt(page, 'screen_1', 1, 2);
+      await page.mouse.move(p.x, p.y, { steps: 3 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+      expect(await evalIn(page, `dataRuns.map(r => r.panels.join(' '))`)).toEqual([
+        'screen_1:0,0 screen_1:0,1 screen_1:0,2 screen_1:1,2 screen_1:1,1 screen_1:1,0'
+      ]);
+
+      // A press away from the line's end starts the next line on the next free port
+      p = await panelAt(page, 'screen_1', 3, 0);
+      await page.mouse.click(p.x, p.y);
+      await page.waitForTimeout(300);
+      expect(await evalIn(page, `dataRuns.map(r => [r.panels.length, r.dest.port])`)).toEqual([[6, 3], [1, 4]]);
     });
 
     test('should keep drawn lines but not use them on Automatic', async ({ page }) => {
